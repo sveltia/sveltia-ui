@@ -405,7 +405,7 @@
 <div
   {...restProps}
   bind:this={toast}
-  class={['sui', 'toast', position]}
+  class={['sui', 'toast', position, 'selectable-text']}
   aria-hidden={!show}
   onpointerenter={() => {
     hovered = true;

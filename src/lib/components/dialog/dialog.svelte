@@ -306,7 +306,7 @@
         onpointerdown={movable ? onHeaderPointerDown : undefined}
       />
     {/if}
-    <div role="none" id="{id}-body" class="body">
+    <div role="none" id="{id}-body" class="body selectable-text">
       {@render children?.()}
     </div>
     {#if showOk || showCancel || footer || footerExtra}

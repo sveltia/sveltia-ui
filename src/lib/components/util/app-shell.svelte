@@ -92,7 +92,10 @@
   ondragover={(event) => event.preventDefault()}
   ondrop={(event) => event.preventDefault()}
   oncontextmenu={(event) => {
-    if (!shouldAllowContextMenu(event.target)) {
+    // The event is a `PointerEvent` where supported, telling a long press on a touch screen apart
+    const touch = 'pointerType' in event && event.pointerType === 'touch';
+
+    if (!shouldAllowContextMenu(event.target, { touch })) {
       event.preventDefault();
     }
   }}

@@ -46,5 +46,9 @@
 
   .status-label {
     @include mixins.visually-hidden;
+    // Keep the word out of the message copied from a selection, as it’s not shown; screen readers
+    // still read it
+    -webkit-user-select: none;
+    user-select: none;
   }
 </style>

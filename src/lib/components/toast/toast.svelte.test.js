@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { html, text } from '../../test-utils/snippets.js';
+import { getUserSelect } from '../../test-utils/styles.js';
 import Toast from './toast.svelte';
 import Modal from '../util/modal.svelte';
 
@@ -659,5 +660,15 @@ describe('Toast', () => {
     await first.unmount();
     expect(document.querySelector('.sui.toast')).toBeNull();
     expect(getBase()).toBeNull();
+  });
+
+  it('lets the message be selected to copy, unlike the click-through base', async () => {
+    await render(Toast, { show: true, children: html('<span class="text">Saved</span>') });
+
+    const base = /** @type {HTMLElement} */ (getBase());
+
+    expect(getUserSelect(base)).toBe('none');
+    expect(getUserSelect(/** @type {Element} */ (base.querySelector('.sui.toast')))).toBe('text');
+    expect(getUserSelect(/** @type {Element} */ (base.querySelector('.text')))).toBe('text');
   });
 });

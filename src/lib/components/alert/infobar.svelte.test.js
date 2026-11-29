@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { html, text } from '../../test-utils/snippets.js';
+import { getUserSelect } from '../../test-utils/styles.js';
 import Infobar from './infobar.svelte';
 
 /**
@@ -71,4 +72,19 @@ it('renders nothing while hidden', async () => {
   const screen = await render(Infobar, { show: false });
 
   expect(screen.container.querySelector('.infobar')).toBeNull();
+});
+
+it('lets the message be selected to copy, but not a button in it', async () => {
+  const screen = await render(Infobar, {
+    dismissible: false,
+    children: html(
+      '<span><span class="text">Saved.</span> <button type="button">Undo</button></span>',
+    ),
+  });
+
+  expect(getUserSelect(screen.getByRole('status').element())).toBe('text');
+  expect(getUserSelect(/** @type {Element} */ (screen.container.querySelector('.text')))).toBe(
+    'text',
+  );
+  expect(getUserSelect(screen.getByRole('button', { name: 'Undo' }).element())).toBe('none');
 });

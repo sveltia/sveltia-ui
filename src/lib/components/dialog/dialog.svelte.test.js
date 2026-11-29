@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import { getDialog, waitForOpen } from '../../test-utils/dialog.js';
 import { html, text } from '../../test-utils/snippets.js';
+import { getUserSelect } from '../../test-utils/styles.js';
 import Dialog from './dialog.svelte';
 
 /**
@@ -657,5 +658,45 @@ describe('Dialog', () => {
       ?.querySelector('.title')
       ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 1 }));
     expect(content.style.translate).toBe('');
+  });
+
+  it('lets the body text be selected to copy, but not the buttons', async () => {
+    await render(Dialog, {
+      open: true,
+      title: 'Error',
+      children: html(
+        '<div><p>Couldn’t save the file.</p><button type="button">Retry</button></div>',
+      ),
+    });
+    await waitForOpen();
+
+    const dialog = /** @type {HTMLDialogElement} */ (getDialog());
+    const body = /** @type {HTMLElement} */ (dialog.querySelector('.body'));
+
+    expect(getUserSelect(dialog)).toBe('none');
+    expect(getUserSelect(body)).toBe('text');
+    expect(getUserSelect(/** @type {Element} */ (body.querySelector('p')))).toBe('text');
+    expect(getUserSelect(/** @type {Element} */ (body.querySelector('button')))).toBe('none');
+    expect(getUserSelect(/** @type {Element} */ (dialog.querySelector('.title')))).toBe('none');
+    expect(getUserSelect(/** @type {Element} */ (dialog.querySelector('.footer button')))).toBe(
+      'none',
+    );
+  });
+
+  it('selects the body text with a triple click, but not the title', async () => {
+    await render(Dialog, { open: true, title: 'Error', children: html('<p>Couldn’t save.</p>') });
+    await waitForOpen();
+
+    const dialog = /** @type {HTMLDialogElement} */ (getDialog());
+
+    // Let the dialog finish moving in, or the clicks can land beside the text on a loaded runner
+    await Promise.allSettled(
+      dialog.getAnimations({ subtree: true }).map((animation) => animation.finished),
+    );
+    await userEvent.tripleClick(/** @type {HTMLElement} */ (dialog.querySelector('.body p')));
+    expect(getSelection()?.toString().trim()).toBe('Couldn’t save.');
+    getSelection()?.removeAllRanges();
+    await userEvent.tripleClick(/** @type {HTMLElement} */ (dialog.querySelector('.title')));
+    expect(getSelection()?.toString()).toBe('');
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { getDialog, waitForOpen } from '../../test-utils/dialog.js';
 import { html, text } from '../../test-utils/snippets.js';
+import { getUserSelect } from '../../test-utils/styles.js';
 import Drawer from './drawer.svelte';
 
 /**
@@ -431,5 +432,15 @@ describe('Drawer', () => {
       await firePointer(getPart('.title'), 'pointerup');
       expect(props.open).toBe(true);
     });
+  });
+
+  it('lets the main text be selected to copy, but not the header', async () => {
+    await render(Drawer, { open: true, title: 'Details', children: html('<p>Body</p>') });
+    await waitForOpen();
+
+    const dialog = /** @type {HTMLDialogElement} */ (getDialog());
+
+    expect(getUserSelect(/** @type {Element} */ (dialog.querySelector('.main p')))).toBe('text');
+    expect(getUserSelect(/** @type {Element} */ (dialog.querySelector('.title')))).toBe('none');
   });
 });

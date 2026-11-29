@@ -159,6 +159,56 @@
     padding-inline-start: 12px;
   }
 
+  // Read-only text the user may want to copy, like a message or a description, opting back in to
+  // selection within the app shell, which turns it off to feel like a native app. `auto` shows the
+  // I-beam over the text only, and the arrow elsewhere
+  .selectable-text {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: auto;
+  }
+
+  // The controls and composite widgets within such text stay unselectable: a drag over them would
+  // select their label rather than operate them, and Firefox can’t select the text of a `<button>`
+  // anyway. A container role covers its items, which inherit `none`. Decorations hidden from
+  // assistive technology, like the ligature name of an icon, stay out of the copied text too.
+  // `:where()` leaves this with no specificity, so a component’s own `user-select` still wins. The
+  // cursor is left alone: `auto` gives the arrow over unselectable text, and an item keeps the
+  // cursor it inherits from its container widget
+  :where(.selectable-text)
+    :where(
+      button,
+      label,
+      select,
+      summary,
+      [aria-hidden="true"],
+      [draggable="true"],
+      [role="button"],
+      [role="checkbox"],
+      [role="grid"],
+      [role="link"],
+      [role="listbox"],
+      [role="menu"],
+      [role="menubar"],
+      [role="menuitem"],
+      [role="menuitemcheckbox"],
+      [role="menuitemradio"],
+      [role="option"],
+      [role="radio"],
+      [role="radiogroup"],
+      [role="separator"][tabindex],
+      [role="slider"],
+      [role="switch"],
+      [role="tab"],
+      [role="tablist"],
+      [role="tree"],
+      [role="treegrid"],
+      [role="treeitem"]
+    ) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   :is(.disabled, [aria-disabled="true"], [inert]):not(body) {
     cursor: default;
     pointer-events: none;

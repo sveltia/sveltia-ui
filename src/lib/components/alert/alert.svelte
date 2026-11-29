@@ -38,7 +38,12 @@
   const role = $derived(getAlertRole(status));
 </script>
 
-<div {...restProps} {role} class="sui alert {status}" aria-live={getAlertAriaLive(role, ariaLive)}>
+<div
+  {...restProps}
+  {role}
+  class="sui alert {status} selectable-text"
+  aria-live={getAlertAriaLive(role, ariaLive)}
+>
   <AlertContent {status} {children} {icon} />
 </div>
 

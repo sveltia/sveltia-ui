@@ -41,7 +41,7 @@
 
 {#if show}
   <div role="none" class={['infobar', status]}>
-    <div {role} class="message" aria-live={getAlertAriaLive(role, ariaLive)}>
+    <div {role} class="message selectable-text" aria-live={getAlertAriaLive(role, ariaLive)}>
       <AlertContent {status} {children} {icon} />
     </div>
     {#if dismissible}

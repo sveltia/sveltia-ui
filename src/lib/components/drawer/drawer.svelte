@@ -272,7 +272,7 @@
         {closeIcon}
       />
     {/if}
-    <div role="none" class="main">
+    <div role="none" class="main selectable-text">
       {@render children?.()}
     </div>
     {#if footer}
