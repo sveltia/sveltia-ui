@@ -43,7 +43,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'happy-dom',
-          include: ['src/lib/{components,services}/**/*.test.js'],
+          include: ['src/lib/{components,services,test-utils}/**/*.test.js'],
           exclude: ['src/lib/**/*.svelte.test.js'],
         },
       },

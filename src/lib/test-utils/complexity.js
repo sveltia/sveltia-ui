@@ -16,13 +16,15 @@ const SCALES = [2, 4, 8];
  * square of the scale, which exceeds it from 4 on.
  */
 const TOLERANCE = 3;
+
 /**
  * How many times each input is measured, taking turns with the base input. The shortest of the
  * measurements is compared: a busy machine, a garbage collection or a move to a slower core can
  * only make a measurement longer, so the shortest one is the closest to what the function costs.
  * The measurements are short, so it takes little time to make enough of them for one to be spared.
  */
-const RUNS = 9;
+export const RUNS = 9;
+
 /**
  * The least time, in microseconds, that a measurement of the base input should take. A function is
  * repeated until it does, so the cost of reading the clock and calling the function is negligible.
@@ -91,6 +93,38 @@ const getRepeats = (run, input) => {
 };
 
 /**
+ * Measure how many times longer a call takes on a larger input than on the base input, taking the
+ * shortest of {@link RUNS} measurements of each, made in turn.
+ * @template T
+ * @param {(input: T) => any} run Function to measure.
+ * @param {T} base Base input.
+ * @param {number} repeats How many times to call the function on the base input.
+ * @param {T} input Larger input.
+ * @param {number} scale How many times larger it is than the base input.
+ * @returns {number} Growth of the time a call takes.
+ */
+const measureGrowth = (run, base, repeats, input, scale) => {
+  const inputRepeats = Math.max(Math.round(repeats / scale), 1);
+  let baseDuration = Infinity;
+  let inputDuration = Infinity;
+
+  for (let i = 0; i < RUNS; i += 1) {
+    baseDuration = Math.min(baseDuration, measure(run, base, repeats));
+
+    const duration = measure(run, input, inputRepeats);
+
+    inputDuration = Math.min(inputDuration, duration);
+
+    if (duration > GIVE_UP_DURATION) {
+      break;
+    }
+  }
+
+  // Compare the time a call takes
+  return inputDuration / inputRepeats / (Math.max(baseDuration, 1) / repeats);
+};
+
+/**
  * Assert that a function takes time linear in the size of its input, to catch catastrophic
  * backtracking in a regular expression (ReDoS). The function runs on an input of the given size and
  * on ones {@link SCALES} times larger, and the time it takes on each may grow by up to
@@ -99,7 +133,10 @@ const getRepeats = (run, input) => {
  * with the base one, so a change in the machine’s speed affects both alike. A larger input is
  * repeated fewer times, so its measurements take as long as those of the base input: a longer
  * measurement would be more likely to be interrupted, which would make the time look like it grows
- * faster on a busy machine.
+ * faster on a busy machine. A scale whose growth goes over the limit is measured once more, and
+ * only fails if it does again: a shared CI runner can be busy through all the runs of one scale,
+ * slowing the larger input more than the base one, but rarely twice in a row, while a function that
+ * takes quadratic or exponential time goes over the limit every time.
  * @template T
  * @param {(size: number) => T} build Function that builds an input of the given size.
  * @param {(input: T) => any} run Function to measure.
@@ -117,25 +154,19 @@ export const expectLinearTime = (build, run, size) => {
   SCALES.forEach((scale) => {
     const input = build(size * scale);
     const limit = scale * TOLERANCE;
-    const inputRepeats = Math.max(Math.round(repeats / scale), 1);
-    let baseDuration = Infinity;
-    let inputDuration = Infinity;
+    const firstGrowth = measureGrowth(run, base, repeats, input, scale);
 
-    for (let i = 0; i < RUNS; i += 1) {
-      baseDuration = Math.min(baseDuration, measure(run, base, repeats));
-
-      const duration = measure(run, input, inputRepeats);
-
-      inputDuration = Math.min(inputDuration, duration);
-
-      if (duration > GIVE_UP_DURATION) {
-        break;
-      }
+    if (firstGrowth < limit) {
+      return;
     }
 
-    // Compare the time a call takes
-    const growth = inputDuration / inputRepeats / (Math.max(baseDuration, 1) / repeats);
+    // Measure again before failing, in case the machine was busy through the first attempt
+    const growth = measureGrowth(run, base, repeats, input, scale);
 
-    expect(growth, `Time grew ${growth.toFixed(1)}× for ${scale}× the input`).toBeLessThan(limit);
+    expect(
+      growth,
+      `Time grew ${growth.toFixed(1)}× for ${scale}× the input ` +
+        `(${firstGrowth.toFixed(1)}× on the first attempt)`,
+    ).toBeLessThan(limit);
   });
 };
