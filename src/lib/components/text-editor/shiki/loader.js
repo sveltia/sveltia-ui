@@ -37,37 +37,29 @@ export const getLanguageURL = (id) => `${SHIKI_CDN_BASE_URL}/langs@${SHIKI_VERSI
 export const getThemeURL = (id) => `${SHIKI_CDN_BASE_URL}/themes@${SHIKI_VERSION}/dist/${id}.mjs`;
 
 /**
- * Load the prebuilt syntax highlighting engine.
- * @returns {Promise<any>} Loaded module.
- */
-const loadEngine = async () =>
-  // eslint-disable-next-line jsdoc/no-bad-blocks
-  import(/* @vite-ignore */ getEngineURL());
-
-/**
- * Load a syntax highlighting grammar.
- * @param {string} id Canonical language ID.
- * @returns {Promise<any>} Loaded module.
- */
-const loadLanguage = async (id) =>
-  // eslint-disable-next-line jsdoc/no-bad-blocks
-  import(/* @vite-ignore */ getLanguageURL(id));
-
-/**
- * Load a syntax highlighting theme.
- * @param {string} id Theme ID.
- * @returns {Promise<any>} Loaded module.
- */
-const loadTheme = async (id) =>
-  // eslint-disable-next-line jsdoc/no-bad-blocks
-  import(/* @vite-ignore */ getThemeURL(id));
-
-/**
  * Loaders in effect. Everything is fetched from a CDN on demand by default, so that nothing
  * Shiki-related ends up in the consumer’s bundle.
  * @type {CodeHighlighterLoaders}
  */
-let loaders = { loadEngine, loadLanguage, loadTheme };
+let loaders = {
+  /**
+   * Load the prebuilt syntax highlighting engine.
+   * @returns {Promise<any>} Loaded module.
+   */
+  loadEngine: async () => import(/* @vite-ignore */ getEngineURL()),
+  /**
+   * Load a syntax highlighting grammar.
+   * @param {string} id Canonical language ID.
+   * @returns {Promise<any>} Loaded module.
+   */
+  loadLanguage: async (id) => import(/* @vite-ignore */ getLanguageURL(id)),
+  /**
+   * Load a syntax highlighting theme.
+   * @param {string} id Theme ID.
+   * @returns {Promise<any>} Loaded module.
+   */
+  loadTheme: async (id) => import(/* @vite-ignore */ getThemeURL(id)),
+};
 
 /**
  * Override how the code editor obtains the Shiki engine, grammars and themes.
