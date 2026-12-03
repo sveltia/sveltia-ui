@@ -55,6 +55,9 @@ describe('removePlaceholdersFromMatch', () => {
     expect(match?.index).toBe(1);
     expect(match?.[0]).toBe('<aside>“_a_”</aside>');
     expect('<i>'.match(transformer.importRegExp)).toBeNull();
+    // Lexical calls `exec()` for a pattern that only looks ahead
+    expect(transformer.importRegExp.exec('<aside>a</aside>')?.index).toBe(1);
+    expect(transformer.importRegExp.exec('<i>')).toBeNull();
     expect(transformer.importRegExp.source).toBe('^<aside>(?<text>.*)<\\/aside>$');
 
     transformer.replace('node', match);
@@ -68,6 +71,28 @@ describe('removePlaceholdersFromMatch', () => {
 
     transformer.replace('node', Object.assign(['a', undefined], { index: 0 }));
     expect([...replace.mock.calls[1][1]]).toEqual(['a', undefined]);
+  });
+
+  it('keeps the matching of a component pattern that replaces its own', () => {
+    // Like an inline component of Sveltia CMS with a trigger, which only matches `\w+` after `@`
+    const importRegExp = Object.assign(/@?\w+/, {
+      /**
+       * Find the first word after `@`.
+       * @param {string} text Text.
+       * @returns {RegExpMatchArray | null} Match.
+       */
+      [Symbol.match]: (text) => /@\w+/.exec(text),
+    });
+
+    const transformer = /** @type {any} */ (
+      removePlaceholdersFromMatch(
+        /** @type {any} */ ({ type: 'text-match', importRegExp, regExp: /(?!)/, replace: vi.fn() }),
+      )
+    );
+
+    expect('hi @bob'.match(transformer.importRegExp)?.[0]).toBe('@bob');
+    expect(transformer.importRegExp.exec('hi @bob')?.[0]).toBe('@bob');
+    expect(transformer.importRegExp.exec('hi @bob')?.index).toBe(4);
   });
 
   it('gives a multiline component the lines without the placeholders', () => {

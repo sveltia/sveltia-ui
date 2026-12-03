@@ -108,34 +108,36 @@ const cleanMatch = (match) => {
  * placeholder. Otherwise its index is moved past the placeholder.
  * @returns {RegExp} Regular expression.
  */
-const skipHtmlBlockPlaceholder = (regExp, isLineStart) =>
-  // Lexical matches the text with `String.prototype.match()`, which calls this method
-  Object.assign(new RegExp(regExp), {
-    /**
-     * Match the text after the placeholder at its start, if any.
-     * @param {string} text Text.
-     * @returns {RegExpMatchArray | null} Match.
-     */
-    [Symbol.match]: (text) => {
-      const offset = text.startsWith(HTML_BLOCK_PLACEHOLDER) ? 1 : 0;
-      const match = text.slice(offset).match(regExp);
+const skipHtmlBlockPlaceholder = (regExp, isLineStart) => {
+  /**
+   * Match the text after the placeholder at its start, if any.
+   * @param {string} text Text.
+   * @returns {RegExpMatchArray | null} Match.
+   */
+  const match = (text) => {
+    const offset = text.startsWith(HTML_BLOCK_PLACEHOLDER) ? 1 : 0;
+    const result = text.slice(offset).match(regExp);
 
-      if (!match || !offset) {
-        return match;
-      }
+    if (!result || !offset) {
+      return result;
+    }
 
-      match.input = text;
+    result.input = text;
 
-      if (isLineStart && match.index === 0) {
-        match[0] = `${HTML_BLOCK_PLACEHOLDER}${match[0]}`;
-      } else {
-        // The pattern has no `g` flag, so the match has an index
-        /** @type {number} */ (match.index) += offset;
-      }
+    if (isLineStart && result.index === 0) {
+      result[0] = `${HTML_BLOCK_PLACEHOLDER}${result[0]}`;
+    } else {
+      // The pattern has no `g` flag, so the match has an index
+      /** @type {number} */ (result.index) += offset;
+    }
 
-      return match;
-    },
-  });
+    return result;
+  };
+
+  // Lexical matches the text with `String.prototype.match()`, which calls the `Symbol.match`
+  // method, or, for a pattern that only looks ahead, with the `exec()` method
+  return Object.assign(new RegExp(regExp), { exec: match, [Symbol.match]: match });
+};
 
 /**
  * Remove the placeholders added by `addImportPlaceholders()` from an argument of a transformer’s
