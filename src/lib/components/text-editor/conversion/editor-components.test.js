@@ -50,10 +50,10 @@ describe('removePlaceholdersFromMatch', () => {
       )
     );
 
-    const match = '\uE007<aside>“\uE003._a_.\uE003”</aside>'.match(transformer.importRegExp);
+    const match = '\uE007<aside>“_a_”</aside>'.match(transformer.importRegExp);
 
     expect(match?.index).toBe(1);
-    expect(match?.[0]).toBe('<aside>“\uE003._a_.\uE003”</aside>');
+    expect(match?.[0]).toBe('<aside>“_a_”</aside>');
     expect('<i>'.match(transformer.importRegExp)).toBeNull();
     expect(transformer.importRegExp.source).toBe('^<aside>(?<text>.*)<\\/aside>$');
 
@@ -126,7 +126,7 @@ describe('removePlaceholdersFromMatch', () => {
 
     expect('\uE007<aside>'.match(transformer.regExpStart)?.[0]).toBe('\uE007<aside>');
     expect('\uE007</aside>'.match(transformer.regExpEnd.regExp)?.[0]).toBe('\uE007</aside>');
-    expect('a\uE003.</aside>'.match(transformer.regExpEnd.regExp)?.index).toBe(3);
+    expect('ab</aside>'.match(transformer.regExpEnd.regExp)?.index).toBe(2);
     expect(transformer.regExpEnd.optional).toBe(true);
 
     transformer.replace('root', null, null, null, ['a\uE005b', '\uE007c'], true);

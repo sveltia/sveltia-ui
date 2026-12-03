@@ -8,7 +8,6 @@ import {
   CODE_TAB_PLACEHOLDER,
   ESCAPED_BACKSLASH_PLACEHOLDER,
   HTML_BLOCK_PLACEHOLDER,
-  PUNCTUATION_PLACEHOLDER,
 } from '../placeholder-chars.js';
 import { findHtmlBlockLines } from './block-structure.js';
 import { mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
@@ -72,63 +71,6 @@ const markLineEndBackslashes = (line) => {
     ? line
     : `${line.slice(0, index)}${ESCAPED_BACKSLASH_PLACEHOLDER}${line.slice(index)}`;
 };
-
-/**
- * Regular expression to match the place between a formatting marker run that isn’t escaped and a
- * backslash: after the run, like in `_foo_\`, or before it, after an escaped backslash, like in
- * `\\_foo_`.
- */
-const MARKER_BACKSLASH_REGEX =
-  // Each lookahead comes first, so its lookbehind is only tried next to a marker or a backslash
-  /(?=\\)(?<=(?:^|[^\\])(?:\\\\)*[*_~])|(?=[*_~])(?<=(?:^|[^\\])(?:\\\\)+)/g;
-
-/**
- * Put a period, which Lexical takes as punctuation, between a backslash and a formatting marker.
- * Unlike CommonMark, Lexical doesn’t take a backslash as punctuation, so it reads the marker as
- * being within a word: it doesn’t read `_foo_\` or `**foo.**\` as formatted, as the marker can’t
- * close the formatting there, nor `\\_foo_`, as it can’t open it. The period gives the marker the
- * same neighbor as in CommonMark. A placeholder on the backslash side lets it be removed, and keeps
- * it from being escaped by the backslash.
- * @param {string} line Line.
- * @returns {string} Processed line.
- * @see https://spec.commonmark.org/0.31.2/#left-flanking-delimiter-run
- */
-const markMarkersNextToBackslashes = (line) =>
-  /[*_~]\\|\\[*_~]/.test(line)
-    ? line.replace(MARKER_BACKSLASH_REGEX, (_match, index) =>
-        // The period goes next to the marker
-        '*_~'.includes(line[index]) ? `${PUNCTUATION_PLACEHOLDER}.` : `.${PUNCTUATION_PLACEHOLDER}`,
-      )
-    : line;
-
-/**
- * Regular expression to match the place between a formatting marker and a punctuation character or
- * a symbol other than ASCII, like an en dash or a curly quote.
- */
-const MARKER_UNICODE_PUNCTUATION_REGEX =
-  /(?<=[*_~])(?=(?![\0-\x7F])[\p{P}\p{S}])|(?<=(?![\0-\x7F])[\p{P}\p{S}])(?=[*_~])/gu;
-
-/**
- * Put a period, which Lexical takes as punctuation, between a formatting marker and a punctuation
- * character or a symbol other than ASCII. Unlike CommonMark, Lexical only takes ASCII characters as
- * punctuation, so it reads the marker as being next to a letter: it doesn’t read `**[a](u)**` in
- * `–**[a](u)**` or `“**[a](u)**”` as bold, as the marker can’t open or close the formatting there.
- * The period gives the marker the same neighbor as in CommonMark. A placeholder on the other side
- * lets it be removed.
- * @param {string} line Line.
- * @returns {string} Processed line.
- * @see https://spec.commonmark.org/0.31.2/#unicode-punctuation-character
- * @see https://github.com/sveltia/sveltia-cms/issues/1107
- */
-const markMarkersNextToUnicodePunctuation = (line) =>
-  /[^\0-\x7F]/.test(line)
-    ? line.replace(MARKER_UNICODE_PUNCTUATION_REGEX, (_match, index) =>
-        // The period goes next to the marker
-        '*_~'.includes(line[index - 1])
-          ? `.${PUNCTUATION_PLACEHOLDER}`
-          : `${PUNCTUATION_PLACEHOLDER}.`,
-      )
-    : line;
 
 /**
  * Replace the tabs in the code spans of a line, and the spaces in a code span made only of spaces,
@@ -197,8 +139,7 @@ const markHtml = (part) => {
 
 /**
  * Add placeholders to a Markdown string, so Lexical reads it as CommonMark does; see
- * `markLineEndBackslashes()`, `markMarkersNextToBackslashes()`,
- * `markMarkersNextToUnicodePunctuation()` and `markCodeSpanWhitespace()`.
+ * `markLineEndBackslashes()` and `markCodeSpanWhitespace()`.
  * Lines in fenced code blocks are left untouched. The placeholders are removed from the imported
  * text with `removeImportPlaceholders()`.
  * @param {string} value Markdown string to process.
@@ -207,12 +148,7 @@ const markHtml = (part) => {
 export const addImportPlaceholders = (value) =>
   mapLinesOutsideCodeBlocks(
     value.includes('<') ? mapOutsideCodeBlocks(value, markHtml) : value,
-    (line) =>
-      markCodeSpanWhitespace(
-        markMarkersNextToUnicodePunctuation(
-          markMarkersNextToBackslashes(markLineEndBackslashes(line)),
-        ),
-      ),
+    (line) => markCodeSpanWhitespace(markLineEndBackslashes(line)),
   );
 
 /**
@@ -222,7 +158,6 @@ export const addImportPlaceholders = (value) =>
  */
 export const removeImportPlaceholders = (text) =>
   text
-    .replace(new RegExp(`\\.${PUNCTUATION_PLACEHOLDER}|${PUNCTUATION_PLACEHOLDER}\\.`, 'g'), '')
     .replaceAll(ESCAPED_BACKSLASH_PLACEHOLDER, '')
     .replaceAll(HTML_BLOCK_PLACEHOLDER, '')
     .replaceAll(CODE_TAB_PLACEHOLDER, '\t')

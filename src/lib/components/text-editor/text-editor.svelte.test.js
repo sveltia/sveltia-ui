@@ -925,6 +925,14 @@ describe('TextEditor Markdown round trip', () => {
     expect(await roundTrip(markdown)).toBe(markdown);
   });
 
+  it('reads emphasis next to CJK punctuation as CommonMark does', async () => {
+    // Only the markers that could open emphasis are escaped
+    const markdown = '\\*\\*你好。**世界 a**「b」\\*\\*c **「d」**';
+
+    expect(await roundTrip('**你好。**世界 a**「b」**c **「d」**')).toBe(markdown);
+    expect(await roundTrip(markdown)).toBe(markdown);
+  });
+
   it('reads emphasis after Unicode punctuation', async () => {
     const markdown = [
       'See –**[here](https://example.com)** now.',

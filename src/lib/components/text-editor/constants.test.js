@@ -23,7 +23,7 @@ import {
   TEXT_FORMAT_BUTTON_TYPES,
   TRANSFORMER_MAP,
 } from './constants.js';
-import { LEADING_INLINE_CODE } from './conversion/transformers/inline-code.js';
+import { WHITESPACE_INLINE_CODE } from './conversion/transformers/inline-code.js';
 import { TASK_LIST } from './conversion/transformers/task-list.js';
 
 describe('AVAILABLE_BUTTONS', () => {
@@ -212,7 +212,7 @@ describe('TRANSFORMER_MAP', () => {
   });
 
   it('should include code transformer', () => {
-    expect(TRANSFORMER_MAP.code).toEqual([INLINE_CODE, LEADING_INLINE_CODE]);
+    expect(TRANSFORMER_MAP.code).toEqual([INLINE_CODE, WHITESPACE_INLINE_CODE]);
   });
 
   it('should have entries for all text format button types but the HTML-only ones', () => {

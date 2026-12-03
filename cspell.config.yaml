@@ -31,6 +31,7 @@ words:
   - browserslist
   - colour
   - colours
+  - commonmark
   - cooldown
   - CVEs
   - esbuild

@@ -25,9 +25,10 @@ import {
 import { $isParagraphNode as isParagraphNode, $isTextNode as isTextNode } from 'lexical';
 
 import { mapCodeSpans } from '../markdown/code-spans.js';
+import { MARKDOWN_IMPORT_OPTIONS } from '../../constants.js';
 import { UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
 import { BLOCK_SYNTAX_ESCAPE } from './block-escape.js';
-import { LEADING_INLINE_CODE } from './inline-code.js';
+import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { LINK } from './link.js';
 import { RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
 
@@ -101,7 +102,8 @@ const createTableCell = (textContent, transformers) => {
 
   const cell = createTableCellNode(TableCellHeaderStates.NO_STATUS);
 
-  convertFromMarkdownString(textContent, transformers, cell);
+  // Also when the row is typed as a Markdown shortcut, outside a Markdown import
+  convertFromMarkdownString(textContent, transformers, cell, MARKDOWN_IMPORT_OPTIONS);
 
   return cell;
 };
@@ -339,7 +341,7 @@ export const createTableTransformer = (cellTransformers = []) => {
   const transformers = [
     ...cellTransformers,
     ...TRANSFORMERS.map((transformer) => (transformer === LEXICAL_LINK ? LINK : transformer)),
-    LEADING_INLINE_CODE,
+    WHITESPACE_INLINE_CODE,
     RAW_HTML,
     RAW_SYNTAX,
   ];

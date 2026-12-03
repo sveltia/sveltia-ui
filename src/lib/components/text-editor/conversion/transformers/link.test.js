@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DISABLED_MARKDOWN_TAGS } from '../../constants.js';
 import { BLOCK_SYNTAX_ESCAPE } from './block-escape.js';
-import { LEADING_INLINE_CODE } from './inline-code.js';
+import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { LINK } from './link.js';
 
 /**
@@ -72,14 +72,14 @@ const roundTrip = (markdown) => {
   );
 
   editor.update(
-    () => convertFromMarkdownString(markdown, [...transformers, LINK, LEADING_INLINE_CODE]),
+    () => convertFromMarkdownString(markdown, [...transformers, LINK, WHITESPACE_INLINE_CODE]),
     {
       discrete: true,
     },
   );
 
   return editor.read(() =>
-    convertToMarkdownString([...transformers, LINK, LEADING_INLINE_CODE, BLOCK_SYNTAX_ESCAPE]),
+    convertToMarkdownString([...transformers, LINK, WHITESPACE_INLINE_CODE, BLOCK_SYNTAX_ESCAPE]),
   );
 };
 

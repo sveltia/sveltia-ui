@@ -16,7 +16,7 @@ import {
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
 
-import { LEADING_INLINE_CODE } from './inline-code.js';
+import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 
 /**
  * Import the given Markdown with the standard transformers and this one, and export it again.
@@ -25,7 +25,7 @@ import { LEADING_INLINE_CODE } from './inline-code.js';
  * Markdown, and the text nodes of the imported content.
  */
 const roundTrip = (markdown) => {
-  const transformers = [...TRANSFORMERS, LEADING_INLINE_CODE];
+  const transformers = [...TRANSFORMERS, WHITESPACE_INLINE_CODE];
 
   const editor = createEditor({
     nodes: [HeadingNode, QuoteNode, ListNode, ListItemNode, CodeNode, LinkNode],
@@ -70,7 +70,7 @@ const roundTrip = (markdown) => {
  * @returns {string} Exported Markdown.
  */
 const exportParagraphs = (...paragraphs) => {
-  const transformers = [...TRANSFORMERS, LEADING_INLINE_CODE];
+  const transformers = [...TRANSFORMERS, WHITESPACE_INLINE_CODE];
   const editor = createEditor({ nodes: [CodeNode, LinkNode] });
   let output = '';
 
@@ -97,16 +97,16 @@ const exportParagraphs = (...paragraphs) => {
   return output;
 };
 
-describe('LEADING_INLINE_CODE', () => {
+describe('WHITESPACE_INLINE_CODE', () => {
   it('is never used to export other nodes or as a shortcut', () => {
     expect(
-      LEADING_INLINE_CODE.export?.(
+      WHITESPACE_INLINE_CODE.export?.(
         /** @type {any} */ ({}),
         () => '',
         () => '',
       ),
     ).toBeNull();
-    expect(LEADING_INLINE_CODE.regExp.test('`a`')).toBe(false);
+    expect(WHITESPACE_INLINE_CODE.regExp.test('`a`')).toBe(false);
   });
 
   it('exports a code span made only of spaces without padding', () => {
@@ -152,28 +152,6 @@ describe('LEADING_INLINE_CODE', () => {
     expect(roundTrip('`  a  `').markdown).toBe('`  a  `');
     expect(roundTrip('` a` and `a `').markdown).toBe('` a` and `a `');
     expect(roundTrip('`` ` ``').markdown).toBe('`` ` ``');
-  });
-
-  it('matches the code span at the start of the text', () => {
-    /**
-     * Get the length and content of the code span the given text starts with.
-     * @param {string} text Text.
-     * @returns {[number, string] | undefined} Result.
-     */
-    const match = (text) => {
-      const result = text.match(/** @type {RegExp} */ (LEADING_INLINE_CODE.importRegExp));
-
-      return result ? [result[0].length, result[2]] : undefined;
-    };
-
-    expect(match('`C:\\$MFT`')).toEqual([9, 'C:\\$MFT']);
-    expect(match('`a` and `b`')).toEqual([3, 'a']);
-    expect(match('`` a ` b `` text')).toEqual([11, ' a ` b ']);
-    expect(match('` `')).toEqual([3, ' ']);
-    expect(match('text `a`')).toBeUndefined();
-    expect(match('``a`')).toBeUndefined();
-    expect(match('`a``')).toBeUndefined();
-    expect(match('`')).toBeUndefined();
   });
 
   it('strips one space from both ends of the content only if it is not all spaces', () => {

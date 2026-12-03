@@ -2,6 +2,7 @@ import { $isLineBreakNode as isLineBreakNode, $isTextNode as isTextNode } from '
 
 import {
   ATX_HEADING_MARKER,
+  countBackslashesBefore,
   isWordChar,
   MARKER_END,
   ORDERED_LIST_DELIMITER,
@@ -126,6 +127,24 @@ export const unescapeCharacterReferences = (markdown, { isInLink, isAtLineEnd })
   });
 
 /**
+ * Escape a `[` before `^` in text, which would start a footnote reference. Lexical only escapes the
+ * brackets that would start a link, an image, a link reference definition or a check list item, as
+ * it doesn’t support footnotes, but a footnote reference in the Markdown is kept as raw syntax, so
+ * the text would become one the next time the Markdown is read. A real footnote reference is raw
+ * syntax, which isn’t escaped; see `RAW_SYNTAX`.
+ * @param {string} markdown Markdown exported from a text node with its format.
+ * @param {string | undefined} nextChar First character of the text after the node, if any.
+ * @returns {string} Escaped Markdown.
+ * @see https://github.com/facebook/lexical/pull/9600
+ */
+export const escapeFootnoteBrackets = (markdown, nextChar) =>
+  markdown.replace(/\[(?=\^|$)/g, (bracket, offset) =>
+    countBackslashesBefore(markdown, offset) % 2 === 0 && (markdown[offset + 1] ?? nextChar) === '^'
+      ? '\\['
+      : bracket,
+  );
+
+/**
  * Escape the `&` that would start a named character reference in text, like that in `&copy;`.
  * Lexical imports a named reference as text and exports the text as is, so the text, typed by the
  * user or imported from the escaped `\&copy;`, would become `©` the next time the Markdown is read
@@ -206,16 +225,6 @@ export const BLOCK_SYNTAX_ESCAPE = {
     }
 
     const text = node.getTextContent();
-
-    // Lexical exports formatted whitespace, like the bold space in `**_a_ [b](u)**`, as is, but it
-    // drops the closing syntax due after it, before a link for example, leaving `**_a_ **[b](u)**`.
-    // Export a placeholder instead to get the closing syntax, which goes before the whitespace
-    if (node.getFormat() && /^\s+$/.test(text)) {
-      const syntax = exportFormat(getFormatExportNode(node), RAW_TEXT_PLACEHOLDER);
-
-      return `${syntax.replace(RAW_TEXT_PLACEHOLDER, '')}${text}`;
-    }
-
     const rawSyntax = getRawSyntax(node);
 
     // Raw syntax is exported as is, but with the syntax of its format, if any
@@ -243,6 +252,19 @@ export const BLOCK_SYNTAX_ESCAPE = {
         isAtLineEnd: !next || isLineBreakNode(next),
       }),
     );
+
+    if (!parent?.isInline()) {
+      // The next node is read on into unless the syntax of a format comes between them, or it’s
+      // raw syntax, which is the Markdown as written
+      markdown = escapeFootnoteBrackets(
+        markdown,
+        isTextNode(next) &&
+          next.getFormat() === node.getFormat() &&
+          getRawSyntax(next) === undefined
+          ? next.getTextContent()[0]
+          : undefined,
+      );
+    }
 
     // Text in a link or other inline element, in a code block, which is exported verbatim, or in a
     // heading, whose content is only parsed for inline syntax, or text after the start of a line

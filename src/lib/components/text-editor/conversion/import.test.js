@@ -12,6 +12,11 @@ const { getMock } = vi.hoisted(() => ({
   getMock: async (id) => (await import('#lib/test-utils/editor-mocks.js')).editorMocks[id],
 }));
 
+/**
+ * Options the Markdown is imported with.
+ */
+const IMPORT_OPTIONS = { punctuation: 'strict-commonmark' };
+
 vi.mock('@sveltia/utils/misc', () => getMock('@sveltia/utils/misc'));
 vi.mock('@sveltia/utils/events', () => getMock('@sveltia/utils/events'));
 vi.mock('@sveltia/utils/string', () => getMock('@sveltia/utils/string'));
@@ -154,7 +159,12 @@ describe('convertMarkdownToLexical', () => {
 
     await convertMarkdownToLexical(editor, '> a\n>\n> b', []);
 
-    expect($convertFromMarkdownString).toHaveBeenCalledWith('> a\n> \n> b', []);
+    expect($convertFromMarkdownString).toHaveBeenCalledWith(
+      '> a\n> \n> b',
+      [],
+      undefined,
+      IMPORT_OPTIONS,
+    );
   });
 
   it('converts tilde fences and setext headings only if code blocks and headings are enabled', async () => {
@@ -177,23 +187,36 @@ describe('convertMarkdownToLexical', () => {
 
     // Neither enabled: the syntax is kept as text, as written
     await convertMarkdownToLexical(editor, value, []);
-    expect($convertFromMarkdownString).toHaveBeenLastCalledWith(value, []);
+    expect($convertFromMarkdownString).toHaveBeenLastCalledWith(
+      value,
+      [],
+      undefined,
+      IMPORT_OPTIONS,
+    );
 
     await convertMarkdownToLexical(editor, value, [code]);
-    expect($convertFromMarkdownString).toHaveBeenLastCalledWith('Title\n===\n\n```\ncode\n```', [
-      code,
-    ]);
+    expect($convertFromMarkdownString).toHaveBeenLastCalledWith(
+      'Title\n===\n\n```\ncode\n```',
+      [code],
+      undefined,
+      IMPORT_OPTIONS,
+    );
 
     await convertMarkdownToLexical(editor, value, [heading]);
-    expect($convertFromMarkdownString).toHaveBeenLastCalledWith('# Title\n\n~~~\ncode\n~~~', [
-      heading,
-    ]);
+    expect($convertFromMarkdownString).toHaveBeenLastCalledWith(
+      '# Title\n\n~~~\ncode\n~~~',
+      [heading],
+      undefined,
+      IMPORT_OPTIONS,
+    );
 
     await convertMarkdownToLexical(editor, value, [code, heading]);
-    expect($convertFromMarkdownString).toHaveBeenLastCalledWith('# Title\n\n```\ncode\n```', [
-      code,
-      heading,
-    ]);
+    expect($convertFromMarkdownString).toHaveBeenLastCalledWith(
+      '# Title\n\n```\ncode\n```',
+      [code, heading],
+      undefined,
+      IMPORT_OPTIONS,
+    );
   });
 
   it('converts markdown with code blocks in different languages', async () => {

@@ -5,7 +5,7 @@ import { $createTableCellNode as createTableCellNode } from '@lexical/table';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BLOCK_SYNTAX_ESCAPE } from './block-escape.js';
-import { LEADING_INLINE_CODE } from './inline-code.js';
+import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
 import { createTableTransformer, getTableColumnsSize, mapToTableCells } from './table.js';
 
@@ -714,6 +714,14 @@ describe('TABLE transformer', () => {
     ]);
   });
 
+  it('should read the emphasis in a cell as CommonMark does', () => {
+    mapToTableCells('| **你好。**世界 |', []);
+
+    expect(tableMockState.convertFromMarkdownString.mock.calls[0][3]).toEqual({
+      punctuation: 'strict-commonmark',
+    });
+  });
+
   it('export should escape a pipe in a cell, even within inline code', () => {
     const cellA = { __kind: 'table-cell', __headerState: 0, text: 'x | y' };
     const cellB = { __kind: 'table-cell', __headerState: 0, text: '`c | d`' };
@@ -736,7 +744,7 @@ describe('TABLE transformer', () => {
       [
         component,
         tableMockState.standardTransformer,
-        LEADING_INLINE_CODE,
+        WHITESPACE_INLINE_CODE,
         RAW_HTML,
         RAW_SYNTAX,
         BLOCK_SYNTAX_ESCAPE,
@@ -749,8 +757,9 @@ describe('TABLE transformer', () => {
     transformer.replace(/** @type {any} */ (parentNode), [], ['| Bob |'], true);
     expect(tableMockState.convertFromMarkdownString).toHaveBeenCalledWith(
       'Bob',
-      [component, tableMockState.standardTransformer, LEADING_INLINE_CODE, RAW_HTML, RAW_SYNTAX],
+      [component, tableMockState.standardTransformer, WHITESPACE_INLINE_CODE, RAW_HTML, RAW_SYNTAX],
       expect.anything(),
+      { punctuation: 'strict-commonmark' },
     );
   });
 

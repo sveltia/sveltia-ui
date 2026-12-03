@@ -18,7 +18,7 @@ import {
   $isElementNode as isElementNode,
   $isTextNode as isTextNode,
 } from 'lexical';
-import { IMPORT_UPDATE_TAG } from '../constants.js';
+import { IMPORT_UPDATE_TAG, MARKDOWN_IMPORT_OPTIONS } from '../constants.js';
 import { exportHtml, findUnsupportedNode, getCodeLanguage } from './html/index.js';
 import {
   convertBlockSyntax,
@@ -28,7 +28,6 @@ import {
 import { findCodeBlocks, parseOpeningFence } from './markdown/code-blocks.js';
 import { loadCodeHighlighter } from '../shiki/preload.js';
 import { CODE } from './transformers/code.js';
-import { addCodeSpanSplit } from './transformers/formatted-code.js';
 import { getImportedRawSyntax } from './transformers/raw-syntax.js';
 import { exportMarkdown } from './update.js';
 
@@ -130,16 +129,23 @@ export const prepareMarkdown = (value, enabledTransformers) => {
  */
 export const $importMarkdown = (markdown, enabledTransformers, { toRoot = false } = {}) => {
   const { markdown: preparedValue, hasPlaceholders } = toLexicalMarkdown(markdown);
-  // Keep the formatting around a code span after other formatting
-  const transformers = addCodeSpanSplit(enabledTransformers);
   /** @type {LexicalNode[]} */
   let nodes;
 
   if (toRoot) {
-    convertFromMarkdownString(preparedValue, transformers);
+    convertFromMarkdownString(
+      preparedValue,
+      enabledTransformers,
+      undefined,
+      MARKDOWN_IMPORT_OPTIONS,
+    );
     nodes = getRoot().getChildren();
   } else {
-    nodes = generateNodesFromMarkdownString(preparedValue, transformers);
+    nodes = generateNodesFromMarkdownString(
+      preparedValue,
+      enabledTransformers,
+      MARKDOWN_IMPORT_OPTIONS,
+    );
   }
 
   // The text of raw HTML and raw syntax is restored as well. The lines of an HTML block have a

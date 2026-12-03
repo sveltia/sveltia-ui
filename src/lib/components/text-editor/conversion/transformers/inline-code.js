@@ -1,5 +1,4 @@
 import {
-  $createTextNode as createTextNode,
   $isParagraphNode as isParagraphNode,
   $isRootNode as isRootNode,
   $isTextNode as isTextNode,
@@ -24,9 +23,10 @@ const isWhitespaceCode = (node) =>
  * Get a view of the given node that Lexical can export with the formats of inline code made only
  * of whitespace, like the bold in `` **` `** ``. Lexical takes a node with only whitespace as
  * having no format, as it can’t put the syntax of a format around whitespace, but code is exported
- * with its backticks, around which the syntax can go. So the view, and the views of its siblings,
- * give a placeholder as the text of such code. Lexical only reads the text to tell if it has any,
- * and exports the text it’s given. Other methods are those of the node.
+ * with its backticks, around which the syntax can go. So the views of its siblings, and the view
+ * itself, give a placeholder as the text of such code, which Lexical reads to tell if the syntax
+ * goes on past a sibling. Lexical tells that for the node itself from the text it’s given, so the
+ * placeholder has to be given as the text of such code too. Other methods are those of the node.
  * @param {TextNode} node Text node.
  * @returns {TextNode} View of the node, or the node itself if neither it nor its siblings are such
  * code.
@@ -134,22 +134,14 @@ const getParagraphLineBreaks = (node) => {
 };
 
 /**
- * Import-only transformer for a code span at the start of a node, such as a table cell, a
- * paragraph or bold text starting with inline code. Lexical’s `INLINE_CODE` transformer then reuses
- * the node for the code, and removes the backslash escapes from the node once the inline syntax has
- * been imported, so `` `C:\$MFT` `` would become `C:$MFT`, though backslashes are literal in a code
- * span. Backslashes in a code span split from the text before it are kept. A text match wrapping a
- * code span takes priority over it, and this one replaces the node with a new one, leaving the old
- * node, which is no longer in the document, to be unescaped. It also exports a code span that
- * starts and ends with whitespace, which Lexical pads with a space on both sides, though CommonMark
- * only strips that padding if both ends are spaces and the content isn’t all spaces, so `` ` ` ``
- * would get two spaces longer on every save, and `` `\t` `` would become `` ` \t ` ``.
- * It exports code next to inline code made only of whitespace too; see `getFormatExportNode()`.
+ * Export-only transformer for a code span that starts and ends with whitespace, which Lexical pads
+ * with a space on both sides, though CommonMark only strips that padding if both ends are spaces
+ * and the content isn’t all spaces, so `` `\t` `` would become `` ` \t ` ``. It exports code next
+ * to inline code made only of whitespace too; see `getFormatExportNode()`.
  * @type {TextMatchTransformer}
- * @see https://github.com/sveltia/sveltia-cms/issues/1100
  * @see https://spec.commonmark.org/0.31.2/#code-spans
  */
-export const LEADING_INLINE_CODE = {
+export const WHITESPACE_INLINE_CODE = {
   dependencies: [],
   /**
    * Export a code span that starts and ends with whitespace without the padding Lexical adds, if
@@ -183,37 +175,22 @@ export const LEADING_INLINE_CODE = {
       return null;
     }
 
-    const markdown = exportFormat(exportNode, content);
+    // Lexical only puts the syntax of the formats around text that isn’t all whitespace, so code
+    // made only of whitespace is exported with a placeholder, then given its content back, padded
+    // if CommonMark would strip a space from both ends
+    const markdown = isWhitespaceCode(node)
+      ? exportFormat(exportNode, WHITESPACE_CODE_PLACEHOLDER).replace(
+          WHITESPACE_CODE_PLACEHOLDER,
+          () => (hasExtraPadding ? content : ` ${content} `),
+        )
+      : exportFormat(exportNode, content);
 
     // The code is wrapped with the syntax of its other formats, if any, which has no whitespace
     return `${before}${
       hasExtraPadding ? markdown.replace(`\` ${content} \``, () => `\`${content}\``) : markdown
     }${after}`;
   },
-  // A code span as Lexical’s `INLINE_CODE` transformer reads it: from a backtick run to the next
-  // run of the same length
-  // @see https://spec.commonmark.org/0.31.2/#code-spans
-  importRegExp: /^(`+)(?!`)([^]*?[^`])\1(?!`)/,
+  // Never used to import Markdown or as a shortcut
   regExp: /(?!)/,
-  /**
-   * Replace the given text node, which has been split at the end of the code span, with a new code
-   * node, keeping its formats and style.
-   * @param {TextNode} node Text node.
-   * @param {RegExpMatchArray} match Match of the code span.
-   * @returns {TextNode} New node.
-   */
-  replace: (node, [, , content]) => {
-    // One space is stripped from both ends of the content if it’s padded on both sides and has a
-    // non-space character
-    const codeNode = createTextNode(/^ .*[^ ].* $/s.test(content) ? content.slice(1, -1) : content)
-      .setFormat(node.getFormat())
-      .setStyle(node.getStyle())
-      // Lexical doesn’t import the inline syntax in a node that is already code
-      .toggleFormat('code');
-
-    node.replace(codeNode);
-
-    return codeNode;
-  },
   type: 'text-match',
 };

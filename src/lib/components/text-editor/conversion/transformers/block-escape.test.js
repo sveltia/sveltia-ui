@@ -22,6 +22,7 @@ import {
   BLOCK_SYNTAX_ESCAPE,
   escapeBlockSyntax,
   escapeNamedCharacterReferences,
+  escapeFootnoteBrackets,
   unescapeCharacterReferences,
   unescapeText,
 } from './block-escape.js';
@@ -198,6 +199,28 @@ describe('escapeNamedCharacterReferences()', () => {
     expect(escapeNamedCharacterReferences('a & b &c d; &1; &; \\&#169;')).toBe(
       'a & b &c d; &1; &; \\&#169;',
     );
+  });
+});
+
+describe('escapeFootnoteBrackets()', () => {
+  it('escapes a bracket that would start a footnote reference', () => {
+    expect(escapeFootnoteBrackets('x[^1] and [^a]', undefined)).toBe('x\\[^1] and \\[^a]');
+  });
+
+  it('reads on into the next node at the end of the node', () => {
+    expect(escapeFootnoteBrackets('x[', '^')).toBe('x\\[');
+    expect(escapeFootnoteBrackets('x[', 'a')).toBe('x[');
+    expect(escapeFootnoteBrackets('x[', undefined)).toBe('x[');
+  });
+
+  it('leaves other and escaped brackets alone', () => {
+    expect(escapeFootnoteBrackets('see [1], array[0], [a](u) and [b][r]', undefined)).toBe(
+      'see [1], array[0], [a](u) and [b][r]',
+    );
+    expect(escapeFootnoteBrackets('\\[^1] and \\\\\\[^2]', undefined)).toBe(
+      '\\[^1] and \\\\\\[^2]',
+    );
+    expect(escapeFootnoteBrackets('\\\\[^1]', undefined)).toBe('\\\\\\[^1]');
   });
 });
 
@@ -420,6 +443,18 @@ describe('BLOCK_SYNTAX_ESCAPE', () => {
         ['  ', 'bold', 'italic'],
       ]),
     ).toBe('**a**  ');
+  });
+
+  it('escapes a bracket that would start a footnote reference with the next node', () => {
+    expect(exportTextNodes([['x['], ['^1]']])).toBe('x\\[^1]');
+    expect(
+      exportTextNodes([
+        ['x[', 'bold'],
+        ['^1]', 'bold'],
+      ]),
+    ).toBe('**x\\[^1]**');
+    // The syntax of a format comes between them
+    expect(exportTextNodes([['x['], ['^1', 'bold'], [']']])).toBe('x[**^1**]');
   });
 
   it('keeps text that looks like a named character reference as text', () => {

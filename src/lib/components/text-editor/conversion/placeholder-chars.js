@@ -23,12 +23,6 @@ export const INFO_BACKTICK = '';
 export const ESCAPED_BACKSLASH_PLACEHOLDER = '';
 
 /**
- * Placeholder put with a period between a backslash and a formatting marker; see
- * `addImportPlaceholders()`.
- */
-export const PUNCTUATION_PLACEHOLDER = '';
-
-/**
  * Placeholder given as the text of inline code made only of whitespace when it’s exported, so
  * Lexical exports its formats; see `getFormatExportNode()`.
  */

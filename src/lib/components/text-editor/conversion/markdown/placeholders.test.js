@@ -4,15 +4,14 @@ import { expectLinearTime } from '../../../../test-utils/complexity.js';
 
 describe('addImportPlaceholders', () => {
   /**
-   * Add the placeholders, and show them as `<E>` for an escaped backslash, `<P>` for a period,
-   * `<T>` for a tab and `<S>` for a space.
+   * Add the placeholders, and show them as `<E>` for an escaped backslash, `<T>` for a tab and
+   * `<S>` for a space.
    * @param {string} value Markdown.
    * @returns {string} Result.
    */
   const mark = (value) =>
     addImportPlaceholders(value)
       .replaceAll('\uE002', '<E>')
-      .replaceAll(/\.\uE003|\uE003\./g, '<P>')
       .replaceAll('\uE005', '<T>')
       .replaceAll('\uE006', '<S>')
       .replaceAll('\uE007', '<H>');
@@ -26,24 +25,6 @@ describe('addImportPlaceholders', () => {
   it('should mark a backslash before the closing backticks of a code span', () => {
     expect(mark('`a\\`\n``b\\``_')).toBe('`a\\<E>`\n``b\\<E>``_');
     expect(mark('`a` b\\`\n\\`c\\`')).toBe('`a` b\\`\n\\`c\\`');
-  });
-
-  it('should mark a formatting marker before a backslash', () => {
-    expect(mark('_a_\\\n__b__\\\\')).toBe('_a_<P>\\\n__b__<P>\\\\<E>');
-    expect(mark('_a\\\\_\\')).toBe('_a\\\\<E>_<P>\\');
-    expect(mark('x _a_\\y **b.**\\* ~~c.~~\\z')).toBe('x _a_<P>\\y **b.**<P>\\* ~~c.~~<P>\\z');
-    expect(mark('a_\\_b')).toBe('a_<P>\\_b');
-  });
-
-  it('should mark a formatting marker after an escaped backslash', () => {
-    expect(mark('a \\\\_b_ \\\\\\\\**c**')).toBe('a \\\\<P>_b_ \\\\\\\\<P>**c**');
-  });
-
-  it('should mark a formatting marker next to Unicode punctuation or a symbol', () => {
-    expect(mark('See –**[a](u)** “_b_” ~~c~~— d*…')).toBe(
-      'See –<P>**[a](u)** “<P>_b_<P>” ~~c~~<P>— d*<P>…',
-    );
-    expect(mark('é**a** – b – “c” **(d)**')).toBe('é**a** – b – “c” **(d)**');
   });
 
   it('should not mark an escaped formatting marker', () => {
