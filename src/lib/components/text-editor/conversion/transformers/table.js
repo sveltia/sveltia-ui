@@ -24,8 +24,8 @@ import {
 } from '@lexical/table';
 import { $isParagraphNode as isParagraphNode, $isTextNode as isTextNode } from 'lexical';
 
+import { MARKDOWN_IMPORT_OPTIONS } from '../import-options.js';
 import { mapCodeSpans } from '../markdown/code-spans.js';
-import { MARKDOWN_IMPORT_OPTIONS } from '../../constants.js';
 import { UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
 import { BLOCK_SYNTAX_ESCAPE } from './block-escape.js';
 import { WHITESPACE_INLINE_CODE } from './inline-code.js';

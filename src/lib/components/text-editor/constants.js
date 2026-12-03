@@ -32,7 +32,7 @@ import { TASK_LIST } from './conversion/transformers/task-list.js';
 /**
  * @import { EditorThemeClasses, LexicalCommand } from 'lexical';
  * @import { ListType } from '@lexical/list';
- * @import { MarkdownImportOptions, Transformer } from '@lexical/markdown';
+ * @import { Transformer } from '@lexical/markdown';
  * @import {
  * TextEditorBlockType,
  * TextEditorFormatType,
@@ -327,14 +327,6 @@ export const TRANSFORMER_MAP = {
  * used. This is to ensure that the Markdown output is more readable and consistent.
  */
 export const DISABLED_MARKDOWN_TAGS = ['*', '__', '***', '___'];
-
-/**
- * Options to import Markdown with. Emphasis is read as CommonMark does, as the Markdown is rendered
- * by CommonMark readers, rather than as the CJK-friendly amendment Lexical follows by default does,
- * which would read `**你好。**世界` as bold and export it with a character reference.
- * @type {MarkdownImportOptions}
- */
-export const MARKDOWN_IMPORT_OPTIONS = { punctuation: 'strict-commonmark' };
 
 /**
  * Tag of the Lexical update that imports a value set from outside, so the editor can tell it from a

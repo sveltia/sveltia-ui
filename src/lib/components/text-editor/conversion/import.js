@@ -18,7 +18,8 @@ import {
   $isElementNode as isElementNode,
   $isTextNode as isTextNode,
 } from 'lexical';
-import { IMPORT_UPDATE_TAG, MARKDOWN_IMPORT_OPTIONS } from '../constants.js';
+import { IMPORT_UPDATE_TAG } from '../constants.js';
+import { MARKDOWN_IMPORT_OPTIONS } from './import-options.js';
 import { exportHtml, findUnsupportedNode, getCodeLanguage } from './html/index.js';
 import {
   convertBlockSyntax,
