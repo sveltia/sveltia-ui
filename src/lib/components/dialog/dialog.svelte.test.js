@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -360,14 +361,16 @@ describe('Dialog', () => {
       children: html('<div><input class="first" value="hello"><input class="second"></div>'),
       /**
        * Focus the second input as soon as the dialog is interactive, before the dialog focuses the
-       * first one, as if the user clicked it right away.
+       * first one, as if the user clicked it right away. The `inert` attribute is removed with the
+       * next update, so waiting for it rather than a timer keeps this ahead of the dialog’s own
+       * focusing even on a slow runner.
        */
       onOpen: () => {
-        setTimeout(() => {
+        tick().then(() => {
           /** @type {HTMLElement} */ (
             /** @type {HTMLDialogElement} */ (getDialog()).querySelector('.second')
           ).focus();
-        }, 10);
+        });
       },
     });
 
