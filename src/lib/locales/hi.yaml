@@ -1,0 +1,183 @@
+# Dialog action button labels
+ok: ठीक है
+cancel: रद्द करें
+close: बंद करें
+
+# Button to clear content, e.g. search input or calendar date
+clear: साफ़ करें
+
+# Text editor dialog buttons for link/image insertion
+insert: डालें
+update: अपडेट करें
+remove: हटाएँ
+
+# Combobox dropdown toggle button aria-labels
+collapse: संक्षिप्त करें
+expand: विस्तृत करें
+
+# Infobar/toast dismiss button label
+dismiss: बंद करें
+
+# Alert & infobar status, read out by screen readers before the message (visually hidden)
+alert:
+  error: त्रुटि
+  warning: चेतावनी
+  info: जानकारी
+  success: सफलता
+
+# Role descriptions, read out by screen readers in place of the generic “group” role
+role_descriptions:
+  disclosure: विस्तार योग्य अनुभाग
+  option_group: विकल्प समूह
+  menu_item_group: मेनू आइटम समूह
+  checkbox_group: चेकबॉक्स समूह
+  table_head: टेबल का हेडर
+  table_body: टेबल का मुख्य भाग
+  table_foot: टेबल का फ़ुटर
+  grid_head: ग्रिड का हेडर
+  grid_body: ग्रिड का मुख्य भाग
+  grid_foot: ग्रिड का फ़ुटर
+
+# Emoji suggestion listbox aria-label, shared by the text fields and the text editor
+emoji_suggestions: इमोजी सुझाव
+
+# Calendar component
+calendar:
+  # View switcher group aria-labels and navigation button aria-labels
+  year: वर्ष
+  previous_decade: पिछला दशक
+  next_decade: अगला दशक
+  month: महीना
+  previous_month: पिछला महीना
+  next_month: अगला महीना
+  # “Today” button label in footer
+  today: आज
+
+# Copy button component
+copy_button:
+  # Button aria-label
+  copy: कॉपी करें
+  # Shown for a moment once the text has been copied
+  copied: कॉपी हो गया
+
+# Split button component
+split_button:
+  # Wrapper aria-label, e.g. “Save Options” when primary button is “Save”
+  x_options: '{$name} के विकल्प'
+  # Dropdown toggle aria-label
+  more_options: और विकल्प
+
+# Combobox component
+combobox:
+  # Placeholder when no option is selected
+  select_an_option: कोई विकल्प चुनें…
+  # Filter input aria-label
+  filter_options: विकल्प फ़िल्टर करें
+  # Empty state message when filter has no matches
+  no_matching_options: कोई मिलता-जुलता विकल्प नहीं मिला
+
+# Number input component
+number_input:
+  # Spin button aria-labels for incrementing/decrementing the number value
+  increase: बढ़ाएँ
+  decrease: घटाएँ
+  # Description of the allowed range when the number can’t be stepped, e.g. “From 1 to 10”
+  range: '{$min} से {$max} तक'
+  # Description of the minimum value when the number can’t be stepped
+  min: न्यूनतम {$min}
+  # Description of the maximum value when the number can’t be stepped
+  max: अधिकतम {$max}
+
+# Password input component
+password_input:
+  # Visibility toggle button aria-labels
+  show_password: पासवर्ड दिखाएँ
+  hide_password: पासवर्ड छिपाएँ
+
+# Secret input component (API keys, tokens, etc.)
+secret_input:
+  # Visibility toggle button aria-labels
+  show_secret: सीक्रेट दिखाएँ
+  hide_secret: सीक्रेट छिपाएँ
+
+# Select tags component (multi-select)
+select_tags:
+  # Listbox aria-label
+  selected_options: चुने गए विकल्प
+  # Remove button aria-label, e.g. “Remove Option 1”
+  remove_x: '{$name} हटाएँ'
+
+# Text editor component
+text_editor:
+  # Toolbar aria-labels
+  text_editor: टेक्स्ट एडिटर
+  code_editor: कोड एडिटर
+  # Block style menu button and menu aria-labels
+  text_style_options: टेक्स्ट शैली के विकल्प
+  show_text_style_options: टेक्स्ट शैली के विकल्प दिखाएँ
+  # Block style menu items
+  paragraph: पैराग्राफ़
+  heading_1: शीर्षक 1
+  heading_2: शीर्षक 2
+  heading_3: शीर्षक 3
+  heading_4: शीर्षक 4
+  heading_5: शीर्षक 5
+  heading_6: शीर्षक 6
+  bulleted_list: बुलेट सूची
+  numbered_list: क्रमांकित सूची
+  task_list: कार्य सूची
+  blockquote: ब्लॉक कोट
+  code_block: कोड ब्लॉक
+  # Inline style button aria-labels
+  bold: बोल्ड
+  italic: इटैलिक
+  underline: रेखांकित
+  strikethrough: स्ट्राइकथ्रू
+  code: कोड
+  link: लिंक
+  # Link dialog title
+  insert_link: लिंक डालें
+  # Floating link editor button aria-labels
+  edit_link: लिंक संपादित करें
+  remove_link: लिंक हटाएँ
+  # Link dialog input field labels
+  text: टेक्स्ट
+  url: URL
+  # Link dialog checkbox label and floating link editor button aria-label
+  open_in_new_tab: नए टैब में खोलें
+  # Table dialog title
+  insert_table: टेबल डालें
+  # Table dialog input field labels
+  rows: रो
+  columns: कॉलम
+  # Table menu button and menu aria-labels
+  table_options: टेबल के विकल्प
+  show_table_options: टेबल के विकल्प दिखाएँ
+  # Table menu items
+  insert_row_above: ऊपर रो डालें
+  insert_row_below: नीचे रो डालें
+  insert_column_left: बाईं ओर कॉलम डालें
+  insert_column_right: दाईं ओर कॉलम डालें
+  delete_row: रो हटाएँ
+  delete_column: कॉलम हटाएँ
+  delete_table: टेबल हटाएँ
+  # Horizontal rule button aria-label
+  insert_horizontal_rule: विभाजक रेखा डालें
+  # Alignment menu button and menu aria-labels
+  alignment_options: संरेखण के विकल्प
+  show_alignment_options: संरेखण के विकल्प दिखाएँ
+  # Alignment menu items
+  align_left: बाएँ संरेखित करें
+  align_center: बीच में संरेखित करें
+  align_right: दाएँ संरेखित करें
+  align_justify: जस्टिफ़ाई करें
+  # Markdown mode toggle button aria-label
+  edit_in_markdown: Markdown में संपादित करें
+  # HTML mode toggle button aria-label
+  edit_in_html: HTML में संपादित करें
+  # Error message when rich text conversion fails
+  converter_error: रिच टेक्स्ट मोड चालू नहीं किया जा सका। कृपया इसके बजाय प्लेन टेक्स्ट एडिटर का उपयोग करें।
+  # Language selector aria-label
+  language: भाषा
+  # Plain text mode option in language selector
+  plain_text: प्लेन टेक्स्ट
