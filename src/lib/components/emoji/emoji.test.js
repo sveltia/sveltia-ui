@@ -1,14 +1,65 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   detectEmojiTrigger,
   getEmojiInsertText,
   getEmojiMatchRank,
+  isEmojiListLoaded,
+  loadEmojiList,
   MAX_EMOJI_SUGGESTIONS,
   NO_EMOJI_MATCH,
   parseEmojiData,
   searchEmojis,
 } from './emoji.js';
 import { EMOJI_DATA } from './generated.js';
+import {
+  loadLocalEmojiData,
+  restoreEmojiData,
+  useEmojiDataLoader,
+} from '../../test-utils/emoji.js';
+
+beforeAll(async () => {
+  await restoreEmojiData();
+});
+
+describe('loadEmojiList', () => {
+  afterEach(async () => {
+    await restoreEmojiData();
+  });
+
+  it('finds nothing until the list is loaded', async () => {
+    useEmojiDataLoader();
+
+    expect(isEmojiListLoaded()).toBe(false);
+    expect(searchEmojis('tada')).toEqual([]);
+
+    await loadEmojiList();
+
+    expect(isEmojiListLoaded()).toBe(true);
+    expect(searchEmojis('tada')[0]?.emoji).toBe('🎉');
+  });
+
+  it('loads the data once for concurrent calls', async () => {
+    const loader = useEmojiDataLoader();
+
+    expect(loadEmojiList()).toBe(loadEmojiList());
+    await loadEmojiList();
+    expect(loader).toHaveBeenCalledOnce();
+  });
+
+  it('tries again after a failure', async () => {
+    const error = new Error('Failed to fetch');
+
+    const loader = useEmojiDataLoader(
+      vi.fn().mockRejectedValueOnce(error).mockImplementation(loadLocalEmojiData),
+    );
+
+    await expect(loadEmojiList()).rejects.toBe(error);
+    expect(isEmojiListLoaded()).toBe(false);
+    await expect(loadEmojiList()).resolves.toBeUndefined();
+    expect(isEmojiListLoaded()).toBe(true);
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('detectEmojiTrigger', () => {
   it('should detect a shortcode at the beginning of the text', () => {

@@ -1,6 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import EmojiSuggestions from './emoji-suggestions.svelte';
+import {
+  deferEmojiData,
+  loadLocalEmojiData,
+  restoreEmojiData,
+  useEmojiDataLoader,
+} from '../../test-utils/emoji.js';
 import { parkPointer } from '../../test-utils/pointer.js';
 
 /**
@@ -275,5 +281,89 @@ describe('EmojiSuggestions', () => {
       expect(getList()?.style.bottom).toBe('34px');
     });
     expect(getList()?.style.top).toBe('');
+  });
+});
+
+describe('EmojiSuggestions before the emoji data is loaded', () => {
+  beforeEach(async () => {
+    await parkPointer();
+  });
+
+  afterEach(async () => {
+    await restoreEmojiData();
+  });
+
+  it('lists the matching emojis once the data has loaded', async () => {
+    const { release } = deferEmojiData();
+    const { screen } = await renderList();
+
+    screen.component.update({ id: '1', query: 'tad' });
+    // The user keeps typing while the data is on its way
+    screen.component.update({ id: '1', query: 'tada' });
+    expect(screen.component.isOpen()).toBe(false);
+
+    await release();
+
+    await vi.waitFor(() => {
+      expect(screen.component.isOpen()).toBe(true);
+    });
+    expect(getList()?.querySelector('[role="option"]')?.textContent).toContain('🎉');
+  });
+
+  it('stays closed when the shortcode is gone by the time the data has loaded', async () => {
+    useEmojiDataLoader();
+
+    const { screen } = await renderList();
+
+    screen.component.update({ id: '1', query: 'tada' });
+    screen.component.update(undefined);
+    await restoreEmojiData();
+
+    expect(screen.component.isOpen()).toBe(false);
+  });
+
+  it('stays closed when Escape is pressed while the data is loading', async () => {
+    const { release } = deferEmojiData();
+    const { screen } = await renderList();
+    const event = new KeyboardEvent('keydown', { key: 'Escape' });
+
+    screen.component.update({ id: '1', query: 'tad' });
+    // The field still gets the key
+    expect(screen.component.handleKeyDown(event)).toBe(false);
+    await release();
+    // Typing more of the same shortcode doesn’t bring it back either
+    screen.component.update({ id: '1', query: 'tada' });
+
+    expect(screen.component.isOpen()).toBe(false);
+  });
+
+  it('offers nothing when the data can’t be loaded, and tries again on the next shortcode', async () => {
+    const loader = useEmojiDataLoader(
+      vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Failed to fetch'))
+        .mockImplementation(loadLocalEmojiData),
+    );
+
+    const { screen } = await renderList();
+
+    screen.component.update({ id: '1', query: 'tad' });
+    await vi.waitFor(() => {
+      expect(loader).toHaveBeenCalledOnce();
+    });
+    // Let the failure settle before typing on
+    await new Promise((resolve) => {
+      setTimeout(resolve);
+    });
+    // Typing more of the same shortcode doesn’t send another request
+    screen.component.update({ id: '1', query: 'tada' });
+    expect(loader).toHaveBeenCalledOnce();
+    expect(screen.component.isOpen()).toBe(false);
+
+    screen.component.update({ id: '2', query: 'tada' });
+
+    await vi.waitFor(() => {
+      expect(screen.component.isOpen()).toBe(true);
+    });
   });
 });

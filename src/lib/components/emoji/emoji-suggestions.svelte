@@ -12,7 +12,7 @@
 <script>
   import { _, isRTL } from '@sveltia/i18n';
   import { onMount, untrack } from 'svelte';
-  import { searchEmojis } from './emoji.js';
+  import { isEmojiListLoaded, loadEmojiList, searchEmojis } from './emoji.js';
   import { getSuggestionListPosition } from './position.js';
 
   /**
@@ -82,6 +82,12 @@
    * @type {string | undefined}
    */
   let dismissedShortcodeId = $state();
+  /**
+   * Identifier of the shortcode the emoji data couldn’t be loaded for, so typing more of it doesn’t
+   * send another request. The next shortcode tries again.
+   * @type {string | undefined}
+   */
+  let loadFailedShortcodeId;
 
   const open = $derived(!!trigger && !!candidates.length);
 
@@ -144,6 +150,27 @@
   };
 
   /**
+   * Handle the Escape key, which dismisses the shortcode being typed: the open list closes, and one
+   * still waiting for the emoji data doesn’t open once it’s there. Both hosts call this, the text
+   * fields through {@link handleKeyDown} and the rich text editor from its own Escape command.
+   * @returns {boolean} `true` if the open list took the key, in which case the field should ignore
+   * it. A list still waiting for the data isn’t open yet, so the field still gets the key then.
+   */
+  export const handleEscape = () => {
+    if (open) {
+      close(true);
+
+      return true;
+    }
+
+    if (trigger && !isEmojiListLoaded()) {
+      close(true);
+    }
+
+    return false;
+  };
+
+  /**
    * Feed the shortcode being typed into the list, or nothing to close it.
    * @param {EmojiTrigger} [newTrigger] Shortcode state.
    */
@@ -177,6 +204,23 @@
     trigger = newTrigger;
     candidates = searchEmojis(query);
     selectedIndex = 0;
+
+    if (!isEmojiListLoaded() && loadFailedShortcodeId !== id) {
+      // The data is fetched the first time a shortcode is typed. Search again once it’s there, for
+      // whatever shortcode is being typed by then, unless the user has moved on
+      loadEmojiList().then(
+        () => {
+          if (trigger && !candidates.length) {
+            candidates = searchEmojis(trigger.query);
+            selectedIndex = 0;
+          }
+        },
+        () => {
+          // No suggestions without the data, e.g. offline
+          loadFailedShortcodeId = id;
+        },
+      );
+    }
   };
 
   /**
@@ -213,16 +257,20 @@
   export const handleKeyDown = (event) => {
     const { key, altKey, ctrlKey, metaKey, shiftKey } = event;
 
-    if (!open || altKey || ctrlKey || metaKey) {
+    if (altKey || ctrlKey || metaKey) {
       return false;
     }
 
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
+    if (key === 'Escape') {
+      if (!handleEscape()) {
+        return false;
+      }
+    } else if (!open) {
+      return false;
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
       moveSelection(key === 'ArrowDown' ? 1 : -1);
     } else if ((key === 'Enter' || key === 'Tab') && !shiftKey) {
       selectHighlighted();
-    } else if (key === 'Escape') {
-      close(true);
     } else {
       return false;
     }

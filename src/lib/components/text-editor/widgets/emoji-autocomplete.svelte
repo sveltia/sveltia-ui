@@ -186,7 +186,15 @@
       ),
       editor.registerCommand(
         KEY_ESCAPE_COMMAND,
-        whileOpen(() => list?.close(true)),
+        (event) => {
+          if (!list?.handleEscape()) {
+            return false;
+          }
+
+          event?.preventDefault();
+
+          return true;
+        },
         COMMAND_PRIORITY_CRITICAL,
       ),
       editor.registerUpdateListener(({ editorState }) => {

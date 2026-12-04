@@ -15,6 +15,7 @@
 import { addMessages, init } from '@sveltia/i18n';
 import { afterEach } from 'vitest';
 import { cleanup } from 'vitest-browser-svelte';
+import { restoreEmojiData } from './emoji.js';
 import { allowSyntheticPointerCapture } from './pointer.js';
 // Load the global stylesheet the components are laid out with (see the component for details)
 import './core-styles.svelte';
@@ -29,6 +30,10 @@ Object.entries(resources).forEach(([path, strings]) => {
 
 init({ fallbackLocale: 'en-US', initialLocale: 'en-US' });
 allowSyntheticPointerCapture();
+// Serve the emoji data from the package rather than the CDN, as `@sveltia/ui/self-hosted` does, and
+// load it up front, so the suggestions show up right away, as they do once a user has typed a first
+// shortcode. The tests of the suggestion list cover the wait for the data
+await restoreEmojiData();
 
 afterEach(() => {
   // Unmount whatever the test rendered, then clear anything a component has moved out of its

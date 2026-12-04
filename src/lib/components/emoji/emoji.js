@@ -1,4 +1,4 @@
-import { EMOJI_DATA } from './generated.js';
+import { getEmojiDataLoader } from './loader.js';
 
 /**
  * @import { EmojiEntry } from '#lib/typedefs.js';
@@ -26,11 +26,16 @@ export const MAX_EMOJI_SUGGESTIONS = 50;
  */
 const WORD_SEPARATOR_REGEX = /[-_]/;
 /**
- * Emoji list, parsed out of the data the first time it’s searched. This is `undefined` until then,
- * so a page that never sees a shortcode never pays for it.
+ * Emoji list, parsed out of the data once it’s loaded with {@link loadEmojiList}. This is
+ * `undefined` until then, so a page that never sees a shortcode never pays for it.
  * @type {EmojiEntry[] | undefined}
  */
 let emojiList;
+/**
+ * Promise of the emoji list being loaded, so concurrent calls share a single request.
+ * @type {Promise<void> | undefined}
+ */
+let emojiListPromise;
 
 /**
  * Convert the generated emoji data into a searchable list.
@@ -51,6 +56,40 @@ export const parseEmojiData = (data) =>
       aliases: [...otherShortcodes, ...(keywords ? keywords.split(' ') : [])],
     };
   });
+
+/**
+ * Whether the emoji list has been loaded, so {@link searchEmojis} can search it.
+ * @returns {boolean} Result.
+ */
+export const isEmojiListLoaded = () => !!emojiList;
+
+/**
+ * Load the emoji data with the loader in effect, see `setEmojiDataLoader()`, and parse it into the
+ * list {@link searchEmojis} searches. Calling this again returns the same promise; a failed load
+ * isn’t remembered, so the next shortcode can try again, for instance once the network is back.
+ * @returns {Promise<void>} Promise resolved once the list is ready.
+ */
+export const loadEmojiList = () => {
+  emojiListPromise ??= getEmojiDataLoader()()
+    .then(({ EMOJI_DATA }) => {
+      emojiList = parseEmojiData(EMOJI_DATA);
+    })
+    .catch((error) => {
+      emojiListPromise = undefined;
+      throw error;
+    });
+
+  return emojiListPromise;
+};
+
+/**
+ * Forget the loaded emoji list. Used in tests.
+ * @internal
+ */
+export const resetEmojiList = () => {
+  emojiList = undefined;
+  emojiListPromise = undefined;
+};
 
 /**
  * Rank given when there is no match at all. Higher than any real rank, so an unmatched emoji sorts
@@ -167,16 +206,14 @@ const getMatchCentrality = ({ name, aliases }, query) => {
  * Search the emoji list for the given query.
  * @param {string} query Search query without the leading colon, e.g. `smi`.
  * @returns {EmojiEntry[]} Matching emojis, best match first, capped at
- * {@link MAX_EMOJI_SUGGESTIONS}.
+ * {@link MAX_EMOJI_SUGGESTIONS}, or nothing until the list is loaded with {@link loadEmojiList}.
  */
 export const searchEmojis = (query) => {
   const normalizedQuery = query.toLowerCase();
 
-  if (!normalizedQuery) {
+  if (!normalizedQuery || !emojiList) {
     return [];
   }
-
-  emojiList ??= parseEmojiData(EMOJI_DATA);
 
   return (
     emojiList

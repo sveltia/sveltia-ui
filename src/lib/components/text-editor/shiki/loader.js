@@ -1,12 +1,11 @@
 import { SHIKI_VERSION } from './generated.js';
-import { UI_VERSION } from './version.js';
+import { getUiAssetURL } from '../../../services/cdn.js';
 
 /**
  * @import { CodeHighlighterLoaders } from '#lib/typedefs.js';
  */
 
 const SHIKI_CDN_BASE_URL = 'https://unpkg.com/@shikijs';
-const UI_CDN_BASE_URL = 'https://unpkg.com/@sveltia/ui';
 
 /**
  * Get the URL of the prebuilt syntax highlighting engine.
@@ -16,7 +15,7 @@ const UI_CDN_BASE_URL = 'https://unpkg.com/@sveltia/ui';
  * because its dependency graph is preserved module by module.
  * @returns {string} URL.
  */
-export const getEngineURL = () => `${UI_CDN_BASE_URL}@${UI_VERSION}/dist/shiki-engine.js`;
+export const getEngineURL = () => getUiAssetURL('dist/shiki-engine.js');
 
 /**
  * Get the URL of a syntax highlighting grammar.

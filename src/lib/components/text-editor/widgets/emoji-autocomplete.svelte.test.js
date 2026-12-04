@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import EditorFixture from '../editor-fixture.test.svelte';
 import EmojiAutocomplete from './emoji-autocomplete.svelte';
+import { deferEmojiData, restoreEmojiData } from '../../../test-utils/emoji.js';
 import { getEditorStore } from '../../../test-utils/editor.js';
 
 /**
@@ -152,5 +153,23 @@ describe('EmojiAutocomplete (text editor)', () => {
     await vi.waitFor(() => {
       expect(getList()).toBeNull();
     });
+  });
+});
+
+describe('EmojiAutocomplete (text editor) before the emoji data is loaded', () => {
+  afterEach(async () => {
+    await restoreEmojiData();
+  });
+
+  it('keeps the list closed when Escape is pressed while the data is loading', async () => {
+    const { release } = deferEmojiData();
+
+    await renderEditor();
+    await userEvent.keyboard(':tad');
+    await userEvent.keyboard('{Escape}');
+    await release();
+    await userEvent.keyboard('a');
+
+    expect(getList()).toBeNull();
   });
 });
