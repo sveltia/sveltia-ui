@@ -16,6 +16,9 @@
    * @property {'horizontal' | 'vertical'} [orientation] Orientation of the widget. An alias of the
    * `aria-orientation` attribute.
    * @property {'primary' | 'secondary'} [variant] The style variant of the toolbar.
+   * @property {boolean} [wrap] Whether to move the widgets that don’t fit to another line, or
+   * another column for a vertical toolbar, rather than let them overflow. The toolbar then grows to
+   * hold them.
    * @property {string} [ariaLabel] The `aria-label` attribute on the wrapper element.
    */
 
@@ -29,6 +32,7 @@
     disabled = false,
     orientation = 'horizontal',
     variant = undefined,
+    wrap = false,
     ariaLabel = undefined,
     children,
     ...restProps
@@ -39,7 +43,7 @@
 <div
   {...restProps}
   role="toolbar"
-  class={['sui', 'toolbar', orientation, variant, className]}
+  class={['sui', 'toolbar', orientation, variant, { wrap }, className]}
   {hidden}
   aria-hidden={hidden}
   aria-disabled={disabled}
@@ -72,11 +76,23 @@
 
     &[aria-orientation='horizontal'] {
       height: var(--toolbar-size);
+
+      &.wrap {
+        flex-wrap: wrap;
+        height: auto;
+        min-height: var(--toolbar-size);
+      }
     }
 
     &[aria-orientation='vertical'] {
       flex-direction: column;
       width: var(--toolbar-size);
+
+      &.wrap {
+        flex-wrap: wrap;
+        width: auto;
+        min-width: var(--toolbar-size);
+      }
     }
 
     :global {

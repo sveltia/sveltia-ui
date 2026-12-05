@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { text } from '../../test-utils/snippets.js';
+import { html, text } from '../../test-utils/snippets.js';
 import Toolbar from './toolbar.svelte';
 
 it('renders a horizontal toolbar by default', async () => {
@@ -42,4 +42,49 @@ it('keeps a plain `aria-label` attribute passed instead of the `ariaLabel` prop'
   const screen = await render(Toolbar, { 'aria-label': 'Plain' });
 
   await expect.element(screen.getByRole('toolbar', { name: 'Plain' })).toBeInTheDocument();
+});
+
+/**
+ * Three widgets, 40 pixels wide each, as items of the toolbar.
+ */
+const widgets = html(
+  `<span style="display: contents">${'<i style="flex: none; width: 40px; height: 32px"></i>'.repeat(3)}</span>`,
+);
+
+it('lets the widgets that don’t fit overflow by default', async () => {
+  const screen = await render(Toolbar, { ariaLabel: 'Editing', children: widgets });
+  const element = /** @type {HTMLElement} */ (screen.getByRole('toolbar').element());
+
+  element.style.width = '100px';
+
+  expect(element.classList.contains('wrap')).toBe(false);
+  expect(getComputedStyle(element).flexWrap).toBe('nowrap');
+  expect(element.scrollWidth).toBeGreaterThan(element.clientWidth);
+});
+
+it('moves the widgets that don’t fit to another line with `wrap`', async () => {
+  const screen = await render(Toolbar, { ariaLabel: 'Editing', wrap: true, children: widgets });
+  const toolbar = screen.getByRole('toolbar');
+  const element = /** @type {HTMLElement} */ (toolbar.element());
+  const minHeight = parseFloat(getComputedStyle(element).minHeight);
+
+  element.style.width = '100px';
+
+  await expect.element(toolbar).toHaveClass('wrap');
+  expect(getComputedStyle(element).flexWrap).toBe('wrap');
+  expect(element.scrollWidth).toBe(element.clientWidth);
+  // The toolbar grows to hold the second line, and keeps its size as its minimum
+  expect(minHeight).toBeGreaterThan(0);
+  expect(element.getBoundingClientRect().height).toBeGreaterThan(minHeight);
+});
+
+it('moves the widgets that don’t fit to another column of a vertical toolbar with `wrap`', async () => {
+  const screen = await render(Toolbar, { orientation: 'vertical', wrap: true, children: widgets });
+  const element = /** @type {HTMLElement} */ (screen.getByRole('toolbar').element());
+
+  element.style.height = '80px';
+
+  expect(getComputedStyle(element).flexWrap).toBe('wrap');
+  expect(parseFloat(getComputedStyle(element).minWidth)).toBeGreaterThan(0);
+  expect(element.scrollHeight).toBe(element.clientHeight);
 });
