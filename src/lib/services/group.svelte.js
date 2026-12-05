@@ -2,7 +2,7 @@ import { isRTL } from '@sveltia/i18n';
 import { generateElementId } from '@sveltia/utils/element';
 import { CompositeWidget, createWidgetAttachment } from './composite-widget.svelte.js';
 import { setFocusedMember } from './focus.js';
-import { scrollIntoViewIfNeeded } from './scroll.js';
+import { scrollIntoViewIfNeeded, scrollPanelIntoView } from './scroll.js';
 import { getItemLabel, normalize } from './text.js';
 import { isPrintableKey } from './type-ahead.js';
 import { handleMenuKey } from './menu.js';
@@ -311,7 +311,7 @@ export class Group extends CompositeWidget {
     });
 
     if (shownPanels.length) {
-      this.scrollIntoViewLater(shownPanels);
+      this.scrollIntoViewLater({ panels: shownPanels });
     }
 
     this.updateTabStop();
@@ -584,8 +584,8 @@ export class Group extends CompositeWidget {
    * group’s active descendant.
    * @param {HTMLElement} element Member element.
    * @param {boolean} isTarget Whether the member is the target.
-   * @param {HTMLElement[]} scrollTargets Elements to be scrolled into view, which the target and
-   * its panel are added to.
+   * @param {{ members: HTMLElement[], panels: HTMLElement[] }} scrollTargets Elements to be
+   * scrolled into view, which the target and its panel are added to.
    */
   #moveCursor(element, isTarget, scrollTargets) {
     const controlTarget = this.#getControlTarget(element);
@@ -594,7 +594,7 @@ export class Group extends CompositeWidget {
       this.#setPanelShown(controlTarget, isTarget);
 
       if (isTarget) {
-        scrollTargets.push(controlTarget);
+        scrollTargets.panels.push(controlTarget);
       }
     }
 
@@ -609,7 +609,7 @@ export class Group extends CompositeWidget {
       element.dispatchEvent(new CustomEvent('Focus'));
     }
 
-    scrollTargets.push(element);
+    scrollTargets.members.push(element);
   }
 
   /**
@@ -659,9 +659,9 @@ export class Group extends CompositeWidget {
     let targetAffected = false;
     /**
      * Elements to be scrolled into view: the target and the panel it controls, if any.
-     * @type {HTMLElement[]}
+     * @type {{ members: HTMLElement[], panels: HTMLElement[] }}
      */
-    const scrollTargets = [];
+    const scrollTargets = { members: [], panels: [] };
     /**
      * Whether the selection changed, or an action was taken on a menu item, which is what the
      * group’s own `Change` event reports. Moving the cursor alone, or selecting the member that is
@@ -693,7 +693,7 @@ export class Group extends CompositeWidget {
       this.#moveCursor(element, isTarget, scrollTargets);
     });
 
-    if (scrollTargets.length) {
+    if (scrollTargets.members.length || scrollTargets.panels.length) {
       this.scrollIntoViewLater(scrollTargets);
     }
 
@@ -708,16 +708,21 @@ export class Group extends CompositeWidget {
 
   /**
    * Scroll the given elements into view after a short delay, replacing any pending scroll, so a
-   * key held down doesn’t queue a scroll for every member it passes and jump back to an old one.
-   * @param {HTMLElement[]} elements Elements to scroll into view.
+   * key held down doesn’t queue a scroll for every member it passes and jump back to an old one. A
+   * panel is only brought into view within its `<TabPanels>` container, see
+   * {@link scrollPanelIntoView}.
+   * @param {object} elements Elements to scroll into view.
+   * @param {HTMLElement[]} [elements.members] Members of the group, scrolled into view as needed.
+   * @param {HTMLElement[]} [elements.panels] Panels the members control.
    */
-  scrollIntoViewLater(elements) {
+  scrollIntoViewLater({ members = [], panels = [] }) {
     globalThis.clearTimeout(this.#scrollTimer);
 
     this.#scrollTimer = globalThis.setTimeout(() => {
       this.#scrollTimer = undefined;
 
-      elements.forEach(scrollIntoViewIfNeeded);
+      panels.forEach(scrollPanelIntoView);
+      members.forEach(scrollIntoViewIfNeeded);
     }, 300);
   }
 

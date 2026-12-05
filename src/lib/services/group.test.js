@@ -501,6 +501,118 @@ describe('Group - tablist with aria-controls panels', () => {
   });
 });
 
+describe('Group - tab panels are not scrolled into view outside TabPanels', () => {
+  // A tab panel taller than the view, scrolled into view, would scroll the page until its top
+  // reached the top of the view, hiding the tabs above it
+  /** @type {HTMLElement} */
+  let tablist;
+  /** @type {HTMLElement[]} */
+  let tabs;
+  /** @type {HTMLElement[]} */
+  let panels;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    panels = ['tall-panel-a', 'tall-panel-b'].map((id) => {
+      const panel = document.createElement('div');
+
+      panel.id = id;
+      panel.scrollIntoView = vi.fn();
+      document.body.appendChild(panel);
+
+      return panel;
+    });
+    tablist = document.createElement('div');
+    tablist.setAttribute('role', 'tablist');
+    tabs = panels.map((panel, i) => {
+      const tab = document.createElement('div');
+
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', panel.id);
+      tab.textContent = `Tab ${i + 1}`;
+      tab.scrollIntoView = vi.fn();
+      tablist.appendChild(tab);
+
+      return tab;
+    });
+    document.body.appendChild(tablist);
+    activateGroup()(tablist);
+    await vi.advanceTimersByTimeAsync(500);
+  });
+
+  afterEach(() => {
+    tablist.remove();
+    panels.forEach((p) => p.remove());
+    vi.useRealTimers();
+  });
+
+  it('should not scroll the panel shown on activation', () => {
+    expect(panels[0].scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('should scroll the selected tab, but not its panel', async () => {
+    tabs[1].click();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(tabs[1].scrollIntoView).toHaveBeenCalled();
+    expect(panels[1].scrollIntoView).not.toHaveBeenCalled();
+  });
+});
+
+describe('Group - tab panels slide within TabPanels', () => {
+  /** @type {HTMLElement} */
+  let tablist;
+  /** @type {HTMLElement[]} */
+  let tabs;
+  /** @type {HTMLElement} */
+  let container;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    container = document.createElement('div');
+    container.className = 'sui tab-panels';
+    container.scrollBy = vi.fn();
+    container.getBoundingClientRect = () => /** @type {DOMRect} */ ({ left: 0 });
+    ['slide-panel-a', 'slide-panel-b'].forEach((id, index) => {
+      const panel = document.createElement('div');
+
+      panel.id = id;
+      // Laid side by side, each as wide as the container
+      panel.getBoundingClientRect = () => /** @type {DOMRect} */ ({ left: index * 500 });
+      container.appendChild(panel);
+    });
+    document.body.appendChild(container);
+    tablist = document.createElement('div');
+    tablist.setAttribute('role', 'tablist');
+    tabs = ['slide-panel-a', 'slide-panel-b'].map((id, i) => {
+      const tab = document.createElement('div');
+
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', id);
+      tab.textContent = `Tab ${i + 1}`;
+      tablist.appendChild(tab);
+
+      return tab;
+    });
+    document.body.appendChild(tablist);
+    activateGroup()(tablist);
+    await vi.advanceTimersByTimeAsync(500);
+  });
+
+  afterEach(() => {
+    tablist.remove();
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  it('should slide the container to the selected tab’s panel', async () => {
+    // The first panel is in view on activation
+    expect(container.scrollBy).not.toHaveBeenCalled();
+    tabs[1].click();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(container.scrollBy).toHaveBeenCalledExactlyOnceWith({ left: 500, behavior: 'auto' });
+  });
+});
+
 describe('Group - non-tablist roles must not touch their aria-controls target', () => {
   // On a menu item, `aria-controls` points at the submenu the item opens, not at a tabpanel the
   // menu owns. Hiding it would take out the very popup the item controls — and because a nested
@@ -1353,58 +1465,6 @@ describe('Group - grid listbox navigation', () => {
     listbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(options[0].getAttribute('aria-selected')).toBe('true');
     locale.set('en'); // Reset locale to LTR
-  });
-});
-
-describe('Group - scrollIntoView catch fallback in activate()', () => {
-  /** @type {HTMLElement} */
-  let tablist;
-  /** @type {HTMLElement[]} */
-  let panels;
-
-  beforeEach(async () => {
-    vi.useFakeTimers();
-    panels = ['panel-catch-a', 'panel-catch-b'].map((id) => {
-      const panel = document.createElement('div');
-
-      panel.id = id;
-      // Make scrollIntoView(options) throw but scrollIntoView(boolean) succeed
-
-      panel.scrollIntoView = (arg) => {
-        if (arg && typeof arg === 'object') {
-          throw new Error('not supported');
-        }
-      };
-
-      document.body.appendChild(panel);
-
-      return panel;
-    });
-    tablist = document.createElement('div');
-    tablist.setAttribute('role', 'tablist');
-    panels.forEach((panel, i) => {
-      const tab = document.createElement('div');
-
-      tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-controls', panel.id);
-      tab.textContent = `Tab ${i + 1}`;
-      tablist.appendChild(tab);
-    });
-    document.body.appendChild(tablist);
-    activateGroup()(tablist);
-    // flush sleep(100) + setTimeout(300) in activate()
-    await vi.advanceTimersByTimeAsync(500);
-  });
-
-  afterEach(() => {
-    tablist.remove();
-    panels.forEach((p) => p.remove());
-    vi.useRealTimers();
-  });
-
-  it('should fall back to scrollIntoView(true) when options form throws during activate()', () => {
-    // If the catch branch executed without throwing, the panel is set up correctly
-    expect(panels[0].getAttribute('aria-hidden')).toBe('false');
   });
 });
 
