@@ -1,8 +1,7 @@
 /* eslint-disable jsdoc/require-jsdoc */
 
-import { sleep } from '@sveltia/utils/misc';
 import { flushSync, tick } from 'svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import { initEditor } from './core.js';
@@ -399,6 +398,10 @@ describe('createEditorStore', () => {
 });
 
 describe('syncEditorProps', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   /**
    * Render a `<TextEditor>` within the fixture’s `{#if}` block, with its `value` bound to a state,
    * and type in it.
@@ -430,6 +433,9 @@ describe('syncEditorProps', () => {
       expect(root.contentEditable).toBe('true');
     });
     root.focus();
+    // Hold the conversion delay while typing: each key is sent from the test runner, and on a slow
+    // machine, the delay could elapse between two keys
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await userEvent.keyboard(text);
     // The change is only converted a moment later
     expect(bound.value).toBe('');
@@ -448,7 +454,7 @@ describe('syncEditorProps', () => {
       // The change is passed on once the removal is done
       await tick();
       expect(bound.value).toBe('XYZ');
-      await sleep(150);
+      await vi.advanceTimersByTimeAsync(150);
       expect(bound.value).toBe('XYZ');
       expect(consoleError).not.toHaveBeenCalled();
     } finally {
@@ -464,7 +470,7 @@ describe('syncEditorProps', () => {
     flushSync();
     await tick();
     expect(bound.value).toBe('Other');
-    await sleep(150);
+    await vi.advanceTimersByTimeAsync(150);
     expect(bound.value).toBe('Other');
   });
 });
