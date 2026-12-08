@@ -1,5 +1,5 @@
 /**
- * @import { FontDefinition } from '../../typedefs';
+ * @import { FontDefinition } from '#lib/typedefs.js';
  */
 
 /**
