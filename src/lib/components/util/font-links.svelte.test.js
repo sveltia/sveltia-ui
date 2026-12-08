@@ -19,14 +19,30 @@ const LOCAL_FONT_URL = '/node_modules/@fontsource/noto-mono/files/noto-mono-lati
  * `setFontURLs()`.
  * @param {string} family Font family.
  * @param {string} [style] Font style. All the styles by default.
+ * @param {FontFace[]} [faces] Font faces to look in. All the document’s faces by default.
  * @returns {FontFace[]} Font faces.
  */
-const getFontFaces = (family, style) =>
-  [...document.fonts].filter(
+const getFontFaces = (family, style, faces = [...document.fonts]) =>
+  faces.filter(
     (face) =>
       // Chrome quotes the family name of a face created with the `FontFace` constructor
       face.family.replace(/^"(.*)"$/, '$1') === family && (!style || face.style === style),
   );
+
+/**
+ * Register self-hosted fonts with `setFontURLs()`. Unlike the `@font-face` rule faces, which
+ * persist between tests, the faces registered can’t have been loaded by the page on its own, so
+ * their statuses only reflect the test.
+ * @param {Record<string, string>} urls URLs keyed with the Fontsource file name.
+ * @returns {FontFace[]} Font faces registered.
+ */
+const registerFontURLs = (urls) => {
+  const facesBefore = new Set(document.fonts);
+
+  setFontURLs(urls);
+
+  return [...document.fonts].filter((face) => !facesBefore.has(face));
+};
 
 afterEach(() => {
   setFontURLs({});
@@ -62,7 +78,7 @@ it('declares the fonts as defined in `fonts.js`', async () => {
 
 it('renders with a self-hosted font instead of the CDN one', async () => {
   // Give each font its own URL, because WebKit shares a loaded file between the faces using it
-  setFontURLs(
+  const registeredFaces = registerFontURLs(
     Object.fromEntries(
       FONTS.map((font) => [getFontFileName(font), `${LOCAL_FONT_URL}?${font.cdnId}`]),
     ),
@@ -76,31 +92,38 @@ it('renders with a self-hosted font instead of the CDN one', async () => {
 
   const faces = getFontFaces('Noto Mono');
 
+  // The page may have loaded the other fonts from the CDN on its own, e.g. for other tests, and
+  // their files can show up in the resource timeline at any time
+  const otherCDNFontURLs = FONTS.filter((font) => font.family !== 'Noto Mono').map(
+    (font) => new URL(getCDNFontURL(font)).href,
+  );
+
   /**
-   * Get the URLs of the font files fetched so far.
+   * Get the URLs of the font files fetched so far, except the other fonts’ CDN files.
    * @returns {string[]} URLs.
    */
   const getFetchedFonts = () =>
     performance
       .getEntriesByType('resource')
       .map(({ name }) => name)
-      .filter((name) => new URL(name).pathname.endsWith('.woff2'));
+      .filter(
+        (name) => new URL(name).pathname.endsWith('.woff2') && !otherCDNFontURLs.includes(name),
+      );
 
   // Both the `@font-face` rule and the registered face match, but the browser only loads the
   // latter, which was defined last, to render the text
   expect(faces).toHaveLength(2);
   await expect.poll(() => faces.filter(({ status }) => status === 'loaded')).toHaveLength(1);
   expect(faces.filter(({ status }) => status === 'unloaded')).toHaveLength(1);
-  expect(getFetchedFonts()).toEqual([
-    new URL(`${LOCAL_FONT_URL}?noto-mono`, window.location.href).href,
-  ]);
-  // A font that isn’t used isn’t loaded either
-  expect(getFontFaces('Source Sans 3').map(({ status }) => status)).toEqual([
-    'unloaded',
-    'unloaded',
-    'unloaded',
-    'unloaded',
-  ]);
+  // The resource entry may be recorded a little after the face is loaded
+  await expect
+    .poll(getFetchedFonts)
+    .toEqual([new URL(`${LOCAL_FONT_URL}?noto-mono`, window.location.href).href]);
+  // A self-hosted font that isn’t used isn’t loaded either. The `@font-face` rule faces are left
+  // out, because the page may have loaded them from the CDN on its own
+  expect(
+    getFontFaces('Source Sans 3', undefined, registeredFaces).map(({ status }) => status),
+  ).toEqual(['unloaded', 'unloaded']);
 
   span.remove();
   screen.unmount();
@@ -109,7 +132,7 @@ it('renders with a self-hosted font instead of the CDN one', async () => {
 it('renders italic text with the italic face rather than a synthesized one', async () => {
   const url = '/node_modules/@fontsource-variable/source-sans-3/files';
 
-  setFontURLs({
+  const registeredFaces = registerFontURLs({
     'source-sans-3-latin-wght-normal.woff2': `${url}/source-sans-3-latin-wght-normal.woff2`,
     'source-sans-3-latin-wght-italic.woff2': `${url}/source-sans-3-latin-wght-italic.woff2`,
   });
@@ -120,12 +143,16 @@ it('renders italic text with the italic face rather than a synthesized one', asy
   em.style.fontFamily = "'Source Sans 3'";
   document.body.append(em);
 
+  // Only the registered faces are checked, because the page may have loaded the `@font-face` rule
+  // faces from the CDN on its own
   await expect
-    .poll(() => getFontFaces('Source Sans 3', 'italic').map(({ status }) => status))
-    .toContain('loaded');
-  expect(getFontFaces('Source Sans 3', 'normal').map(({ status }) => status)).not.toContain(
-    'loaded',
-  );
+    .poll(() =>
+      getFontFaces('Source Sans 3', 'italic', registeredFaces).map(({ status }) => status),
+    )
+    .toEqual(['loaded']);
+  expect(
+    getFontFaces('Source Sans 3', 'normal', registeredFaces).map(({ status }) => status),
+  ).toEqual(['unloaded']);
 
   em.remove();
   screen.unmount();
