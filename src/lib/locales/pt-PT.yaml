@@ -151,8 +151,8 @@ text_editor:
   rows: Linhas
   columns: Colunas
   # Table menu button and menu aria-labels
-  table_options: Opções de tabela
-  show_table_options: Mostrar opções de tabela
+  table_options: Opções da tabela
+  show_table_options: Mostrar opções da tabela
   # Table menu items
   insert_row_above: Inserir linha acima
   insert_row_below: Inserir linha abaixo
