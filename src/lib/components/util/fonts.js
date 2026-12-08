@@ -47,7 +47,7 @@ export const FONTS = [
   {
     family: 'Source Sans 3',
     packageName: '@fontsource-variable/source-sans-3',
-    version: '5.3.1',
+    version: '5.3.2',
     cdnId: 'source-sans-3:vf',
     subset: 'latin-wght-normal',
     format: 'woff2-variations',
@@ -59,7 +59,7 @@ export const FONTS = [
   {
     family: 'Source Sans 3',
     packageName: '@fontsource-variable/source-sans-3',
-    version: '5.3.1',
+    version: '5.3.2',
     cdnId: 'source-sans-3:vf',
     subset: 'latin-wght-italic',
     format: 'woff2-variations',
@@ -72,7 +72,7 @@ export const FONTS = [
   {
     family: 'Noto Mono',
     packageName: '@fontsource/noto-mono',
-    version: '5.3.0',
+    version: '5.3.1',
     cdnId: 'noto-mono',
     subset: 'latin-400-normal',
     format: 'woff2',
@@ -82,7 +82,7 @@ export const FONTS = [
   {
     family: 'Material Symbols Outlined',
     packageName: '@fontsource-variable/material-symbols-outlined',
-    version: '5.3.9',
+    version: '5.3.12',
     cdnId: 'material-symbols-outlined:vf',
     subset: 'latin-wght-normal',
     format: 'woff2-variations',
