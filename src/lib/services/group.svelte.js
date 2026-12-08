@@ -114,6 +114,13 @@ export class Group extends CompositeWidget {
   #scrollTimer = undefined;
 
   /**
+   * Listeners watching for the user turning elsewhere before the pending
+   * {@link scrollIntoViewLater} call runs, if any.
+   * @type {AbortController | undefined}
+   */
+  #scrollListeners = undefined;
+
+  /**
    * Memoized member lists, discarded whenever the widget’s subtree changes. See {@link #members}.
    * @type {{ all: HTMLElement[], active: HTMLElement[] } | undefined}
    */
@@ -710,20 +717,75 @@ export class Group extends CompositeWidget {
    * Scroll the given elements into view after a short delay, replacing any pending scroll, so a
    * key held down doesn’t queue a scroll for every member it passes and jump back to an old one. A
    * panel is only brought into view within its `<TabPanels>` container, see
-   * {@link scrollPanelIntoView}.
+   * {@link scrollPanelIntoView}. The members are left where they are once the user turns elsewhere
+   * in the meantime, by scrolling, or by pressing or moving focus outside the group, as scrolling
+   * them back into view would then pull the page or list away from what the user is doing, and
+   * close a popup opened there.
    * @param {object} elements Elements to scroll into view.
    * @param {HTMLElement[]} [elements.members] Members of the group, scrolled into view as needed.
    * @param {HTMLElement[]} [elements.panels] Panels the members control.
    */
   scrollIntoViewLater({ members = [], panels = [] }) {
-    globalThis.clearTimeout(this.#scrollTimer);
+    this.#cancelScroll();
+
+    let scrollMembers = true;
+
+    if (members.length) {
+      const listeners = new AbortController();
+
+      /**
+       * Keep the members where they are when the user scrolls anywhere, or presses or focuses
+       * something outside the group. A press on the group itself rather than a member, which is
+       * on its scrollbar or between members, counts as outside.
+       * @param {Event} event `wheel`, `touchmove`, `pointerdown` or `focusin` event.
+       */
+      const onUserAction = (event) => {
+        const { type } = event;
+        // The document sees an event from a shadow tree as coming from its host, so check where
+        // it really comes from
+        const [origin] = event.composedPath();
+
+        if (
+          type === 'wheel' ||
+          type === 'touchmove' ||
+          (type === 'pointerdown' && origin === this.parent) ||
+          !this.parent.contains(/** @type {Node} */ (origin))
+        ) {
+          scrollMembers = false;
+          listeners.abort();
+        }
+      };
+
+      // Listen on the group’s own document, which may not be the one this script runs in
+      ['wheel', 'touchmove', 'pointerdown', 'focusin'].forEach((type) => {
+        this.parent.ownerDocument.addEventListener(type, onUserAction, {
+          capture: true,
+          passive: true,
+          signal: listeners.signal,
+        });
+      });
+
+      this.#scrollListeners = listeners;
+    }
 
     this.#scrollTimer = globalThis.setTimeout(() => {
-      this.#scrollTimer = undefined;
-
+      this.#cancelScroll();
       panels.forEach(scrollPanelIntoView);
-      members.forEach(scrollIntoViewIfNeeded);
+
+      if (scrollMembers) {
+        members.forEach(scrollIntoViewIfNeeded);
+      }
     }, 300);
+  }
+
+  /**
+   * Cancel the pending {@link scrollIntoViewLater} call, if any.
+   */
+  #cancelScroll() {
+    globalThis.clearTimeout(this.#scrollTimer);
+    this.#scrollTimer = undefined;
+    this.#scrollListeners?.abort();
+    this.#scrollListeners = undefined;
   }
 
   /**
@@ -947,7 +1009,7 @@ export class Group extends CompositeWidget {
    */
   destroy() {
     super.destroy();
-    globalThis.clearTimeout(this.#scrollTimer);
+    this.#cancelScroll();
     this.observer.disconnect();
     this.selectionObserver?.disconnect();
   }

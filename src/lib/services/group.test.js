@@ -1,7 +1,7 @@
 /* eslint-disable jsdoc/require-jsdoc */
 
 import { locale } from '@sveltia/i18n';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { activateGroup, Group } from './group.svelte.js';
 
 describe('Group - tablist', () => {
@@ -558,6 +558,213 @@ describe('Group - tab panels are not scrolled into view outside TabPanels', () =
   });
 });
 
+// Scrolling a member back into view once the user has turned elsewhere would pull the page or list
+// away from what they’re doing, and close a popup opened there
+describe('Group - late scroll after the user turns elsewhere', () => {
+  /** @type {HTMLElement} */
+  let tablist;
+  /** @type {HTMLElement[]} */
+  let tabs;
+  /** @type {HTMLElement} */
+  let outside;
+  /** @type {() => void} */
+  let destroy;
+  /** @type {AbortSignal[]} */
+  let signals;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    signals = [];
+
+    const addEventListener = document.addEventListener.bind(document);
+
+    vi.spyOn(document, 'addEventListener').mockImplementation((type, listener, options) => {
+      if (typeof options === 'object' && options.signal) {
+        signals.push(options.signal);
+      }
+
+      addEventListener(type, listener, options);
+    });
+    tablist = document.createElement('div');
+    tablist.setAttribute('role', 'tablist');
+    tabs = ['Tab 1', 'Tab 2'].map((label) => {
+      const tab = document.createElement('div');
+
+      tab.setAttribute('role', 'tab');
+      tab.textContent = label;
+      tab.scrollIntoView = vi.fn();
+      tablist.appendChild(tab);
+
+      return tab;
+    });
+    outside = document.createElement('button');
+    document.body.append(tablist, outside);
+    destroy = /** @type {() => void} */ (activateGroup()(tablist));
+    await vi.advanceTimersByTimeAsync(500);
+    signals = [];
+  });
+
+  afterEach(() => {
+    destroy();
+    tablist.remove();
+    outside.remove();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it.each(['pointerdown', 'wheel', 'touchmove', 'focusin'])(
+    'should not scroll to the selected tab after a %s outside the group',
+    async (type) => {
+      tabs[1].click();
+      await vi.advanceTimersByTimeAsync(100);
+      outside.dispatchEvent(new Event(type, { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+      expect(tabs[1].scrollIntoView).not.toHaveBeenCalled();
+    },
+  );
+
+  // Scrolling a long list right after choosing from it is scrolling away from the choice
+  it.each(['wheel', 'touchmove'])(
+    'should not scroll to the selected tab after a %s inside the group',
+    async (type) => {
+      tabs[1].click();
+      await vi.advanceTimersByTimeAsync(100);
+      tabs[0].dispatchEvent(new Event(type, { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect(tabs[1].scrollIntoView).not.toHaveBeenCalled();
+    },
+  );
+
+  // A press on the group itself rather than a member is on its scrollbar or between members
+  it('should not scroll to the selected tab after a pointerdown on the group itself', async () => {
+    tabs[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    tablist.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(tabs[1].scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  // The group itself takes focus when it tracks its cursor with `aria-activedescendant`
+  it('should still scroll to the selected tab after a focusin on the group itself', async () => {
+    tabs[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    tablist.dispatchEvent(new Event('focusin', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(tabs[1].scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['pointerdown', 'focusin'])(
+    'should still scroll to the selected tab after a %s inside the group',
+    async (type) => {
+      tabs[1].click();
+      await vi.advanceTimersByTimeAsync(100);
+      tabs[0].dispatchEvent(new Event(type, { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect(tabs[1].scrollIntoView).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('should stop watching for the user once the scroll has run', async () => {
+    tabs[1].click();
+
+    expect(signals).toHaveLength(4);
+    expect(signals.every((signal) => !signal.aborted)).toBe(true);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(tabs[1].scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+  });
+
+  it('should stop watching for the user when a newer scroll replaces the pending one', async () => {
+    tabs[1].click();
+    tabs[0].click();
+
+    expect(signals).toHaveLength(8);
+    expect(signals.slice(0, 4).every((signal) => signal.aborted)).toBe(true);
+    expect(signals.slice(4).every((signal) => !signal.aborted)).toBe(true);
+  });
+
+  it('should stop watching for the user when the group is destroyed', () => {
+    tabs[1].click();
+    destroy();
+
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+  });
+
+  it('should not watch for the user when only panels are to be scrolled', async () => {
+    const panel = document.createElement('div');
+    const panelTablist = document.createElement('div');
+    const tab = document.createElement('div');
+
+    panel.id = 'late-scroll-panel';
+    panelTablist.setAttribute('role', 'tablist');
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', panel.id);
+    panelTablist.appendChild(tab);
+    document.body.append(panelTablist, panel);
+
+    const scrollLater = vi.spyOn(Group.prototype, 'scrollIntoViewLater');
+    const destroyPanelGroup = /** @type {() => void} */ (activateGroup()(panelTablist));
+
+    onTestFinished(() => {
+      destroyPanelGroup();
+      panelTablist.remove();
+      panel.remove();
+    });
+
+    await vi.advanceTimersByTimeAsync(500);
+    // The activation brings the shown panel into view, but no member
+    expect(scrollLater).toHaveBeenCalledExactlyOnceWith({ panels: [panel] });
+    expect(signals).toHaveLength(0);
+  });
+
+  // The document sees an event from a shadow tree as coming from its host, which is outside the
+  // group, so the group’s own focus move would otherwise count as the user turning elsewhere.
+  // happy-dom reports the inner target, so send the event from the host with a browser’s path
+  it('should still scroll to a member focused within a shadow tree', async () => {
+    const host = document.createElement('div');
+    const shadowTablist = document.createElement('div');
+
+    const shadowTabs = ['Tab A', 'Tab B'].map((label) => {
+      const tab = document.createElement('div');
+
+      tab.setAttribute('role', 'tab');
+      tab.textContent = label;
+      tab.scrollIntoView = vi.fn();
+      shadowTablist.appendChild(tab);
+
+      return tab;
+    });
+
+    shadowTablist.setAttribute('role', 'tablist');
+    host.attachShadow({ mode: 'open' }).appendChild(shadowTablist);
+    document.body.appendChild(host);
+
+    const destroyShadowGroup = /** @type {() => void} */ (activateGroup()(shadowTablist));
+
+    onTestFinished(() => {
+      destroyShadowGroup();
+      host.remove();
+    });
+
+    await vi.advanceTimersByTimeAsync(500);
+    shadowTabs[1].click();
+
+    const focusIn = new Event('focusin', { bubbles: true });
+
+    focusIn.composedPath = () => [shadowTabs[0], shadowTablist, host, document.body, document];
+    host.dispatchEvent(focusIn);
+    await vi.advanceTimersByTimeAsync(400);
+
+    expect(shadowTabs[1].scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Group - tab panels slide within TabPanels', () => {
   /** @type {HTMLElement} */
   let tablist;
@@ -609,6 +816,16 @@ describe('Group - tab panels slide within TabPanels', () => {
     expect(container.scrollBy).not.toHaveBeenCalled();
     tabs[1].click();
     await vi.advanceTimersByTimeAsync(400);
+    expect(container.scrollBy).toHaveBeenCalledExactlyOnceWith({ left: 500, behavior: 'auto' });
+  });
+
+  // The slide only moves the panels within their container, never the page, and the shown panel
+  // has to line up with the selected tab whatever the user does meanwhile
+  it('should still slide to the panel after a pointerdown outside the group', async () => {
+    tabs[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    container.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(300);
     expect(container.scrollBy).toHaveBeenCalledExactlyOnceWith({ left: 500, behavior: 'auto' });
   });
 });
