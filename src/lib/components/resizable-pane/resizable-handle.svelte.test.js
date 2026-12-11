@@ -39,6 +39,42 @@ describe('ResizableHandle', () => {
     expect(handle.element().querySelector('.handle-bar')).toBeNull();
   });
 
+  it('reads out the size of the pane before it as a percentage', async () => {
+    // A size that would be rounded up if it were rounded to one decimal place first
+    const screen = await render(ResizablePaneFixture, { firstDefaultSize: 49.46 });
+    const handle = screen.getByRole('separator');
+
+    await expect.element(handle).toHaveAttribute('aria-valuenow', '49');
+    await expect.element(handle).toHaveAttribute('aria-valuetext', '49%');
+    /** @type {HTMLElement} */ (handle.element()).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(handle).toHaveAttribute('aria-valuenow', '50');
+    await expect.element(handle).toHaveAttribute('aria-valuetext', '50%');
+    await screen.rerender({ valueText: 'Sidebar 50%' });
+    await expect.element(handle).toHaveAttribute('aria-valuetext', 'Sidebar 50%');
+  });
+
+  it('keeps its value within its range', async () => {
+    const screen = await render(ResizablePaneFixture, { firstDefaultSize: 0, firstMinSize: 13.4 });
+    const handle = screen.getByRole('separator');
+
+    await expect.element(handle).toHaveAttribute('aria-valuenow', '13');
+    await expect.element(handle).toHaveAttribute('aria-valuemin', '13');
+  });
+
+  it('shows a focus ring', async () => {
+    const screen = await render(ResizablePaneFixture);
+    const handle = /** @type {HTMLElement} */ (screen.getByRole('separator').element());
+
+    // Set by `<AppShell>`
+    handle.style.setProperty('--sui-focus-ring-width', '2px');
+    handle.style.setProperty('--sui-focus-ring-color', 'rgb(0, 102, 204)');
+    handle.focus({ focusVisible: true });
+    expect(handle.matches(':focus-visible')).toBe(true);
+    expect(getComputedStyle(handle).outlineStyle).toBe('solid');
+    expect(getComputedStyle(handle).outlineColor).toBe('rgb(0, 102, 204)');
+  });
+
   it('shows a handle bar or custom content', async () => {
     const screen = await render(ResizablePaneFixture, { showHandleBar: true, third: true });
     const [first, second] = screen.getByRole('separator').all();

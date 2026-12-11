@@ -361,3 +361,20 @@ export const getHandleKeyAction = ({ key, shiftKey, isHorizontal, rtl }) => {
 
   return undefined;
 };
+
+/**
+ * Create a formatter for a pane size shown as a percentage.
+ * @param {string | undefined} locale Locale, like `de`. If omitted, or invalid, the browser’s
+ * default locale is used.
+ * @returns {Intl.NumberFormat} Formatter, which takes a size where `1` is the whole group.
+ */
+export const createPercentFormatter = (locale) => {
+  /** @type {Intl.NumberFormatOptions} */
+  const options = { style: 'percent' };
+
+  try {
+    return new Intl.NumberFormat(locale || undefined, options);
+  } catch {
+    return new Intl.NumberFormat(undefined, options);
+  }
+};

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   clampResizeDelta,
+  createPercentFormatter,
   getHandleKeyAction,
   getHandleRange,
   getInitialSizes,
@@ -424,5 +425,20 @@ describe('sortByDomOrder', () => {
     const items = ['x', 'b', 'y', 'a'];
 
     expect(sortByDomOrder(items, ['a', 'b'], (item) => item)).toEqual(['a', 'b', 'x', 'y']);
+  });
+});
+
+describe('createPercentFormatter', () => {
+  it('should format a size in the locale', () => {
+    expect(createPercentFormatter('en-US').format(0.49)).toBe('49%');
+    expect(createPercentFormatter('fr').format(0.49)).toMatch(/^49\s%$/);
+  });
+
+  it('should use the default locale if the locale is missing or invalid', () => {
+    const expected = new Intl.NumberFormat(undefined, { style: 'percent' }).format(0.49);
+
+    expect(createPercentFormatter(undefined).format(0.49)).toBe(expected);
+    expect(createPercentFormatter('').format(0.49)).toBe(expected);
+    expect(createPercentFormatter('en_US').format(0.49)).toBe(expected);
   });
 });

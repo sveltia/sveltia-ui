@@ -5,11 +5,16 @@
   @see https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/
 -->
 <script>
-  import { isRTL } from '@sveltia/i18n';
+  import { isRTL, locale } from '@sveltia/i18n';
   import { getContext, onDestroy } from 'svelte';
   import { getAccessibleName } from '../../services/label.js';
   import { startPointerDrag } from '../../services/pointer-drag.js';
-  import { getHandleKeyAction, getHandleRange, pixelDeltaToPercent } from './sizing.js';
+  import {
+    createPercentFormatter,
+    getHandleKeyAction,
+    getHandleRange,
+    pixelDeltaToPercent,
+  } from './sizing.js';
 
   /**
    * @import { Snippet } from 'svelte';
@@ -71,6 +76,11 @@
   const sizes = $derived(ctx.sizes);
   // The value reported via aria-valuenow is the size of the pane immediately before this handle
   const currentPaneSize = $derived(sizes[handleIndex] ?? 0);
+  // Without a text, assistive technology may read the value out as a position within the range
+  // instead, e.g. 50% for a pane at 30% that can’t be larger than 60%. The value is rounded first,
+  // so the text always agrees with it
+  const formatter = $derived(createPercentFormatter(locale.current));
+  const valueText = $derived(formatter.format(Math.round(currentPaneSize) / 100));
   // The handle only moves space between the panes either side of it, so its range is bound by
   // what those two panes can take
   const range = $derived(
@@ -231,8 +241,9 @@
   tabindex={disabled ? -1 : 0}
   aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
   aria-valuenow={Math.round(currentPaneSize)}
-  aria-valuemin={range.min}
-  aria-valuemax={range.max}
+  aria-valuemin={Math.round(range.min)}
+  aria-valuemax={Math.round(range.max)}
+  aria-valuetext={restProps['aria-valuetext'] ?? valueText}
   aria-controls={ctx.paneDefs[handleIndex]?.id}
   aria-disabled={disabled || undefined}
   aria-label={getAccessibleName({ ariaLabel, props: restProps })}
@@ -267,13 +278,18 @@
     &:focus-visible,
     &:hover,
     &.dragging {
-      outline: none;
       z-index: 1;
       background-color: var(--sui-primary-accent-color-translucent-light);
 
       .handle-bar {
         background-color: var(--sui-primary-accent-color);
       }
+    }
+
+    // The background alone is too faint to show where the focus is (WCAG 2.4.7)
+    &:focus-visible {
+      z-index: 2;
+      outline: var(--sui-focus-ring-width) solid var(--sui-focus-ring-color);
     }
 
     &.disabled {

@@ -19,6 +19,7 @@
    * trailingHandle?: boolean,
    * disabled?: boolean,
    * showHandleBar?: boolean,
+   * valueText?: string,
    * onResize?: (detail: { sizes: number[] }) => void,
    * onPaneResize?: (detail: { size: number }) => void,
    * onResizeStart?: () => void,
@@ -36,6 +37,7 @@
     trailingHandle = false,
     disabled = false,
     showHandleBar = false,
+    valueText = undefined,
     onResize = undefined,
     onPaneResize = undefined,
     onResizeStart = undefined,
@@ -60,7 +62,14 @@
     >
       First
     </ResizablePane>
-    <ResizableHandle ariaLabel="Resize" {disabled} {showHandleBar} {onResizeStart} {onResizeEnd} />
+    <ResizableHandle
+      ariaLabel="Resize"
+      aria-valuetext={valueText}
+      {disabled}
+      {showHandleBar}
+      {onResizeStart}
+      {onResizeEnd}
+    />
     <ResizablePane class="second" defaultSize={secondDefaultSize} maxSize={secondMaxSize}>
       Second
     </ResizablePane>
