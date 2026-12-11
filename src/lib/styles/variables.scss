@@ -61,6 +61,8 @@
   --sui-primary-accent-color-inverted: hsl(var(--sui-base-hue) 10% 100%); // white
   --sui-primary-accent-color-translucent: hsl(var(--sui-base-hue) 80% 50% / 60%);
   --sui-primary-accent-color-translucent-light: hsl(var(--sui-base-hue) 80% 50% / 40%);
+  // The accent itself is too dark for the ring to reach 3:1 against a toolbar (WCAG 1.4.11)
+  --sui-focus-ring-color: var(--sui-primary-accent-color-text);
   // Alerts
   --sui-error-color-hue: 0;
   --sui-warning-color-hue: 40;
@@ -119,9 +121,9 @@
   --sui-border-color-2-hsl: var(--sui-base-hue) 10% 50%; // primary, 4.5:1
   --sui-border-color-3-hsl: var(--sui-base-hue) 10% 40%; // secondary, 3.1:1
   // Accents. The fill stays put: lighter would lose the white label on a primary button, darker
-  // would lose the fill against the page. The text accent and the focus ring go lighter instead.
+  // would lose the fill against the page. The text accent, also used for the focus ring, goes
+  // lighter instead.
   --sui-primary-accent-color-text: hsl(var(--sui-base-hue) 100% 70%); // 8.3:1
-  --sui-focus-ring-color: var(--sui-primary-accent-color-text);
   // Alerts
   --sui-alert-foreground-color-lightness: 85%;
   --sui-alert-border-color-saturation: 55%;
