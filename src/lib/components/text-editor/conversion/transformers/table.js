@@ -290,9 +290,13 @@ const $createTable = (
  * @param {ElementNode} parentNode Paragraph to replace.
  * @param {TableCellNode[][]} rows Cells of each row.
  * @param {Transformer[]} transformers Transformers to import the empty cell content with.
+ * @param {boolean} isImport Whether the rows come from importing a document rather than a Markdown
+ * shortcut typed by the user. Only a shortcut moves the selection to the table: a selection made
+ * during an import makes Lexical focus the editor, which then scrolls into view and takes focus
+ * away from wherever it was when the document is loaded.
  * @see https://github.github.com/gfm/#tables-extension-
  */
-const $insertImportedTable = (parentNode, rows, transformers) => {
+const $insertImportedTable = (parentNode, rows, transformers, isImport) => {
   const previousSibling = parentNode.getPreviousSibling();
   const headerRow = isTableNode(previousSibling) ? previousSibling.getFirstChild() : null;
   const headerCells = isTableRowNode(headerRow) ? headerRow.getChildren() : [];
@@ -326,7 +330,9 @@ const $insertImportedTable = (parentNode, rows, transformers) => {
     parentNode.replace(table);
   }
 
-  table.selectEnd();
+  if (!isImport) {
+    table.selectEnd();
+  }
 };
 
 /**
@@ -362,7 +368,7 @@ export const createTableTransformer = (cellTransformers = []) => {
         .join('\n');
     },
     regExp: TABLE_ROW_REG_EXP,
-    replace: (parentNode, _children, [textContent]) => {
+    replace: (parentNode, _children, [textContent], isImport) => {
       // Header row
       if (TABLE_ROW_DIVIDER_REG_EXP.test(textContent)) {
         $applyHeaderRow(parentNode, textContent);
@@ -378,7 +384,7 @@ export const createTableTransformer = (cellTransformers = []) => {
 
       const rows = [...$takePrecedingRows(parentNode, transformers), matchCells];
 
-      $insertImportedTable(parentNode, rows, transformers);
+      $insertImportedTable(parentNode, rows, transformers, isImport);
     },
     type: 'element',
   };

@@ -7,7 +7,7 @@ import {
   UNDO_COMMAND,
 } from 'lexical';
 import { flushSync } from 'svelte';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
 import { setCodeHighlighterLoaders } from './shiki/loader.js';
@@ -91,6 +91,34 @@ describe('TextEditor', () => {
     expect(
       screen.getByRole('button', { name: 'Bold' }).element().getAttribute('aria-controls'),
     ).toBe(root.id);
+  });
+
+  it('leaves the focus where it is and does not scroll when loading a table', async () => {
+    // A short scrolling form with a field above the editor, like the entry editor
+    const scroller = document.createElement('div');
+    const button = document.createElement('button');
+
+    scroller.style.cssText = 'height: 100px; overflow: auto;';
+    button.style.cssText = 'display: block; height: 200px;';
+    scroller.append(button);
+    document.body.append(scroller);
+    onTestFinished(() => scroller.remove());
+    button.focus();
+
+    const screen = await render(TextEditor, {
+      target: scroller,
+      props: { value: 'Intro\n\n| A | B |\n| --- | --- |\n| 1 | 2 |' },
+    });
+
+    const root = await waitForContent(screen.container, '<table');
+
+    // Give Lexical a chance to apply a selection to the DOM, which would focus the editor and
+    // scroll it into view
+    await sleep(100);
+    expect(scroller.contains(root)).toBe(true);
+    expect(scroller.scrollTop).toBe(0);
+    expect(document.activeElement).toBe(button);
+    expect(root.contains(window.getSelection()?.anchorNode ?? null)).toBe(false);
   });
 
   it('applies the text direction to both text boxes, not the toolbar', async () => {

@@ -315,6 +315,20 @@ describe('TABLE transformer', () => {
     const createdTable = /** @type {any} */ (tableMockState.createdTables[0]);
 
     expect(createdTable).toBeDefined();
+    // A selection made during an import would make Lexical focus the editor
+    expect(createdTable.selectEnd).not.toHaveBeenCalled();
+  });
+
+  it('should move the selection to the end of a table created with a Markdown shortcut', () => {
+    const parentNode = {
+      getPreviousSibling: () => null,
+      replace: vi.fn(),
+    };
+
+    TABLE.replace(/** @type {any} */ (parentNode), [], ['| one | two |'], false);
+
+    const createdTable = /** @type {any} */ (tableMockState.createdTables[0]);
+
     expect(createdTable.selectEnd).toHaveBeenCalled();
   });
 
