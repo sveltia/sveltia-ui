@@ -26,6 +26,7 @@ import {
   unescapeCharacterReferences,
   unescapeText,
 } from './block-escape.js';
+import { MARKDOWN_IMPORT_OPTIONS } from '../import-options.js';
 import { LINK } from './link.js';
 import { RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
 import { createTableTransformer } from './table.js';
@@ -455,6 +456,24 @@ describe('BLOCK_SYNTAX_ESCAPE', () => {
     ).toBe('**x\\[^1]**');
     // The syntax of a format comes between them
     expect(exportTextNodes([['x['], ['^1', 'bold'], [']']])).toBe('x[**^1**]');
+
+    // A node with another style isn’t merged into the one before it
+    const editor = createTestEditor();
+
+    editor.update(
+      () => {
+        getRoot().append(
+          createParagraphNode().append(
+            createTextNode('x['),
+            createTextNode('^1]').setStyle('color: red'),
+          ),
+        );
+      },
+      { discrete: true },
+    );
+
+    expect(editor.read(() => getRoot().getAllTextNodes().length)).toBe(2);
+    expect(editor.read(() => convertToMarkdownString(transformers))).toBe('x\\[^1]');
   });
 
   it('keeps text that looks like a named character reference as text', () => {
@@ -473,6 +492,52 @@ describe('BLOCK_SYNTAX_ESCAPE', () => {
     const markdown = '| &copy; | \\&copy; |\n| --- | --- |\n| &nbsp;&amp; | `&copy;` \\&amp; |';
 
     expect(roundTrip(markdown)).toBe(markdown);
+  });
+
+  it('writes a reference beside a delimiter run that would not open or close otherwise', () => {
+    // https://github.com/sveltia/sveltia-cms/issues/1244
+    expect(exportTextNodes([['これは'], ['「大事なこと」', 'bold'], ['です。']])).toBe(
+      'これ&#12399;**「大事なこと」**&#12391;す。',
+    );
+    expect(exportTextNodes([['a'], ['"quoted"', 'bold'], ['b']])).toBe('&#97;**"quoted"**&#98;');
+    expect(exportTextNodes([['これは'], ['『本』', 'italic'], ['です。']])).toBe(
+      'これ&#12399;_『本』_&#12391;す。',
+    );
+    // An emoji is a symbol, not a word character, though half of its surrogate pair would be
+    expect(exportTextNodes([['a'], ['\u{1F600}b', 'italic'], [' ']])).toBe('&#97;_\u{1F600}b_ ');
+  });
+
+  it('reads the bold text back as the editor imports it, as CommonMark does', () => {
+    const markdown = exportTextNodes([['これは'], ['「大事なこと」', 'bold'], ['です。']]);
+    const editor = createTestEditor();
+
+    editor.update(
+      () => convertFromMarkdownString(markdown, transformers, undefined, MARKDOWN_IMPORT_OPTIONS),
+      { discrete: true },
+    );
+
+    expect(
+      editor.read(() =>
+        getRoot()
+          .getAllTextNodes()
+          .map((node) => [node.getTextContent(), node.hasFormat('bold')]),
+      ),
+    ).toEqual([
+      ['これは', false],
+      ['「大事なこと」', true],
+      ['です。', false],
+    ]);
+  });
+
+  it('writes no reference beside a node it tidies up, which Lexical can’t see into', () => {
+    // Current behavior, until Lexical applies the references to the output of `exportFormat()`:
+    // the escape before `_` is removed, but the closing `**` is read as literal asterisks
+    // https://github.com/meta/lexical/issues/10098
+    expect(exportTextNodes([['「a」', 'bold'], ['snake_case']])).toBe('**「a」**snake_case');
+    // A node without anything to tidy up next to it still gets its reference
+    expect(exportTextNodes([['「a」', 'bold'], ['b'], ['snake_case', 'italic']])).toBe(
+      '**「a」**&#98;*snake_case*',
+    );
   });
 
   it('keeps the formats around whitespace before a link across an import and an export', () => {

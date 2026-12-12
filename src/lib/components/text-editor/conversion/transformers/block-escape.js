@@ -159,9 +159,26 @@ export const escapeNamedCharacterReferences = (markdown) =>
   markdown.replace(/&(?=[A-Za-z][A-Za-z\d]*;)/g, '\\&');
 
 /**
- * Check if the given text node is italic and the italic text it’s part of is next to a word
- * character, like `b` in `a*b*c`. The italic text then needs the `*` delimiter instead of `_`,
- * which can’t be used within a word.
+ * Get the first character of the given text as a code point, so an emoji isn’t taken for a word
+ * character, as half of its surrogate pair would be.
+ * @param {string | undefined} text Text.
+ * @returns {string | undefined} Character.
+ */
+const getFirstChar = (text) => text?.match(/^./su)?.[0];
+/**
+ * Get the last character of the given text as a code point; see `getFirstChar()`.
+ * @param {string | undefined} text Text.
+ * @returns {string | undefined} Character.
+ */
+const getLastChar = (text) => text?.match(/.$/su)?.[0];
+
+/**
+ * Check if the given text node is italic and the italic text it’s part of starts or ends within a
+ * word, with a word character on both sides of a delimiter, like `b` in `a*b*c`. The italic text
+ * then needs the `*` delimiter instead of `_`, which can’t be used within a word. Next to
+ * punctuation, like `『本』` in `これは『本』です。`, neither delimiter can open or close, so the
+ * italic text keeps `_`, and Lexical writes the word character as a reference when it exports the
+ * node itself, which it does unless the node needs tidying up.
  * @param {TextNode} node Text node.
  * @returns {boolean} Result.
  */
@@ -190,10 +207,58 @@ const isItalicWithinWord = (node) => {
   // Lexical puts the delimiters inside the leading and trailing whitespace, if any
   const firstText = first.getTextContent();
   const lastText = last.getTextContent();
-  const before = /^\s/.test(firstText) ? ' ' : first.getPreviousSibling()?.getTextContent().at(-1);
-  const after = /\s$/.test(lastText) ? ' ' : last.getNextSibling()?.getTextContent()[0];
 
-  return isWordChar(before) || isWordChar(after);
+  const before = /^\s/.test(firstText)
+    ? ' '
+    : getLastChar(first.getPreviousSibling()?.getTextContent());
+
+  const after = /\s$/.test(lastText) ? ' ' : getFirstChar(last.getNextSibling()?.getTextContent());
+
+  return (
+    (isWordChar(before) && isWordChar(getFirstChar(firstText))) ||
+    (isWordChar(after) && isWordChar(getLastChar(lastText)))
+  );
+};
+
+/**
+ * Regular expression to match a character whose escape or character reference Lexical exports and
+ * the transformer below tidies up: see `unescapeText()`, `unescapeCharacterReferences()`,
+ * `escapeNamedCharacterReferences()` and `escapeFootnoteBrackets()`.
+ */
+const TIDIED_CHAR_REGEX = /[\\_&<[\]]/;
+
+/**
+ * Check if the given text node is at the start of a line where block syntax can start: at the start
+ * of a paragraph, a list item or a blockquote, or after a line break, but not in a link or other
+ * inline element, in a code block, which is exported verbatim, or in a heading, whose content is
+ * only parsed for inline syntax.
+ * @param {TextNode} node Text node.
+ * @returns {boolean} Result.
+ */
+const isAtBlockSyntaxStart = (node) => {
+  const parent = node.getParent();
+  const previous = node.getPreviousSibling();
+
+  return (
+    !!parent &&
+    !parent.isInline() &&
+    !['code', 'heading'].includes(parent.getType()) &&
+    (!previous || isLineBreakNode(previous))
+  );
+};
+
+/**
+ * Check if the text of the given text node needs tidying up by the transformer below: it has a
+ * character whose escape or reference is tidied up, or block syntax at the start of a line.
+ * @param {TextNode} node Text node that isn’t inline code or raw syntax.
+ * @returns {boolean} Result.
+ */
+const needsTextTidyingUp = (node) => {
+  const text = node.getTextContent();
+
+  return (
+    TIDIED_CHAR_REGEX.test(text) || (isAtBlockSyntaxStart(node) && escapeBlockSyntax(text) !== text)
+  );
 };
 
 /**
@@ -205,7 +270,7 @@ const isItalicWithinWord = (node) => {
  * Markdown shortcuts turned off, pasted as text, or imported from the escaped `\## Hours` would be
  * exported as is and become a heading the next time the Markdown is read. The text imported from
  * the syntax the editor doesn’t support, like a list in a blockquote, is exported as is instead;
- * see `RAW_SYNTAX`.
+ * see `RAW_SYNTAX`. A node that needs none of this is left to Lexical.
  * @type {TextMatchTransformer}
  */
 export const BLOCK_SYNTAX_ESCAPE = {
@@ -224,16 +289,32 @@ export const BLOCK_SYNTAX_ESCAPE = {
       return null;
     }
 
-    const text = node.getTextContent();
     const rawSyntax = getRawSyntax(node);
+    const formatNode = getFormatExportNode(node);
+    const useAsterisks = isItalicWithinWord(node);
+
+    // Lexical exports the node with the rest of the line, so it can write the character next to a
+    // delimiter run as a reference where the run couldn’t open or close otherwise, like the `は`
+    // and `で` in `これ&#12399;**「大事なこと」**&#12391;す。`. `exportFormat()` only sees the node, and
+    // its output is taken as is, so the run would be read as literal asterisks
+    // @see https://github.com/sveltia/sveltia-cms/issues/1244
+    // @see https://github.com/meta/lexical/issues/10098
+    if (
+      rawSyntax === undefined &&
+      formatNode === node &&
+      !useAsterisks &&
+      !needsTextTidyingUp(node)
+    ) {
+      return null;
+    }
 
     // Raw syntax is exported as is, but with the syntax of its format, if any
     let markdown = exportFormat(
-      getFormatExportNode(node),
-      rawSyntax === undefined ? text : RAW_TEXT_PLACEHOLDER,
+      formatNode,
+      rawSyntax === undefined ? node.getTextContent() : RAW_TEXT_PLACEHOLDER,
     );
 
-    if (isItalicWithinWord(node)) {
+    if (useAsterisks) {
       // Every underscore in the text is escaped, so an unescaped one is an italic delimiter
       markdown = markdown.replace(/\\.|_/gs, (match) => (match === '_' ? '*' : match));
     }
@@ -243,7 +324,6 @@ export const BLOCK_SYNTAX_ESCAPE = {
     }
 
     const parent = node.getParent();
-    const previous = node.getPreviousSibling();
     const next = node.getNextSibling();
 
     markdown = escapeNamedCharacterReferences(
@@ -266,14 +346,7 @@ export const BLOCK_SYNTAX_ESCAPE = {
       );
     }
 
-    // Text in a link or other inline element, in a code block, which is exported verbatim, or in a
-    // heading, whose content is only parsed for inline syntax, or text after the start of a line
-    if (
-      !parent ||
-      parent.isInline() ||
-      ['code', 'heading'].includes(parent.getType()) ||
-      (previous && !isLineBreakNode(previous))
-    ) {
+    if (!isAtBlockSyntaxStart(node)) {
       return markdown;
     }
 
