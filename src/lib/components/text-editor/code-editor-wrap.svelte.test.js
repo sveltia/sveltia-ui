@@ -40,17 +40,22 @@ const renderNarrow = async (props) => {
 };
 
 /**
- * Count the rows of text in a code block, from the boxes of its text. The block has a minimum
- * height, so its height can’t tell.
+ * Count the rows of text in a code block, from the boxes of its content. The block has a minimum
+ * height, so its height can’t tell. Boxes less than half a row apart are on the same row: browsers
+ * don’t place a line break’s box exactly where the text on its row is, and Firefox puts it a
+ * fraction of a pixel off.
  * @param {HTMLElement} codeBlock Code block.
  * @returns {number} Row count.
  */
 const countRows = (codeBlock) => {
+  const lineHeight = Number.parseFloat(getComputedStyle(codeBlock).lineHeight);
   const range = document.createRange();
 
   range.selectNodeContents(codeBlock);
 
-  return new Set(Array.from(range.getClientRects(), ({ top }) => Math.round(top))).size;
+  const tops = Array.from(range.getClientRects(), ({ top }) => top).sort((a, b) => a - b);
+
+  return tops.filter((top, index) => !index || top - tops[index - 1] >= lineHeight / 2).length;
 };
 
 describe('CodeEditor wrap', () => {
