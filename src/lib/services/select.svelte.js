@@ -1,4 +1,5 @@
 import { getContext, setContext } from 'svelte';
+import { getSearchTerms, matchesSearchTerms, normalize } from './text.js';
 
 /**
  * @import { OptionEntry } from '#lib/typedefs.js';
@@ -115,6 +116,21 @@ export class OptionRegistry {
    */
   find(value) {
     return this.#entries.find((entry) => entry.value === value);
+  }
+
+  /**
+   * Count the options matching the given search terms, the way `<Listbox>` filters them: by every
+   * term, ignoring case and accents. Unlike the listbox, this works while the options are not
+   * rendered, so a collapsed combobox can tell whether there is anything to show.
+   * @param {string} searchTerms Search terms.
+   * @returns {number} Count.
+   */
+  countMatches(searchTerms) {
+    const terms = getSearchTerms(searchTerms);
+
+    return this.#entries.filter((entry) =>
+      matchesSearchTerms(normalize(entry.searchValue ?? entry.label ?? ''), terms),
+    ).length;
   }
 
   /**

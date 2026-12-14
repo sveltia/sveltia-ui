@@ -3,7 +3,7 @@ import { generateElementId } from '@sveltia/utils/element';
 import { CompositeWidget, createWidgetAttachment } from './composite-widget.svelte.js';
 import { setFocusedMember } from './focus.js';
 import { scrollIntoViewIfNeeded, scrollPanelIntoView } from './scroll.js';
-import { getItemLabel, normalize } from './text.js';
+import { getItemLabel, getSearchTerms, matchesSearchTerms, normalize } from './text.js';
 import { isPrintableKey } from './type-ahead.js';
 import { handleMenuKey } from './menu.js';
 import {
@@ -125,6 +125,13 @@ export class Group extends CompositeWidget {
    * @type {{ all: HTMLElement[], active: HTMLElement[] } | undefined}
    */
   #memberCache = undefined;
+
+  /**
+   * Search terms the members were last filtered by, if the widget is filterable. See
+   * {@link onUpdate}.
+   * @type {string | undefined}
+   */
+  #searchTerms = undefined;
 
   /**
    * Normalized search value of each member, kept alongside the raw value it was derived from so it
@@ -264,6 +271,12 @@ export class Group extends CompositeWidget {
       // for them to become a single stop
       if (records.some(({ type }) => type === 'childList')) {
         this.updateTabStop();
+
+        // Members rendered after the search terms were given, like the options of a combobox
+        // that only render once its dropdown is expanded, have to be filtered by them as well
+        if (this.#searchTerms) {
+          this.#filter(this.#searchTerms);
+        }
       }
     });
 
@@ -322,6 +335,11 @@ export class Group extends CompositeWidget {
     }
 
     this.updateTabStop();
+
+    // Apply the search terms given before the activation to the members rendered since then
+    if (this.#searchTerms) {
+      this.#filter(this.#searchTerms);
+    }
 
     this.observer.observe(this.parent, {
       childList: true,
@@ -1034,14 +1052,22 @@ export class Group extends CompositeWidget {
       return;
     }
 
-    const terms = normalize(searchTerms);
-    const _terms = terms ? terms.split(/\s+/) : [];
+    this.#searchTerms = searchTerms;
+    this.#filter(searchTerms);
+  }
+
+  /**
+   * Filter the members by the given search terms, hiding those that don’t match every term, and
+   * report the result with a `Filter` event.
+   * @param {string} searchTerms Search terms.
+   */
+  #filter(searchTerms) {
+    const terms = getSearchTerms(searchTerms);
     const { allMembers, parent } = this;
 
     const matched = allMembers
       .map((member) => {
-        const searchValue = this.#getNormalizedSearchValue(member);
-        const hidden = !_terms.every((term) => searchValue.includes(term));
+        const hidden = !matchesSearchTerms(this.#getNormalizedSearchValue(member), terms);
 
         // Only report an actual change. Every keystroke runs this over every member, and the
         // listener on the other end drives a component update

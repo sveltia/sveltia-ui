@@ -22,6 +22,23 @@ const makeEntry = (value, label, selected = false) => ({
 });
 
 describe('OptionRegistry', () => {
+  it('should count the options matching the search terms, ignoring case and accents', () => {
+    const registry = new OptionRegistry();
+
+    registry.register(makeEntry('a', 'Apple'));
+    registry.register(makeEntry('c', 'Café latte'));
+    registry.register({ ...makeEntry('d', 'Durian'), searchValue: 'durian stinky fruit' });
+    registry.register({ ...makeEntry('e', ''), label: /** @type {any} */ (undefined) });
+
+    expect(registry.countMatches('')).toBe(4);
+    expect(registry.countMatches('  ')).toBe(4);
+    expect(registry.countMatches('CAFE')).toBe(1);
+    expect(registry.countMatches('latte cafe')).toBe(1);
+    expect(registry.countMatches('fruit')).toBe(1);
+    expect(registry.countMatches('e')).toBe(2);
+    expect(registry.countMatches('kiwi')).toBe(0);
+  });
+
   it('should start collapsed and empty', () => {
     const registry = new OptionRegistry();
 

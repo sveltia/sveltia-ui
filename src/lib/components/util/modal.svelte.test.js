@@ -221,6 +221,64 @@ describe('Modal', () => {
     await waitFor(() => onCancel.mock.calls.length === 1);
   });
 
+  it('leaves the focus where it is with `keepFocus`', async () => {
+    const input = document.createElement('input');
+
+    document.body.append(input);
+    input.focus();
+
+    /** @type {ComponentProps<typeof Modal>} */
+    const props = $state({ open: false, modal: false, keepFocus: true });
+
+    await render(Modal, props);
+    props.open = true;
+    await waitFor(() => !!getDialog()?.open);
+    await waitFor(() => !!getDialog()?.classList.contains('active'));
+    expect(document.activeElement).toBe(input);
+    props.open = false;
+    await waitFor(() => getDialog() === null);
+    expect(document.activeElement).toBe(input);
+    input.remove();
+  });
+
+  it('places a non-modal dialog in the topmost modal one, which makes the rest inert', async () => {
+    /** @type {ComponentProps<typeof Modal>} */
+    const outer = $state({ open: true, class: 'outer' });
+    /** @type {ComponentProps<typeof Modal>} */
+    const inner = $state({ open: false, modal: false, keepContent: true, class: 'inner' });
+
+    await render(Modal, outer);
+    await render(Modal, inner);
+    await waitFor(
+      () =>
+        !!(/** @type {HTMLDialogElement | null} */ (document.querySelector('dialog.outer'))?.open),
+    );
+    inner.open = true;
+
+    /**
+     * Get the non-modal dialog.
+     * @returns {HTMLDialogElement | null} Element.
+     */
+    const getInner = () =>
+      /** @type {HTMLDialogElement | null} */ (document.querySelector('dialog.inner'));
+
+    await waitFor(() => !!getInner()?.open);
+    expect(getInner()?.parentElement).toBe(document.querySelector('dialog.outer'));
+    expect(getInner()?.matches(':modal')).toBe(false);
+    inner.open = false;
+    await waitFor(() => !getInner()?.open);
+    outer.open = false;
+    await waitFor(() => document.querySelector('dialog.outer') === null);
+    // A kept dialog goes back to where it was mounted once no modal dialog is open
+    inner.open = true;
+    await waitFor(() => !!getInner()?.open);
+    expect(getInner()?.parentElement?.closest('dialog')).toBeNull();
+    inner.open = false;
+    await waitFor(() => !getInner()?.open);
+    outer.open = false;
+    await waitFor(() => document.querySelector('dialog.outer') === null);
+  });
+
   it('leaves Escape to whatever has handled it already, or keeps a non-modal dialog open', async () => {
     /** @type {ComponentProps<typeof Modal>} */
     const props = $state({ open: true, modal: false });

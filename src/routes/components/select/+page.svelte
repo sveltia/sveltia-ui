@@ -88,10 +88,26 @@
 </section>
 
 <section>
-  <h3>Auto-complete (WIP)</h3>
+  <h3>Auto-complete</h3>
   <Example>
     <div role="none">
-      <Combobox>
+      <Combobox ariaLabel="Fruit">
+        <Option label="Banana" />
+        <Option label="Mango" />
+        <Option label="Apple" />
+        <Divider />
+        <Option label="Avocado" />
+        <Option label="Grape" disabled />
+      </Combobox>
+    </div>
+  </Example>
+</section>
+
+<section>
+  <h3>Auto-complete with Inline Completion</h3>
+  <Example>
+    <div role="none">
+      <Combobox ariaLabel="Fruit" autocomplete="both">
         <Option label="Banana" />
         <Option label="Mango" />
         <Option label="Apple" />

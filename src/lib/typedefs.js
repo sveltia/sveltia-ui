@@ -100,6 +100,9 @@
  * before the modal was opened. Default: `true`. Disable this if the consumer takes care of the
  * focus itself once the modal is closed, such as when the modal is opened from a rich text editor,
  * where refocusing the element would reset the caret and discard the user’s selection.
+ * @property {boolean} [keepFocus] Whether to leave the focus where it is when the modal opens,
+ * rather than moving it into the modal. Meant for a non-modal popup whose anchor keeps the focus,
+ * such as the text field of an editable `<Combobox>`. Default: `false`.
  * @property {HTMLDialogElement} [dialog] A reference to the `<dialog>` element.
  * @property {Snippet} [children] Primary slot content.
  * @property {Snippet} [extraContent] Extra slot content.
@@ -207,6 +210,7 @@
  * @typedef {object} OptionEntry
  * @property {any} value The option’s value.
  * @property {string} label The option’s text label.
+ * @property {string} [searchValue] The value the option is searched by.
  * @property {string} [name] The option’s name.
  * @property {string} type Data type of the `value`.
  * @property {boolean} selected Whether the option is selected. Writable.
@@ -238,13 +242,23 @@
  * @property {PopupPosition} [position] Where to show the dropdown menu.
  * @property {number} [filterThreshold] Number of items to start showing the filter. Default: `5`.
  * Use `-1` to always hide the filter.
+ * @property {'none' | 'list' | 'both'} [autocomplete] How the editable combobox suggests options
+ * as the user types, following the APG’s examples. An alias of the `aria-autocomplete` attribute.
+ * `none` shows the options as they are, which suits options that already match the text, such as
+ * the results of a remote search. `list` filters them by the text. `both` also completes the text
+ * inline with the first option whose label starts with it, selecting the completed part, which
+ * suits options whose value is their label, the default. Default: `list`.
  * @property {boolean} [selectOnTypeAhead] Whether typing on the collapsed, non-editable combobox
  * selects the matching option. If `false`, it opens the dropdown and carries the typed characters
  * over to the filter instead. Default: `true`.
  * @property {string} [ariaLabel] The `aria-label` attribute on the wrapper element.
  * @property {Snippet} [children] Primary slot content.
  * @property {Snippet} [chevronIcon] Chevron icon slot content.
- * @property {(event: CustomEvent) => void} [onChange] Custom `change` event handler.
+ * @property {(event: CustomEvent) => void} [onChange] Custom `change` event handler. The
+ * editable combobox also fires it as the user types, with the text as the value.
+ * @property {(event: CustomEvent) => void} [onSelect] Custom `Select` event handler, fired when an
+ * option is picked from the dropdown, unlike `Change`, which the editable combobox also fires as
+ * the user types. The `detail` is that of the `Change` event.
  */
 
 /**

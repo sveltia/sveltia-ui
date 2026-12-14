@@ -85,6 +85,13 @@
         return label;
       },
       /**
+       * Get the value the option is searched by.
+       * @returns {string} Search value.
+       */
+      get searchValue() {
+        return searchValue;
+      },
+      /**
        * Get the option’s name.
        * @returns {string | undefined} Name.
        */

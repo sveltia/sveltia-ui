@@ -23,7 +23,12 @@
   } from 'svelte';
   // Aliased, since the component has a `restoreFocus` prop of its own
   import { restoreFocus as returnFocus } from '../../services/focus.js';
-  import { forgetModalDialog, getTransitionTimeout, rememberModalDialog } from './modal.js';
+  import {
+    forgetModalDialog,
+    getTransitionTimeout,
+    openModalDialogs,
+    rememberModalDialog,
+  } from './modal.js';
   import Placeholder from './placeholder.svelte';
 
   /**
@@ -45,6 +50,7 @@
     escapeDismiss = true,
     keepContent = false,
     restoreFocus = true,
+    keepFocus = false,
     children,
     extraContent,
     onOpening,
@@ -75,6 +81,13 @@
   };
 
   /**
+   * Where the non-modal `<dialog>` element was mounted, before {@link showDialog} moved it into a
+   * modal dialog.
+   * @type {HTMLElement | undefined}
+   */
+  let homeParent;
+
+  /**
    * Show the `<dialog>` element, as a modal unless {@link modal} is disabled. A non-modal dialog
    * leaves the rest of the page usable: it isn’t put in the top layer and doesn’t make the page
    * `inert`.
@@ -87,7 +100,25 @@
         rememberModalDialog(dialog);
       }
     } else {
-      dialog?.show();
+      // While a modal dialog is open, the rest of the page is `inert`, including the end of the app
+      // shell where this element is placed. Move it into the topmost modal one so it can be used,
+      // and back to where it was mounted once there is none, which only matters if it’s kept.
+      const parent =
+        openModalDialogs.findLast((element) => element.open && element.isConnected) ?? homeParent;
+
+      if (dialog && parent && dialog.parentElement !== parent) {
+        homeParent ??= /** @type {HTMLElement} */ (dialog.parentElement);
+        parent.append(dialog);
+      }
+
+      if (keepFocus) {
+        // `show()` runs the dialog focusing steps, which take the focus off the element that has
+        // it, even while the element is `inert`. Setting the attribute shows the dialog all the
+        // same, and `close()` still works on it.
+        dialog?.setAttribute('open', '');
+      } else {
+        dialog?.show();
+      }
     }
   };
 
@@ -207,7 +238,8 @@
 
     lastActiveElement = undefined;
 
-    if (!restoreFocus || !element) {
+    // With `keepFocus`, the focus never moved into the modal: wherever it is now, the user put it
+    if (!restoreFocus || keepFocus || !element) {
       return;
     }
 
@@ -306,8 +338,7 @@
     /* v8 ignore next */
     if (gen !== generation || !dialog) return;
 
-    /* v8 ignore else */
-    if (!dialog.contains(document.activeElement)) {
+    if (!keepFocus && !dialog.contains(document.activeElement)) {
       focus();
     }
 

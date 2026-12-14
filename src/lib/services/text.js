@@ -28,6 +28,29 @@ export const fold = (value) => value.normalize('NFD').replace(DIACRITIC_RE, '').
 export const normalize = (value) => fold(value.trim());
 
 /**
+ * Split the given search terms into the normalized terms that a value must all contain to match.
+ * @internal
+ * @param {string} searchTerms Search terms, separated by whitespace.
+ * @returns {string[]} Normalized terms. Empty if there are none, which every value matches.
+ */
+export const getSearchTerms = (searchTerms) => {
+  const terms = normalize(searchTerms);
+
+  return terms ? terms.split(/\s+/) : [];
+};
+
+/**
+ * Check whether the given value matches every search term. This is what `<Listbox>` filters its
+ * options by, and what `<Combobox>` counts its options by before they are rendered.
+ * @internal
+ * @param {string} normalizedValue Value already passed through {@link normalize}.
+ * @param {string[]} terms Terms from {@link getSearchTerms}.
+ * @returns {boolean} Result.
+ */
+export const matchesSearchTerms = (normalizedValue, terms) =>
+  terms.every((term) => normalizedValue.includes(term));
+
+/**
  * Get the visible label of a member of a composite widget, as used for type-ahead: the `data-label`
  * attribute, or else the text of its `.label` element rather than the whole text, which would take
  * in icon ligature names.

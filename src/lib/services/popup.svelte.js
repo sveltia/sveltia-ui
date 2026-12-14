@@ -34,7 +34,7 @@ class Popup {
 
     if (value) {
       this.checkPosition();
-    } else if (this.anchorElement.getAttribute('aria-expanded') === 'true') {
+    } else if (this.restoreFocus && this.anchorElement.getAttribute('aria-expanded') === 'true') {
       // Wait for the popup to close before focusing the anchor, otherwise the focus will be lost
       window.requestAnimationFrame(() => {
         restoreFocus(this.anchorElement, this.popupElement);
@@ -96,6 +96,14 @@ class Popup {
    * @type {boolean}
    */
   #anchorIsTextField = false;
+
+  /**
+   * Whether to move the focus back to the anchor once the popup is closed. A popup that leaves the
+   * focus on its anchor turns this off, since the focus never moved into it: if it’s not on the
+   * anchor anymore, the user has put it somewhere else, like on a blank area of the page.
+   * @type {boolean}
+   */
+  restoreFocus = true;
 
   /**
    * ID of the animation frame requested to recalculate the position after a resize.

@@ -371,6 +371,68 @@ describe('Group - onUpdate (search filter)', () => {
     group.onUpdate({ searchTerms: '' });
     expect(filterEvents[filterEvents.length - 1].detail.matched).toBe(3);
   });
+
+  it('should filter the members rendered after the search terms were given', async () => {
+    group.onUpdate({ searchTerms: 'an' });
+
+    const date = document.createElement('div');
+    const mango = document.createElement('div');
+
+    [date, mango].forEach((opt, index) => {
+      opt.setAttribute('role', 'option');
+      opt.textContent = ['Date', 'Mango'][index];
+    });
+
+    const hidden = /** @type {Map<HTMLElement, boolean>} */ (new Map());
+
+    [date, mango].forEach((opt) => {
+      opt.addEventListener('Toggle', (e) => {
+        hidden.set(opt, /** @type {CustomEvent} */ (e).detail.hidden);
+      });
+    });
+    listbox.append(date, mango);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hidden.get(date)).toBe(true);
+    expect(hidden.get(mango)).toBe(false);
+  });
+});
+
+describe('Group - search terms given before the activation', () => {
+  it('should filter the members rendered before the activation', async () => {
+    vi.useFakeTimers();
+
+    const listbox = document.createElement('div');
+
+    listbox.setAttribute('role', 'listbox');
+    document.body.appendChild(listbox);
+
+    const group = new Group(listbox);
+
+    // The members of a combobox only render once its dropdown is expanded
+    group.onUpdate({ searchTerms: 'an' });
+
+    const options = ['Apple', 'Banana'].map((label) => {
+      const opt = document.createElement('div');
+
+      opt.setAttribute('role', 'option');
+      opt.textContent = label;
+      listbox.appendChild(opt);
+
+      return opt;
+    });
+
+    const matched = /** @type {number[]} */ ([]);
+
+    listbox.addEventListener('Filter', (e) => {
+      matched.push(/** @type {CustomEvent} */ (e).detail.matched);
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(matched.at(-1)).toBe(1);
+    expect(options.map((opt) => opt.textContent)).toEqual(['Apple', 'Banana']);
+    group.destroy();
+    listbox.remove();
+    vi.useRealTimers();
+  });
 });
 
 describe('Group - tablist keyboard (Enter and Space)', () => {

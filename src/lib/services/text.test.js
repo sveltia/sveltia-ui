@@ -1,9 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { fold, getItemLabel, normalize } from './text.js';
+import { fold, getItemLabel, getSearchTerms, matchesSearchTerms, normalize } from './text.js';
 
 describe('fold', () => {
   it('should strip diacritics and convert to lower case, keeping whitespace', () => {
     expect(fold(' Été ')).toBe(' ete ');
+  });
+});
+
+describe('getSearchTerms', () => {
+  it('should split and normalize the terms', () => {
+    expect(getSearchTerms('  Café  LATTE ')).toEqual(['cafe', 'latte']);
+  });
+
+  it('should give no terms for blank search terms', () => {
+    expect(getSearchTerms('')).toEqual([]);
+    expect(getSearchTerms('   ')).toEqual([]);
+  });
+});
+
+describe('matchesSearchTerms', () => {
+  it('should match a value containing every term, in any order', () => {
+    expect(matchesSearchTerms('cafe latte', ['latte', 'caf'])).toBe(true);
+    expect(matchesSearchTerms('cafe latte', ['latte', 'tea'])).toBe(false);
+  });
+
+  it('should match any value with no terms', () => {
+    expect(matchesSearchTerms('anything', [])).toBe(true);
   });
 });
 

@@ -17,6 +17,7 @@
    * count?: number,
    * filterThreshold?: number,
    * initiallySelected?: string,
+   * disabledOptions?: string[],
    * onChange?: (event: CustomEvent) => void,
    * ariaLabel?: string,
    * [key: string]: any,
@@ -32,6 +33,7 @@
     count = 3,
     filterThreshold = 5,
     initiallySelected = undefined,
+    disabledOptions = [],
     onChange = undefined,
     ariaLabel = 'Fruit',
     ...restProps
@@ -54,6 +56,11 @@
   {ariaLabel}
 >
   {#each options as label (label)}
-    <Option {label} value={label.toLowerCase()} selected={label === initiallySelected} />
+    <Option
+      {label}
+      value={label.toLowerCase()}
+      selected={label === initiallySelected}
+      disabled={disabledOptions.includes(label)}
+    />
   {/each}
 </Component>

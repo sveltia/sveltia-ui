@@ -28,6 +28,10 @@
    * already displayed. This should be provided for a nested popup.
    * @property {boolean} [touchOptimized] Whether to show the popup at the center of the screen on
    * mobile/tablet and ignore the defined dropdown `position`.
+   * @property {boolean} [keepFocus] Whether to leave the focus on the anchor when the popup opens,
+   * rather than moving it into the content. The popup is then shown as a non-modal dialog, so the
+   * anchor, such as the text field of an editable `<Combobox>`, stays usable. Clicks outside the
+   * content go to the page then, so the consumer closes the popup as the anchor loses focus.
    * @property {Snippet} [children] Primary slot content.
    * @property {Snippet} [extraContent] Extra slot content.
    * @property {(event: CustomEvent) => void} [onOpen] Custom `Open` event handler.
@@ -48,6 +52,7 @@
     positionBaseElement = undefined,
     parentDialogElement = undefined,
     touchOptimized = false,
+    keepFocus = false,
     children,
     onOpen,
     ...restProps
@@ -129,6 +134,12 @@
   $effect(() => {
     if (popupInstance) {
       open = popupInstance.open;
+    }
+  });
+
+  $effect(() => {
+    if (popupInstance) {
+      popupInstance.restoreFocus = !keepFocus;
     }
   });
 
@@ -242,8 +253,14 @@
     bind:open
     showBackdrop={showBackdrop ?? touch}
     lightDismiss={true}
+    modal={!keepFocus}
+    {keepFocus}
     onOpen={async (event) => {
       onOpen?.(event);
+
+      if (keepFocus) {
+        return;
+      }
 
       // Move the focus into the content as soon as it’s rendered, if it holds a control that’s
       // already in the tab order, like the search box of a dropdown list: a key typed right after

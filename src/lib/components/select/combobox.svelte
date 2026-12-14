@@ -1,13 +1,19 @@
 <!--
   @component
-  A variant of the `<Select>` widget with an auto-complete text input field.
+  A variant of the `<Select>` widget with an auto-complete text input field. The editable mode
+  follows the APG’s Editable Combobox With List Autocomplete: the focus stays on the text field,
+  which filters the options as the user types, while the arrow keys move a visual focus through the
+  dropdown and Enter picks the option it’s on.
   @see https://w3c.github.io/aria/#combobox
   @see https://www.w3.org/WAI/ARIA/apg/patterns/combobox/
+  @see https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-none/
+  @see https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/
+  @see https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-both/
   @todo Add DOM API compatibility.
 -->
 <script>
   import { _ } from '@sveltia/i18n';
-  import { onMount } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { setFocusedMember } from '../../services/focus.js';
   import { getAccessibleName, getWidgetStateAttrs } from '../../services/label.js';
   import { createOptionRegistry } from '../../services/select.svelte.js';
@@ -21,6 +27,7 @@
   import TruncatedText from '../typography/truncated-text.svelte';
   import LabelAbove from '../util/label-above.svelte';
   import Popup from '../util/popup.svelte';
+  import { canCompleteInline, findCompletion, getEditableKeyAction } from './combobox.js';
 
   /**
    * @import {
@@ -46,12 +53,14 @@
     editable = true,
     position = 'bottom-left',
     filterThreshold = 5,
+    autocomplete = 'list',
     selectOnTypeAhead = true,
     ariaLabel = undefined,
     showLabelAbove = false,
     children,
     chevronIcon,
     onChange,
+    onSelect,
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
@@ -95,6 +104,75 @@
    * @type {number}
    */
   let matchedOptions = $state(0);
+  /**
+   * Whether the user has typed into the editable combobox since an option was last picked, which
+   * is when its text filters the options.
+   * @type {boolean}
+   */
+  let typed = $state(false);
+  /**
+   * Whether to open the dropdown of the editable combobox as soon as there are options to show.
+   * It’s set as the user types, and cleared once the dropdown is dismissed, so options that arrive
+   * later, such as the results of a remote search, show up without another keystroke.
+   * @type {boolean}
+   */
+  let autoOpen = $state(false);
+  /**
+   * Whether the focus is within the combobox.
+   * @type {boolean}
+   */
+  let focused = $state(false);
+  /**
+   * ID of the option that has the visual focus while the text field of the editable combobox keeps
+   * the real one. See {@link syncActiveDescendant}.
+   * @type {string | undefined}
+   */
+  let activeDescendant = $state();
+  /**
+   * What to do with the options of the editable combobox once they are rendered in the expanded
+   * dropdown: move the visual focus onto the first or last one after an arrow key has expanded it,
+   * or onto the one the text has been completed with. See {@link autocomplete}.
+   * @type {(() => void) | undefined}
+   */
+  let pendingAction;
+  /**
+   * What the user has typed into the editable combobox, without the inline completion, which is
+   * what the options are filtered by.
+   * @type {string}
+   */
+  let typedText = $state('');
+  /**
+   * The text the combobox itself last put into the editable field, as the user typed or an arrow
+   * key moved through the options with inline completion. Any other text comes from the consumer,
+   * which ends the filtering by what was typed. See {@link typed}.
+   * @type {string}
+   */
+  let ownText = '';
+
+  /**
+   * Text of the editable combobox.
+   */
+  const text = $derived(value === undefined ? '' : String(value));
+  /**
+   * Terms the options are filtered by: what has been typed into the editable combobox, or into the
+   * filter of the non-editable one.
+   */
+  /**
+   * How the editable combobox suggests options. A value other than the three of
+   * `aria-autocomplete` that apply, such as the HTML `autocomplete` attribute’s `off`, is taken as
+   * the default.
+   * @type {'none' | 'list' | 'both'}
+   */
+  const autocompleteMode = $derived(
+    autocomplete === 'none' || autocomplete === 'both' ? autocomplete : 'list',
+  );
+  const filterTerms = $derived(
+    editable ? (autocompleteMode !== 'none' && typed ? typedText : '') : searchTerms,
+  );
+  /**
+   * Whether to complete the text inline with the first matching option.
+   */
+  const inlineCompletion = $derived(editable && autocompleteMode === 'both');
 
   /**
    * Whether to keep the option list free of the “no matching options” notice. That notice is about
@@ -102,7 +180,7 @@
    * reports zero matches while the options are unrendered, which says nothing about the filter.
    * @type {boolean}
    */
-  const hasMatchingOptions = $derived(!searchTerms || matchedOptions > 0);
+  const hasMatchingOptions = $derived(!filterTerms.trim() || matchedOptions > 0);
   /**
    * Accessible name, given as the `ariaLabel` prop or as a plain `aria-label` attribute. It’s set
    * after the props are spread, so it has to cover both, or the attribute would be overwritten.
@@ -117,6 +195,13 @@
    * tree.
    */
   const registry = createOptionRegistry();
+
+  /**
+   * Whether the editable combobox has any options to show for what has been typed.
+   */
+  const hasOptionsToShow = $derived(
+    filterTerms.trim() ? registry.countMatches(filterTerms) > 0 : registry.count > 0,
+  );
 
   /**
    * Label of the option matching the {@link value}. A value that matches no option, including
@@ -145,24 +230,10 @@
     const detail = getSelectedItemDetail(target);
 
     value = detail.value;
+    typed = false;
+    autoOpen = false;
     onChange?.(new CustomEvent('Change', { detail }));
-  };
-
-  /**
-   * Update the {@link value} as the user types in the editable combobox. The text is a free-form
-   * value, so the `Change` event carries the text itself rather than an option.
-   * @param {Event} event The `input` event.
-   */
-  const onTextInput = (event) => {
-    const { target } = /** @type {Event & { target: HTMLInputElement }} */ (event);
-
-    value = target.value;
-    restProps.oninput?.(event);
-    onChange?.(
-      new CustomEvent('Change', {
-        detail: { target, type: 'string', name: undefined, label: target.value, value },
-      }),
-    );
+    onSelect?.(new CustomEvent('Select', { detail }));
   };
 
   /**
@@ -230,6 +301,268 @@
   const getListbox = () => optionHost?.querySelector('[role="listbox"]');
 
   /**
+   * The `<Listbox>` rendered for this combobox, while it’s known to be there: it’s rendered along
+   * with the combobox, before the user can type or expand the dropdown.
+   * @returns {HTMLElement} Listbox element.
+   */
+  const requireListbox = () => /** @type {HTMLElement} */ (getListbox());
+
+  /**
+   * Take the text of the editable combobox, including any inline completion, as what the user has
+   * typed, so the options are filtered by all of it, as the APG’s example does once the user moves
+   * the caret or dismisses the dropdown.
+   */
+  const takeTextAsTyped = () => {
+    typedText = text;
+  };
+
+  /**
+   * Collapse the dropdown, and keep it collapsed as options arrive, until the user types again.
+   */
+  const closeDropdown = () => {
+    isPopupOpen = false;
+    autoOpen = false;
+  };
+
+  /**
+   * Point the text field of the editable combobox at the option the listbox has moved its visual
+   * focus to, so assistive technology announces it while the field keeps the real focus.
+   */
+  const syncActiveDescendant = () => {
+    activeDescendant = getListbox()?.getAttribute('aria-activedescendant') || undefined;
+  };
+
+  /**
+   * Take the visual focus off the options and put it back on the text field of the editable
+   * combobox, as the user goes on editing the text. The next arrow key then starts from either end
+   * of the list again.
+   */
+  const clearActiveDescendant = () => {
+    const listbox = getListbox();
+
+    listbox?.removeAttribute('aria-activedescendant');
+    listbox?.querySelectorAll('.focused').forEach((member) => member.classList.remove('focused'));
+    activeDescendant = undefined;
+  };
+
+  /**
+   * Pass a key pressed on the text field of the editable combobox on to the listbox, which moves
+   * its visual focus with the arrow keys and picks the focused option with Enter.
+   * @param {string} key Key.
+   */
+  const forwardKey = (key) => {
+    getListbox()?.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+    syncActiveDescendant();
+  };
+
+  /**
+   * Raise a `Change` event for the text of the editable combobox, which is a free-form value, so
+   * the event carries the text itself rather than an option.
+   */
+  const dispatchTextChange = () => {
+    onChange?.(
+      new CustomEvent('Change', {
+        detail: { target: inputElement, type: 'string', name: undefined, label: text, value },
+      }),
+    );
+  };
+
+  /**
+   * Put the given text into the text field of the editable combobox, and select it from the given
+   * position to the end. The {@link value} follows, which renders the field again, so the selection
+   * is applied once more after that, as the browser may have moved the caret to the end.
+   * @param {string} newText Text.
+   * @param {number} start Where the selection starts. The length of the text puts the caret at the
+   * end.
+   */
+  const fillText = (newText, start) => {
+    // The text field is bound before the user can type into it
+    /* v8 ignore next 3 */
+    if (!inputElement) {
+      return;
+    }
+
+    const input = inputElement;
+
+    input.value = newText;
+    input.setSelectionRange(start, newText.length);
+    value = newText;
+    ownText = newText;
+
+    tick().then(() => {
+      if (input.value === newText && document.activeElement === input) {
+        input.setSelectionRange(start, newText.length);
+      }
+    });
+  };
+
+  /**
+   * Give the visual focus to the option with the given label, the one the text has been completed
+   * with, so Enter picks it.
+   * @param {string} optionLabel Label.
+   * @returns {boolean} Whether the option is rendered, and has got the visual focus.
+   */
+  const highlightOption = (optionLabel) => {
+    const listbox = requireListbox();
+
+    const option = /** @type {HTMLElement[]} */ ([
+      ...listbox.querySelectorAll('[role="option"]'),
+    ]).find((element) => element.getAttribute('data-label') === optionLabel);
+
+    if (!option) {
+      return false;
+    }
+
+    setFocusedMember(listbox, option);
+    option.scrollIntoView({ block: 'nearest' });
+    syncActiveDescendant();
+
+    return true;
+  };
+
+  /**
+   * Move the visual focus with an arrow key. With inline completion, the text follows, as the
+   * APG’s example does, while the options are still filtered by what the user has typed.
+   * @param {string} key Arrow key.
+   */
+  const moveVisualFocus = (key) => {
+    forwardKey(key);
+
+    const optionLabel = activeDescendant
+      ? document.getElementById(activeDescendant)?.getAttribute('data-label')
+      : undefined;
+
+    if (inlineCompletion && typeof optionLabel === 'string' && optionLabel !== text) {
+      fillText(optionLabel, optionLabel.length);
+      dispatchTextChange();
+    }
+  };
+
+  /**
+   * Handle the keys on the text field of the editable combobox, following the APG’s Editable
+   * Combobox With List Autocomplete. This runs in the capture phase, before the popup handler on
+   * the field opens the dropdown without moving the visual focus into it.
+   * @param {KeyboardEvent} event The `keydown` event.
+   * @see https://www.w3.org/WAI/ARIA/apg/patterns/combobox/#keyboardinteraction
+   */
+  const onEditableKeyDown = (event) => {
+    const { key, altKey, ctrlKey, metaKey, shiftKey, isComposing, target } = event;
+
+    if (
+      !editable ||
+      disabled ||
+      readonly ||
+      isComposing ||
+      target !== inputElement ||
+      ctrlKey ||
+      metaKey ||
+      shiftKey
+    ) {
+      return;
+    }
+
+    const { action, consume } = getEditableKeyAction({
+      key,
+      altKey,
+      expanded: isPopupOpen,
+      hasVisualFocus: !!activeDescendant,
+      hasOptions: hasOptionsToShow,
+    });
+
+    if (consume) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+
+    switch (action) {
+      case 'expand':
+        isPopupOpen = true;
+        break;
+      case 'collapse':
+        closeDropdown();
+        break;
+      case 'move':
+        moveVisualFocus(key);
+        break;
+      case 'expand-and-move':
+        /**
+         * Move the visual focus onto the first or last option once the options are rendered.
+         * @returns {void}
+         */
+        pendingAction = () => moveVisualFocus(key);
+        isPopupOpen = true;
+        break;
+      case 'leave':
+        // The listbox in the dropdown is a tab stop, so put it out of reach right away, or it
+        // would take the focus while the dropdown closes. The content is mounted a moment after
+        // the dropdown is expanded; there is nothing to take the focus before that.
+        /* v8 ignore else */
+        if (popupContent) {
+          popupContent.inert = true;
+        }
+
+        closeDropdown();
+        break;
+      case 'dismiss':
+        closeDropdown();
+        // The completion stays, and is taken as typed
+        takeTextAsTyped();
+        break;
+      case 'pick':
+        forwardKey(key);
+        break;
+      case 'close':
+        closeDropdown();
+        break;
+      case 'caret':
+        clearActiveDescendant();
+        takeTextAsTyped();
+        break;
+      default:
+    }
+  };
+
+  /**
+   * Expand or collapse the dropdown from the expand button, or from a click on the text field of
+   * the editable combobox, as the APG’s example does. The editable combobox leaves it collapsed
+   * while there is nothing to show for the text, and keeps it collapsed once the user has done so,
+   * rather than expanding it again as results arrive.
+   * @see https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/
+   */
+  const togglePopup = () => {
+    if (disabled || readonly) {
+      return;
+    }
+
+    if (isPopupOpen) {
+      closeDropdown();
+    } else if (!editable || hasOptionsToShow) {
+      isPopupOpen = true;
+    }
+  };
+
+  /**
+   * Close the dropdown of the editable combobox once the focus leaves both the combobox and the
+   * dropdown. The dropdown is a non-modal dialog then, which a click outside doesn’t dismiss.
+   * @param {FocusEvent} event The `focusout` event.
+   */
+  const onFocusOut = ({ currentTarget, relatedTarget }) => {
+    const wrapper = /** @type {HTMLElement} */ (currentTarget);
+    const target = /** @type {Node | null} */ (relatedTarget);
+
+    if (target && (wrapper.contains(target) || popupContent?.contains(target))) {
+      return;
+    }
+
+    focused = false;
+
+    // The non-editable combobox has no auto-opening to stop, and its dropdown is dismissed as usual
+    if (editable) {
+      closeDropdown();
+    }
+  };
+
+  /**
    * Make the selected option the starting point of the expanded dropdown: scroll it into view, and
    * mark it as the focused member so the arrow keys carry on from there. A long option list is
    * scrollable, and the dropdown would otherwise open at the top with the current selection nowhere
@@ -252,6 +585,74 @@
     option.scrollIntoView(true);
   };
 
+  /**
+   * Get the labels of the enabled options, to complete the text with. The options are taken in the
+   * order they are shown while they are rendered. Otherwise, the registry has them in the order
+   * they were added, which is the same unless the options have changed since.
+   * @returns {string[]} Labels.
+   */
+  const getCompletionLabels = () => {
+    const rendered = /** @type {HTMLElement[]} */ ([
+      ...requireListbox().querySelectorAll('[role="option"]'),
+    ]);
+
+    return rendered.length
+      ? rendered
+          .filter((option) => option.getAttribute('aria-disabled') !== 'true')
+          .map((option) => /** @type {string} */ (option.getAttribute('data-label')))
+      : registry.entries.filter((entry) => !entry.disabled).map((entry) => entry.label);
+  };
+
+  /**
+   * Update the {@link value} as the user types in the editable combobox. The text is a free-form
+   * value, so the `Change` event carries the text itself rather than an option. With inline
+   * completion, a character typed at the end of the text completes it with the first option whose
+   * label starts with it, and selects the completed part, so the next character replaces it, and
+   * Backspace or Delete takes it away. Enter picks the option, while leaving the field keeps its
+   * label as the text.
+   * @param {Event} event The `input` event.
+   */
+  const onTextInput = (event) => {
+    const { target, inputType } = /** @type {InputEvent & { target: HTMLInputElement }} */ (event);
+    const typedValue = target.value;
+
+    const completion =
+      inlineCompletion &&
+      canCompleteInline({ inputType, text: typedValue, caret: target.selectionStart })
+        ? findCompletion(getCompletionLabels(), typedValue)
+        : undefined;
+
+    value = typedValue;
+    ownText = typedValue;
+    typedText = typedValue;
+    typed = true;
+    autoOpen = !!value;
+    clearActiveDescendant();
+    pendingAction = undefined;
+
+    if (completion) {
+      fillText(completion, typedValue.length);
+
+      if (!highlightOption(completion)) {
+        /**
+         * Give the visual focus to the completed option once the options are rendered.
+         */
+        pendingAction = () => {
+          highlightOption(completion);
+        };
+      }
+    }
+
+    // The dropdown follows the text from here; see the effect below. Once the text is cleared,
+    // it’s put away until the user types again.
+    if (!value) {
+      isPopupOpen = false;
+    }
+
+    restProps.oninput?.(event);
+    dispatchTextChange();
+  };
+
   // Let the options know whether they should render themselves
   $effect(() => {
     registry.expanded = isPopupOpen;
@@ -267,14 +668,57 @@
       return undefined;
     }
 
-    const timer = globalThis.setTimeout(revealSelectedOption, 150);
+    // The text field of the editable combobox keeps the visual focus on opening, unless an arrow
+    // key opened the dropdown, or the text has been completed: see `pendingAction`
+    const timer = globalThis.setTimeout(() => {
+      if (!editable) {
+        revealSelectedOption();
+      } else {
+        pendingAction?.();
+      }
+
+      pendingAction = undefined;
+    }, 150);
 
     return () => {
       globalThis.clearTimeout(timer);
+      pendingAction = undefined;
       // The options are unmounted along with the popup, so the listbox is about to be pointing at
       // an element that no longer exists
-      getListbox()?.removeAttribute('aria-activedescendant');
+      untrack(() => {
+        clearActiveDescendant();
+        // The arrow keys move the selection along with the visual focus, which only a pick commits
+        registry.selectOnly(value);
+      });
     };
+  });
+
+  // Stop filtering the options by what was typed, and expanding the dropdown as options arrive,
+  // once the consumer changes the text, e.g. clears it
+  $effect(() => {
+    if (text !== ownText) {
+      untrack(() => {
+        typed = false;
+        autoOpen = false;
+      });
+    }
+  });
+
+  // Open the dropdown of the editable combobox as the user types, once there are options to show
+  // for the text, such as the results of a remote search that arrive later, and close it whenever
+  // there are none
+  $effect(() => {
+    if (!editable || !autoOpen || !focused || disabled || readonly) {
+      return;
+    }
+
+    const show = hasOptionsToShow;
+
+    untrack(() => {
+      if (isPopupOpen !== show) {
+        isPopupOpen = show;
+      }
+    });
   });
 
   // Move the options into the popup while it’s expanded, and back out before it’s unmounted. Only
@@ -327,8 +771,19 @@
   role="none"
   class="sui combobox {className}"
   class:editable
+  class:readonly
   class:has-label-above={!!labelAbove}
   {hidden}
+  onfocusin={() => {
+    focused = true;
+  }}
+  onfocusout={onFocusOut}
+  onkeydowncapture={onEditableKeyDown}
+  onclick={(event) => {
+    if (editable && event.target === inputElement) {
+      togglePopup();
+    }
+  }}
 >
   {#if labelAbove}
     <!-- A non-editable combobox is a `<div>`, which a label can’t point to -->
@@ -359,13 +814,18 @@
       </div>
     </div>
   {:else}
+    <!--
+      The text is set by `onTextInput()`, which may complete it. The value is bound rather than
+      passed as a prop, which would let the field hold on to what was typed when the completed text
+      stays the same.
+    -->
     <TextInput
       {...restProps}
       dir="auto"
       bind:element={inputElement}
       role="combobox"
       {id}
-      value={value === undefined ? '' : String(value)}
+      bind:value={() => text, () => {}}
       {hidden}
       {disabled}
       {readonly}
@@ -373,6 +833,9 @@
       {invalid}
       aria-expanded={isPopupOpen}
       aria-haspopup="listbox"
+      aria-autocomplete={autocompleteMode}
+      aria-activedescendant={isPopupOpen ? activeDescendant : undefined}
+      autocomplete="off"
       ariaLabel={accessibleName}
       oninput={onTextInput}
     />
@@ -382,7 +845,7 @@
     iconic
     {hidden}
     {disabled}
-    tabindex={!editable || readonly || disabled ? -1 : 0}
+    tabindex="-1"
     aria-label={isPopupOpen ? _('_sui.collapse') : _('_sui.expand')}
     aria-controls={isPopupOpen ? `${id}-popup` : undefined}
     aria-expanded={isPopupOpen}
@@ -390,9 +853,9 @@
       event.preventDefault();
       event.stopPropagation();
 
-      if (!disabled && !readonly) {
-        isPopupOpen = !isPopupOpen;
-      }
+      togglePopup();
+      // The text field keeps the focus, so the user can go on typing or use the arrow keys
+      inputElement?.focus();
     }}
   >
     {#snippet startIcon()}
@@ -416,7 +879,8 @@
     <Listbox
       id="{id}-listbox"
       class="in-combobox"
-      {searchTerms}
+      ariaLabel={accessibleName}
+      searchTerms={filterTerms}
       onclick={(event) => {
         if (/** @type {HTMLElement} */ (event.target).matches('[role="option"]')) {
           _onSelect(/** @type {HTMLButtonElement} */ (event.target));
@@ -436,15 +900,28 @@
   class="combobox"
   {anchor}
   {position}
-  touchOptimized={true}
+  touchOptimized={!editable}
+  keepFocus={editable}
   bind:open={isPopupOpen}
   onOpen={() => {
-    showFilter = filterThreshold === -1 ? false : registry.count > filterThreshold;
+    // Tab makes the content inert as the dropdown closes. The content is kept when the dropdown is
+    // opened again before the closing transition is over, so it has to be made usable again.
+    /** @type {HTMLElement} */ (popupContent).inert = false;
+    showFilter = !editable && filterThreshold !== -1 && registry.count > filterThreshold;
     searchTerms = showFilter ? pendingSearchTerms : '';
     pendingSearchTerms = '';
   }}
 >
-  <div role="none" class="combobox-inner">
+  <!-- The text field of the editable combobox keeps the focus while an option is clicked -->
+  <div
+    role="none"
+    class="combobox-inner"
+    onmousedown={(event) => {
+      if (editable) {
+        event.preventDefault();
+      }
+    }}
+  >
     {#if showFilter}
       <SearchBar
         flex
@@ -478,11 +955,19 @@
   }
 
   .combobox {
+    // Keep the stacking of the text field and the expand button over it to the combobox itself
+    isolation: isolate;
     margin: var(--sui-focus-ring-width);
     display: flex;
     align-items: center;
     position: relative;
     min-width: var(--sui-combobox-min-width, calc(var(--sui-option-height) * 5));
+
+    // The non-editable combobox itself is the anchor, so clicks go through the button to it. A
+    // read-only combobox can’t be expanded, so the button gives no feedback either.
+    &:is(:not(.editable), .readonly) > :global(button) {
+      pointer-events: none;
+    }
 
     // The label takes a line of its own, above the field
     &.has-label-above {
@@ -552,15 +1037,12 @@
         position: absolute;
         inset-block-start: 0;
         inset-inline-end: 0;
-        z-index: 1;
+        // Above the text field, which a focus raises to `2`, so the button stays visible
+        z-index: 3;
         margin: 0 !important;
         border-start-start-radius: 0;
         border-end-start-radius: 0;
         background-color: transparent !important;
-
-        &[tabindex='-1'] {
-          pointer-events: none;
-        }
       }
 
       .text-input {
