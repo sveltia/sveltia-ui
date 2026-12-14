@@ -35,9 +35,10 @@ export const runEditorAction = async (editorStore, { raw, rich, focus = 'after' 
   const { editor, textArea, useRichText } = editorStore;
 
   if (!useRichText) {
-    // The toolbar is only enabled while the `<textarea>` is there, and `TextEditor`’s
-    // `insertComponent()` provides `raw`. Before the `<textarea>` has been rendered, there is
-    // nothing to edit yet
+    // `raw` is left out for an edit the plain text mode can’t make, like inserting a component
+    // into HTML source. The toolbar is only enabled while the `<textarea>` is there, while
+    // `TextEditor`’s `insertComponent()` can be called before it has been rendered, with nothing to
+    // edit yet
     /* v8 ignore else */
     if (raw && textArea) {
       await raw(textArea);
@@ -97,7 +98,9 @@ export const refocusEditor = async (editorStore) => {
 /**
  * Insert new instances of the given editor component into the editor, in the mode it’s in: their
  * Markdown in the plain text mode, or their nodes in the rich text mode. While the editor doesn’t
- * have the focus, they’re inserted where the caret was when it lost the focus.
+ * have the focus, they’re inserted where the caret was when it lost the focus. Nothing is inserted
+ * in the plain text mode with the `html` format, whose source is HTML rather than Markdown, as the
+ * toolbar doesn’t offer components there either.
  * @param {TextEditorStore} editorStore Editor store.
  * @param {TextEditorComponent} component Editor component.
  * @param {(Record<string, any> | undefined)[]} propsList Properties of the instances, one item per
@@ -117,7 +120,10 @@ export const insertComponentInstances = (
      * @param {HTMLTextAreaElement} textArea `<textarea>` element.
      * @returns {void | Promise<void>} Nothing.
      */
-    raw: (textArea) => insertComponent(textArea, component, propsList, { block }),
+    raw:
+      editorStore.config.format === 'html'
+        ? undefined
+        : (textArea) => insertComponent(textArea, component, propsList, { block }),
     /**
      * Insert the component’s nodes.
      * @param {LexicalEditor} editor Editor instance.

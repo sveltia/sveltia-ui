@@ -207,7 +207,8 @@
    * editor lost the focus. Use it to insert content the editor can’t create on its own, like images
    * selected in a dialog that a component’s `onInsert` function opens, or dropped onto the editor.
    * Call it on the component instance, bound with `bind:this`. Nothing is inserted while the editor
-   * is disabled or read-only. With an empty `propsList`, nothing happens, not even a focus change.
+   * is disabled or read-only, or in the plain text mode with the `html` format, whose source is
+   * HTML rather than Markdown. With an empty `propsList`, nothing happens, not even a focus change.
    * @param {TextEditorComponent} component Editor component, one of {@link components}.
    * @param {Record<string, any>[]} propsList Properties of the instances, one item per instance.
    * @param {object} [options] Options.

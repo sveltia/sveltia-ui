@@ -129,6 +129,28 @@ describe('TextEditor insertComponent()', () => {
     expect(document.activeElement).not.toBe(textArea);
   });
 
+  it('inserts nothing into HTML source in the plain text mode', async () => {
+    const { screen, props } = await renderEditor({ value: '<p>Hello</p>', format: 'html' });
+
+    await page.getByRole('button', { name: 'Edit in HTML' }).click();
+
+    const textArea = /** @type {HTMLTextAreaElement} */ (
+      screen.container.querySelector('textarea')
+    );
+
+    await vi.waitFor(() => {
+      expect(textArea.checkVisibility()).toBe(true);
+    });
+
+    const { value } = textArea;
+
+    textArea.setSelectionRange(value.length, value.length);
+    // The source is HTML, which the component’s Markdown doesn’t belong in
+    await screen.component.insertComponent(image, [{}]);
+    expect(textArea.value).toBe(value);
+    expect(props.value).toBe('<p>Hello</p>');
+  });
+
   it('inserts nothing while the editor is read-only or disabled', async () => {
     const { screen, props } = await renderEditor({ readonly: true });
 
