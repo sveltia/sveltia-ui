@@ -20,6 +20,12 @@ const createStore = ({ useRichText = true, withEditor = true } = {}) => {
 
   const editor = {
     /**
+     * Record an update, which restores the caret; see the browser tests for its effect.
+     */
+    update: () => {
+      calls.push('update');
+    },
+    /**
      * Record the focus.
      * @param {() => void} callback Callback.
      */
@@ -132,12 +138,12 @@ describe('runEditorAction()', () => {
 });
 
 describe('refocusEditor()', () => {
-  it('focuses the rich text editor', async () => {
+  it('restores the caret and focuses the rich text editor', async () => {
     const { store, calls } = createStore();
 
     await refocusEditor(store);
 
-    expect(calls).toEqual(['focus']);
+    expect(calls).toEqual(['update', 'focus']);
   });
 
   it('does nothing in the rich text mode without the editor', async () => {

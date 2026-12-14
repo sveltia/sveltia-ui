@@ -23,6 +23,7 @@
   import { AVAILABLE_BUTTONS, OPEN_LINK_EDITOR_COMMAND } from '../constants.js';
   import { focusEditor } from '../editing/caret.js';
   import { isLinkableURL, isSafeLinkURL } from '../editing/link.js';
+  import { $restoreLastSelection as restoreLastSelection } from '../editing/selection.js';
   import {
     editRawText,
     getRawTextState,
@@ -153,6 +154,10 @@
         rich: async (editor) => {
           await new Promise((resolve) => {
             editor.update(async () => {
+              // The dialog has taken the focus, which may have cleared the selection, so the link
+              // goes where the caret was
+              restoreLastSelection(editorStore, editor);
+
               let _selection = getSelection() ?? getPreviousSelection()?.clone();
 
               if (!isRangeSelection(_selection)) {

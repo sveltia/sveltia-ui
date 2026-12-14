@@ -1,7 +1,7 @@
 /**
  * @import { Snippet } from 'svelte';
  * @import { Transformer } from '@lexical/markdown';
- * @import { LexicalEditor, LexicalNode } from 'lexical';
+ * @import { LexicalEditor, LexicalNode, RangeSelection } from 'lexical';
  */
 
 /**
@@ -403,10 +403,15 @@
  * instance.
  * @property {Transformer} transformer Node transformer. A component with a text match transformer
  * is inline, so it can also be inserted into, and read from, a Markdown table cell.
- * @property {() => string} [createMarkdown] Function to create the Markdown inserted when the
- * component is chosen in the plain text mode. By default, a new node created with `createNode` is
+ * @property {(props?: Record<string, any>) => string} [createMarkdown] Function to create the
+ * Markdown of an instance in the plain text mode, with the given properties, if any, like those
+ * passed to `TextEditor`’s `insertComponent()`. By default, a node created with `createNode` is
  * exported with `transformer`, which may result in an empty string, for example if the output
  * depends on a field value that is not set yet.
+ * @property {() => void} [onInsert] Function called when the component is chosen from the toolbar,
+ * instead of inserting an empty instance. Use it to get the values first, for example by asking the
+ * user with a dialog, then insert the instances with `TextEditor`’s `insertComponent()`, which
+ * inserts them where the caret was when the editor lost the focus.
  */
 
 /**
@@ -574,6 +579,9 @@
  * importing it back into the editor, which would reset its nodes and selection.
  * @property {() => void} flushExport Function to export the content of the Lexical editor right
  * away, if it’s scheduled to be exported. The editor root sets this while the editor is there.
+ * @property {RangeSelection | null} lastSelection Selection of the rich text editor when the focus
+ * last left it, for example to a dialog, which may clear the selection. Content inserted while the
+ * editor doesn’t have the focus goes there, unless a selection has been made since.
  */
 
 /**

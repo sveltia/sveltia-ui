@@ -268,6 +268,7 @@ export const createEditorStore = () => {
      * editor root sets this while the editor is there.
      */
     flushExport: () => {},
+    lastSelection: null,
     /* eslint-enable jsdoc/require-jsdoc */
   };
 

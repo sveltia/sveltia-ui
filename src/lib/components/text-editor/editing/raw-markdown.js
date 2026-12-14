@@ -573,24 +573,36 @@ export const registerRawTextShortcut = (textArea, key, handler) => {
 };
 
 /**
- * Insert the Markdown of a new instance of the given editor component into the `<textarea>`. A
- * component matched by a single-line pattern is inserted inline at the caret; anything else is
- * inserted as a separate block. If the component has no Markdown to insert, the focus just moves
- * back to the `<textarea>`.
+ * Insert the Markdown of new instances of the given editor component into the `<textarea>`. A
+ * component matched by a single-line pattern is inserted inline at the caret by default; anything
+ * else is inserted as a separate block. If the component has no Markdown to insert, the focus just
+ * moves back to the `<textarea>`.
  * @param {HTMLTextAreaElement} textArea `<textarea>` element.
  * @param {TextEditorComponent} component Editor component.
+ * @param {(Record<string, any> | undefined)[]} [propsList] Properties of the instances to insert,
+ * one instance per item. By default, a single empty instance is inserted.
+ * @param {object} [options] Options.
+ * @param {boolean} [options.block] Whether to insert each instance as a separate block, overriding
+ * the default for the component.
  * @returns {Promise<void>} Nothing.
  */
-export const insertComponent = async (textArea, component) => {
-  const markdown = getComponentMarkdown(component);
+export const insertComponent = async (
+  textArea,
+  component,
+  propsList = [undefined],
+  { block = component.transformer?.type !== 'text-match' } = {},
+) => {
+  const markdown = propsList
+    .map((props) => getComponentMarkdown(component, props))
+    .filter(Boolean)
+    // Separate blocks with a blank line, and inline components with a space
+    .join(block ? '\n\n' : ' ');
 
   if (!markdown) {
     textArea.focus();
 
     return;
   }
-
-  const block = component.transformer?.type !== 'text-match';
 
   await applyRawTextEdit(textArea, insertMarkdown(getRawTextState(textArea), markdown, { block }));
 };

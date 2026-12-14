@@ -17,6 +17,7 @@
   import { registerRawTextSelection, registerRawTextSingleLine } from './editing/raw-markdown.js';
   import { createSourceHighlighter } from './shiki/source-highlight.svelte.js';
   import { createEditorStore, syncEditorProps } from './store.svelte.js';
+  import { insertComponentInstances, refocusEditor } from './toolbar/actions.js';
   import TextEditorToolbar from './toolbar/text-editor-toolbar.svelte';
 
   /**
@@ -198,6 +199,43 @@
 
     return registerRawTextSingleLine(textArea);
   });
+
+  /**
+   * Insert new instances of the given editor component at the caret, in the mode the editor is in:
+   * their nodes in the rich text mode, or their Markdown in the plain text mode. While the editor
+   * doesn’t have the focus, for example while a dialog has it, they go where the caret was when the
+   * editor lost the focus. Use it to insert content the editor can’t create on its own, like images
+   * selected in a dialog that a component’s `onInsert` function opens, or dropped onto the editor.
+   * Call it on the component instance, bound with `bind:this`. Nothing is inserted while the editor
+   * is disabled or read-only. With an empty `propsList`, nothing happens, not even a focus change.
+   * @param {TextEditorComponent} component Editor component, one of {@link components}.
+   * @param {Record<string, any>[]} propsList Properties of the instances, one item per instance.
+   * @param {object} [options] Options.
+   * @param {boolean} [options.block] Whether to insert each instance as a separate block: followed
+   * by a new paragraph in the rich text mode, or surrounded by blank lines in the plain text mode.
+   * By default, only a block component is, while an inline one stays within the text.
+   * @param {boolean} [options.focus] Whether to move the focus back to the editor, for example from
+   * the dialog the instances were chosen in. By default, the focus is left to the new nodes in the
+   * rich text mode, while the plain text mode always focuses the `<textarea>`.
+   * @returns {Promise<void>} Nothing.
+   */
+  export const insertComponent = async (component, propsList, { block, focus } = {}) => {
+    // Lexical applies an update even while the editor isn’t editable
+    if (editable && propsList.length) {
+      await insertComponentInstances(editorStore, component, propsList, { block, focus });
+    }
+  };
+
+  /**
+   * Move the focus to the editor shown: the rich text editor, where the caret was, or the
+   * `<textarea>` of the plain text mode. Use it, for example, once a dialog opened by a component’s
+   * `onInsert` function has been cancelled. Call it on the component instance, bound with
+   * `bind:this`.
+   * @returns {Promise<void>} Nothing.
+   */
+  export const focus = async () => {
+    await refocusEditor(editorStore);
+  };
 
   syncEditorProps(editorStore, {
     /**

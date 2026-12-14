@@ -22,12 +22,14 @@ import { exportValue } from './update.js';
  * created in a temporary editor and exported with the component’s transformer, just like the rich
  * text editor does.
  * @param {TextEditorComponent} component Editor component.
+ * @param {Record<string, any>} [props] Properties of the new instance, like those passed to
+ * `TextEditor`’s `insertComponent()`. Without them, the instance is created empty.
  * @returns {string} Markdown. It can be empty, for example if the component’s output depends on a
  * field value that is not set yet.
  */
-export const getComponentMarkdown = ({ node, createNode, transformer, createMarkdown }) => {
+export const getComponentMarkdown = ({ node, createNode, transformer, createMarkdown }, props) => {
   if (createMarkdown) {
-    return createMarkdown().trim();
+    return createMarkdown(props).trim();
   }
 
   const editor = createEditor({
@@ -48,7 +50,7 @@ export const getComponentMarkdown = ({ node, createNode, transformer, createMark
   try {
     editor.update(
       () => {
-        const newNode = createNode();
+        const newNode = createNode(props);
 
         // An inline node needs a paragraph to live in
         getRoot().append(newNode.isInline() ? createParagraphNode().append(newNode) : newNode);

@@ -16,8 +16,12 @@ import { $isHeadingNode as isHeadingNode, $isQuoteNode as isQuoteNode } from '@l
 import { $getNearestNodeOfType as getNearestNodeOfType } from '@lexical/utils';
 import {
   ElementNode,
+  $getNodeByKey as getNodeByKey,
   $getSelection as getSelection,
+  $isElementNode as isElementNode,
   $isRangeSelection as isRangeSelection,
+  $isTextNode as isTextNode,
+  $setSelection as setSelection,
 } from 'lexical';
 import { BLOCK_BUTTON_TYPES, LIST_TYPES, TEXT_FORMAT_BUTTON_TYPES } from '../constants.js';
 import { $getSelectedAlignment } from './alignment.js';
@@ -25,11 +29,12 @@ import { $findSelectedLink } from './link.js';
 import { $getSelectedTableCellKey } from './table.js';
 
 /**
- * @import { LexicalNode } from 'lexical';
+ * @import { LexicalEditor, LexicalNode, PointType, RangeSelection } from 'lexical';
  * @import {
  * TextEditorBlockType,
  * TextEditorInlineType,
  * TextEditorSelectionState,
+ * TextEditorStore,
  * } from '#lib/typedefs.js';
  */
 
@@ -133,4 +138,71 @@ export const getSelectionTypes = () => {
     tableCellKey: $getSelectedTableCellKey(),
     alignment: $getSelectedAlignment(),
   };
+};
+
+/**
+ * Get a copy of the selection of the rich text editor, to restore it once the focus has left the
+ * editor, for example to a dialog, which may clear the selection.
+ * @param {TextEditorStore} editorStore Editor store.
+ * @returns {RangeSelection | null} Selection, or `null` in the plain text mode or if there is no
+ * text selection.
+ */
+export const saveSelection = ({ editor, useRichText }) => {
+  if (!useRichText || !editor) {
+    return null;
+  }
+
+  return editor.getEditorState().read(() => {
+    const selection = getSelection();
+
+    return isRangeSelection(selection) ? selection.clone() : null;
+  });
+};
+
+/**
+ * Check whether the given selection point still points to a node in the editor, within its text
+ * or children.
+ * @param {PointType} point Selection point.
+ * @returns {boolean} Result.
+ */
+const $isValidPoint = ({ key, offset }) => {
+  const node = getNodeByKey(key);
+
+  // A node removed in the same update can still be found by its key
+  if (!node?.isAttached()) {
+    return false;
+  }
+
+  if (isTextNode(node)) {
+    return offset <= node.getTextContentSize();
+  }
+
+  return isElementNode(node) && offset <= node.getChildrenSize();
+};
+
+/**
+ * Restore the given selection within an editor update, as long as the nodes it points to are still
+ * there, and its offsets still fit. Otherwise, the current selection is kept.
+ * @param {RangeSelection | null} selection Saved selection.
+ */
+export const $restoreSelection = (selection) => {
+  if (selection && $isValidPoint(selection.anchor) && $isValidPoint(selection.focus)) {
+    // A selection is frozen once set, so set a copy, and keep the saved one for another restore
+    setSelection(selection.clone());
+  }
+};
+
+/**
+ * Within an editor update, move the selection back to where it was when the focus last left the
+ * editor, if it has been cleared since, like by a dialog taking the focus, so content inserted
+ * meanwhile goes where the caret was. A selection made since, like where files are dropped, is
+ * kept, and so is the selection while the editor has the focus. See
+ * {@link TextEditorStore.lastSelection}.
+ * @param {TextEditorStore} editorStore Editor store.
+ * @param {LexicalEditor} editor Editor instance.
+ */
+export const $restoreLastSelection = ({ lastSelection }, editor) => {
+  if (!getSelection() && !editor.getRootElement()?.contains(document.activeElement)) {
+    $restoreSelection(lastSelection);
+  }
 };

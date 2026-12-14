@@ -5,6 +5,8 @@
 import { $createParagraphNode as createParagraphNode, $insertNodes as insertNodes } from 'lexical';
 import { focusEditor } from '../editing/caret.js';
 import { insertComponent } from '../editing/raw-markdown.js';
+import { $restoreLastSelection } from '../editing/selection.js';
+import { $getSelectedTableCellKey } from '../editing/table.js';
 
 /**
  * @import { LexicalEditor } from 'lexical';
@@ -33,7 +35,9 @@ export const runEditorAction = async (editorStore, { raw, rich, focus = 'after' 
   const { editor, textArea, useRichText } = editorStore;
 
   if (!useRichText) {
-    // The toolbar is only enabled while the `<textarea>` is there
+    // The toolbar is only enabled while the `<textarea>` is there, and `TextEditor`’s
+    // `insertComponent()` provides `raw`. Before the `<textarea>` has been rendered, there is
+    // nothing to edit yet
     /* v8 ignore else */
     if (raw && textArea) {
       await raw(textArea);
@@ -42,7 +46,8 @@ export const runEditorAction = async (editorStore, { raw, rich, focus = 'after' 
     return;
   }
 
-  // The toolbar is only enabled while the editor is there
+  // The toolbar is only enabled while the editor is there. `TextEditor`’s `insertComponent()` can
+  // be called before it has been created, in which case there is nothing to edit yet
   /* v8 ignore next 3 */
   if (!editor) {
     return;
@@ -61,7 +66,8 @@ export const runEditorAction = async (editorStore, { raw, rich, focus = 'after' 
 
 /**
  * Move the focus back to the editor shown, the Lexical editor or the `<textarea>`, like after a
- * dialog that leaves the focus alone has been closed without changing anything.
+ * dialog that leaves the focus alone has been closed without changing anything. The caret goes
+ * back to where it was when the editor lost the focus.
  * @param {TextEditorStore} editorStore Editor store.
  * @returns {Promise<void>} Nothing.
  */
@@ -71,37 +77,88 @@ export const refocusEditor = async (editorStore) => {
   if (!useRichText) {
     textArea?.focus();
   } else if (editor) {
+    editor.update(() => {
+      $restoreLastSelection(editorStore, editor);
+    });
     await focusEditor(editor);
   }
 };
 
 /**
- * Insert a new instance of the given editor component into the editor: its Markdown in the plain
- * text mode, or its node in the rich text mode. The focus is left to the component.
+ * @typedef {object} ComponentInsertionOptions
+ * @property {boolean} [block] Whether to insert each instance as a separate block: followed by a
+ * new paragraph in the rich text mode, or surrounded by blank lines in the plain text mode. By
+ * default, only a block component is, while an inline one stays within the text.
+ * @property {boolean} [focus] Whether to move the focus back to the editor after the edit, for
+ * example from a dialog the values were asked for in. By default, the focus is left to the new
+ * nodes in the rich text mode. The plain text mode always focuses the `<textarea>`.
+ */
+
+/**
+ * Insert new instances of the given editor component into the editor, in the mode it’s in: their
+ * Markdown in the plain text mode, or their nodes in the rich text mode. While the editor doesn’t
+ * have the focus, they’re inserted where the caret was when it lost the focus.
  * @param {TextEditorStore} editorStore Editor store.
  * @param {TextEditorComponent} component Editor component.
+ * @param {(Record<string, any> | undefined)[]} propsList Properties of the instances, one item per
+ * instance. `undefined` creates an empty instance.
+ * @param {ComponentInsertionOptions} [options] Options.
  * @returns {Promise<void>} Nothing.
  */
-export const insertEditorComponent = (editorStore, component) =>
+export const insertComponentInstances = (
+  editorStore,
+  component,
+  propsList,
+  { block, focus = false } = {},
+) =>
   runEditorAction(editorStore, {
     /**
      * Insert the component’s Markdown.
      * @param {HTMLTextAreaElement} textArea `<textarea>` element.
      * @returns {void | Promise<void>} Nothing.
      */
-    raw: (textArea) => insertComponent(textArea, component),
+    raw: (textArea) => insertComponent(textArea, component, propsList, { block }),
     /**
-     * Insert the component’s node.
+     * Insert the component’s nodes.
      * @param {LexicalEditor} editor Editor instance.
      */
     rich: (editor) => {
       editor.update(() => {
-        const node = component.createNode();
+        $restoreLastSelection(editorStore, editor);
 
-        // Add an additional paragraph after a block for easier editing. An inline node stays
-        // within the text, which may be in a table cell where a paragraph can’t be added
-        insertNodes(node.isInline() ? [node] : [node, createParagraphNode()]);
+        // A paragraph can’t be added in a table cell, which an inline node may be inserted into
+        const inTableCell = !!$getSelectedTableCellKey();
+
+        insertNodes(
+          propsList.flatMap((props) => {
+            const node = component.createNode(props);
+
+            // Add an additional paragraph after a block for easier editing. An inline node stays
+            // within the text
+            return (block ?? !node.isInline()) && !inTableCell
+              ? [node, createParagraphNode()]
+              : [node];
+          }),
+        );
       });
     },
-    focus: false,
+    focus: focus ? 'after' : false,
   });
+
+/**
+ * Insert a new instance of the given editor component chosen from the toolbar. The focus is left
+ * to the component. If the component has an `onInsert` function, it’s called instead, to get the
+ * values first and insert the instances with `TextEditor`’s `insertComponent()`.
+ * @param {TextEditorStore} editorStore Editor store.
+ * @param {TextEditorComponent} component Editor component.
+ * @returns {Promise<void>} Nothing.
+ */
+export const insertEditorComponent = async (editorStore, component) => {
+  if (component.onInsert) {
+    component.onInsert();
+
+    return;
+  }
+
+  await insertComponentInstances(editorStore, component, [undefined]);
+};

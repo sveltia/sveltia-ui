@@ -168,3 +168,25 @@ it('inserts nothing in plain text mode if the component cannot be created', asyn
   });
   expect(textarea.value).toBe('Before After');
 });
+
+it('calls `onInsert` instead of inserting an instance', async () => {
+  const createNode = vi.fn(() => createTextNode('[x]'));
+  const onInsert = vi.fn();
+
+  /** @type {ComponentProps<typeof EditorFixture>} */
+  const props = $state({
+    store: undefined,
+    component: InsertItemButton,
+    componentProps: { component: { ...component, createNode, onInsert } },
+  });
+
+  const screen = await render(EditorFixture, props);
+  const store = getEditorStore(props);
+
+  await vi.waitFor(() => {
+    expect(store.initialized).toBe(true);
+  });
+  await screen.getByRole('button', { name: 'Greeting' }).click();
+  expect(onInsert).toHaveBeenCalledOnce();
+  expect(createNode).not.toHaveBeenCalled();
+});

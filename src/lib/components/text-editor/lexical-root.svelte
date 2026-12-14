@@ -4,6 +4,7 @@
   import { on } from 'svelte/events';
   import { IMPORT_UPDATE_TAG } from './constants.js';
   import { handleEditorMouseDown, isStaticDecoratorContent } from './editing/caret.js';
+  import { saveSelection } from './editing/selection.js';
   import { initEditor } from './core.js';
   import { mergeUnregisters } from './utils.js';
 
@@ -218,13 +219,15 @@
    * Pass what was just typed on as soon as the focus leaves the editor, rather than after the
    * delay, so the value is up to date by the time the user acts on it, like with a button. That
    * includes a nested editor in a component, which passes the change on to this editor through the
-   * component.
+   * component. Also remember where the caret was, for content inserted while the focus is
+   * elsewhere, like in a dialog opened from the toolbar.
    * @param {FocusEvent} event `focusout` event.
    */
   const onRootFocusOut = ({ relatedTarget }) => {
     if (!lexicalRoot?.contains(/** @type {Node | null} */ (relatedTarget))) {
       // The root may be being removed; see above
       untrack(() => {
+        editorStore.lastSelection = saveSelection(editorStore);
         editorStore.flushExport();
       });
     }

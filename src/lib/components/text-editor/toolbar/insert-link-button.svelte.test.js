@@ -1,3 +1,4 @@
+import { $getRoot as getRoot, $setSelection as setSelection } from 'lexical';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -141,6 +142,31 @@ describe('InsertLinkButton', () => {
     await screen.getByRole('button', { name: 'Insert' }).click();
     await vi.waitFor(() => {
       expect(store.inputValue).toBe('[https://example.com/](https://example.com/)');
+    });
+  });
+
+  it('links the text selected before the dialog, even if the editor has lost the selection', async () => {
+    const { screen, store, root } = await renderButton('Hello World');
+
+    root.focus();
+    store.editor?.update(() => {
+      const text = /** @type {import('lexical').TextNode} */ (getRoot().getFirstDescendant());
+
+      text.select(6, 11);
+    });
+    await screen.getByRole('button', { name: 'Link' }).click();
+    await waitForOpen();
+    // The editor clears its selection, and makes another change, so the previous selection is lost
+    store.editor?.update(() => {
+      setSelection(null);
+    });
+    store.editor?.update(() => {
+      setSelection(null);
+    });
+    await userEvent.fill(screen.getByRole('textbox', { name: 'URL' }), 'https://example.com/');
+    await screen.getByRole('button', { name: 'Insert' }).click();
+    await vi.waitFor(() => {
+      expect(store.inputValue).toBe('Hello [World](https://example.com/)');
     });
   });
 
