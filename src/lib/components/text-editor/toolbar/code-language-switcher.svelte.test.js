@@ -3,9 +3,8 @@ import { render } from 'vitest-browser-svelte';
 import { $getRoot as getRoot } from 'lexical';
 import { $isCodeNode as isCodeNode } from '@lexical/code-core';
 import EditorFixture from '../editor-fixture.test.svelte';
-import { setCodeHighlighterLoaders } from '../shiki/loader.js';
 import CodeLanguageSwitcher from './code-language-switcher.svelte';
-import { getEditorStore } from '../../../test-utils/editor.js';
+import { disableCodeHighlighter, getEditorStore } from '../../../test-utils/editor.js';
 
 /**
  * @import { ComponentProps } from 'svelte';
@@ -13,16 +12,7 @@ import { getEditorStore } from '../../../test-utils/editor.js';
  */
 
 beforeAll(() => {
-  // Keep the syntax highlighter off the network: without an engine, code stays plain text
-  setCodeHighlighterLoaders({
-    /**
-     * Fail to load the engine.
-     * @throws {Error} Always.
-     */
-    loadEngine: async () => {
-      throw new Error('Not available in tests');
-    },
-  });
+  disableCodeHighlighter();
 });
 
 it('lists the languages with plain text first', async () => {

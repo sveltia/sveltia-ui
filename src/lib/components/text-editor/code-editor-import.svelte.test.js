@@ -2,7 +2,7 @@ import { sleep } from '@sveltia/utils/misc';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import CodeEditor from './code-editor.svelte';
-import { setCodeHighlighterLoaders } from './shiki/loader.js';
+import { disableCodeHighlighter } from '../../test-utils/editor.js';
 
 /**
  * @import { ComponentProps } from 'svelte';
@@ -15,17 +15,9 @@ import { setCodeHighlighterLoaders } from './shiki/loader.js';
 
 describe('CodeEditor import', () => {
   beforeAll(() => {
-    setCodeHighlighterLoaders({
-      /**
-       * Fail to load the engine after a while, so the initial import is still waiting for it when
-       * the editor reports its own initial content.
-       * @returns {Promise<any>} Promise rejected after a delay.
-       */
-      loadEngine: async () => {
-        await sleep(500);
-        throw new Error('Not available in tests');
-      },
-    });
+    // Fail to load the engine after a while, so the initial import is still waiting for it when
+    // the editor reports its own initial content
+    disableCodeHighlighter({ delay: 500 });
   });
 
   it('keeps the initial code while the highlighter is loading', async () => {

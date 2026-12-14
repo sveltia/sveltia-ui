@@ -246,6 +246,40 @@ const findLanguage = (language) =>
 export const normalizeCodeLanguage = (language) => findLanguage(language)?.id ?? language;
 
 /**
+ * Languages of common file extensions that aren’t a language identifier or alias themselves.
+ * @type {Record<string, string>}
+ */
+const FILE_EXTENSION_LANGUAGES = {
+  atom: 'xml',
+  htm: 'html',
+  jsonld: 'json',
+  map: 'json',
+  plist: 'xml',
+  rss: 'xml',
+  svg: 'xml',
+  webmanifest: 'json',
+  xhtml: 'xml',
+  xslt: 'xml',
+};
+
+/**
+ * Get the language to highlight a file in, from its extension, e.g. `css` for `style.css` or
+ * `xml` for `icon.svg`.
+ * @param {string} name File name or path.
+ * @returns {string} Canonical language identifier, or `plain` if the file has no extension or one
+ * that isn’t a supported language.
+ */
+export const getCodeLanguageFromFileName = (name) => {
+  const extension = name.match(/\.([^./]+)$/)?.[1].toLowerCase();
+
+  if (!extension) {
+    return 'plain';
+  }
+
+  return FILE_EXTENSION_LANGUAGES[extension] ?? findLanguage(extension)?.id ?? 'plain';
+};
+
+/**
  * Load the grammar for the given language, then call the given function.
  * @param {string} language Language identifier, like `scss` or `diff-js`.
  * @param {() => void} [onLoaded] Function to call once the load has completed.

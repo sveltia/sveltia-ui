@@ -338,11 +338,12 @@
 
     &.code {
       padding: 0;
+      min-height: var(--sui-code-editor-min-height, 120px);
 
       :global {
         .code-block {
           border-radius: 0 !important;
-          min-height: 120px;
+          min-height: var(--sui-code-editor-min-height, 120px);
         }
       }
     }

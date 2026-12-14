@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import CodeEditor from './code-editor.svelte';
-import { setCodeHighlighterLoaders } from './shiki/loader.js';
+import { disableCodeHighlighter } from '../../test-utils/editor.js';
 
 /**
  * @import { ComponentProps } from 'svelte';
@@ -55,16 +55,7 @@ const countRows = (codeBlock) => {
 
 describe('CodeEditor wrap', () => {
   beforeAll(() => {
-    // Keep the syntax highlighter off the network: without an engine, code stays plain text
-    setCodeHighlighterLoaders({
-      /**
-       * Fail to load the engine.
-       * @throws {Error} Always.
-       */
-      loadEngine: async () => {
-        throw new Error('Not available in tests');
-      },
-    });
+    disableCodeHighlighter();
   });
 
   afterEach(() => {

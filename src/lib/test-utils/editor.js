@@ -2,7 +2,9 @@
  * Helpers for testing the text editor components.
  */
 
+import { sleep } from '@sveltia/utils/misc';
 import { DecoratorNode } from 'lexical';
+import { setCodeHighlighterLoaders } from '../components/text-editor/shiki/loader.js';
 
 /**
  * @import { ComponentProps } from 'svelte';
@@ -165,4 +167,27 @@ export const createPasteEvent = (clipboardData) => {
   Object.defineProperty(event, 'clipboardData', { value: clipboardData });
 
   return event;
+};
+
+/**
+ * Keep the syntax highlighter off the network: the engine fails to load, so code stays plain text.
+ * Call it from `beforeAll()`.
+ * @param {object} [options] Options.
+ * @param {number} [options.delay] Milliseconds to wait before failing, e.g. To keep an import
+ * waiting for the engine for a while.
+ */
+export const disableCodeHighlighter = ({ delay = 0 } = {}) => {
+  setCodeHighlighterLoaders({
+    /**
+     * Fail to load the engine.
+     * @throws {Error} Always.
+     */
+    loadEngine: async () => {
+      if (delay) {
+        await sleep(delay);
+      }
+
+      throw new Error('Not available in tests');
+    },
+  });
 };

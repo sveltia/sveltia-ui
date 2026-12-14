@@ -1,6 +1,7 @@
 <!--
   @component
-  A code editor based on Lexical.
+  A code editor based on Lexical. Set the `--sui-code-editor-min-height` CSS custom property to
+  change its minimum height, which is `120px` by default.
 -->
 <script>
   import { _ } from '@sveltia/i18n';

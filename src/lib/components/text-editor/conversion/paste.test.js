@@ -9,7 +9,7 @@ import { initEditor } from '../core.js';
 import { convertMarkdownToLexical } from './import.js';
 import { pasteMarkdown } from './paste.js';
 import { exportMarkdown } from './update.js';
-import { setCodeHighlighterLoaders } from '../shiki/loader.js';
+import { disableCodeHighlighter } from '../../../test-utils/editor.js';
 
 /**
  * @import { TextEditorConfig } from '#lib/typedefs.js';
@@ -30,16 +30,7 @@ vi.mock('@sveltia/utils/events', async (importOriginal) => ({
 const disposers = [];
 
 beforeAll(() => {
-  // Keep the syntax highlighter off the network: without an engine, code stays plain text
-  setCodeHighlighterLoaders({
-    /**
-     * Fail to load the engine.
-     * @throws {Error} Always.
-     */
-    loadEngine: async () => {
-      throw new Error('Not available in tests');
-    },
-  });
+  disableCodeHighlighter();
 });
 
 /**

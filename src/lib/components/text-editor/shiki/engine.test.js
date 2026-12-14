@@ -92,6 +92,33 @@ describe('shiki engine', () => {
     expect(normalizeCodeLanguage('nonexistent')).toBe('nonexistent');
   });
 
+  it('gets the language of a file from its extension', async () => {
+    const { getCodeLanguageFromFileName } = await importEngine();
+
+    expect(getCodeLanguageFromFileName('style.css')).toBe('css');
+    // An alias is resolved to the canonical ID, regardless of the case
+    expect(getCodeLanguageFromFileName('/docs/README.MD')).toBe('markdown');
+    expect(getCodeLanguageFromFileName('main.ts')).toBe('typescript');
+    // An extension that is not a language ID or alias
+    expect(getCodeLanguageFromFileName('icon.svg')).toBe('xml');
+    expect(getCodeLanguageFromFileName('feed.rss')).toBe('xml');
+    expect(getCodeLanguageFromFileName('page.xhtml')).toBe('xml');
+    expect(getCodeLanguageFromFileName('page.htm')).toBe('html');
+    expect(getCodeLanguageFromFileName('site.webmanifest')).toBe('json');
+    expect(getCodeLanguageFromFileName('data.jsonld')).toBe('json');
+    expect(getCodeLanguageFromFileName('app.js.map')).toBe('json');
+  });
+
+  it('gets plain text for a file without a known extension', async () => {
+    const { getCodeLanguageFromFileName } = await importEngine();
+
+    expect(getCodeLanguageFromFileName('notes.txt')).toBe('plain');
+    expect(getCodeLanguageFromFileName('captions.unknown')).toBe('plain');
+    expect(getCodeLanguageFromFileName('LICENSE')).toBe('plain');
+    expect(getCodeLanguageFromFileName('folder.d/LICENSE')).toBe('plain');
+    expect(getCodeLanguageFromFileName('')).toBe('plain');
+  });
+
   it('loads the engine only once, however many callers ask', async () => {
     const loadEngineMock = vi.fn(async () => createFakeEngine());
     const engine = await importEngine({ loadEngine: loadEngineMock });

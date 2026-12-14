@@ -10,9 +10,12 @@ import { flushSync } from 'svelte';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
-import { setCodeHighlighterLoaders } from './shiki/loader.js';
 import TextEditor from './text-editor.svelte';
-import { createPasteEvent, createTestComponent } from '../../test-utils/editor.js';
+import {
+  createPasteEvent,
+  createTestComponent,
+  disableCodeHighlighter,
+} from '../../test-utils/editor.js';
 
 /**
  * @import { LexicalEditor } from 'lexical';
@@ -58,16 +61,7 @@ const focusEnd = (root) => {
 
 describe('TextEditor', () => {
   beforeAll(() => {
-    // Keep the syntax highlighter off the network: without an engine, code stays plain text
-    setCodeHighlighterLoaders({
-      /**
-       * Fail to load the engine.
-       * @throws {Error} Always.
-       */
-      loadEngine: async () => {
-        throw new Error('Not available in tests');
-      },
-    });
+    disableCodeHighlighter();
   });
 
   it('renders the toolbar, the rich text editor and a hidden plain text editor', async () => {
@@ -685,16 +679,7 @@ describe('TextEditor', () => {
 
 describe('TextEditor Markdown round trip', () => {
   beforeAll(() => {
-    // Keep the syntax highlighter off the network: without an engine, code stays plain text
-    setCodeHighlighterLoaders({
-      /**
-       * Fail to load the engine.
-       * @throws {Error} Always.
-       */
-      loadEngine: async () => {
-        throw new Error('Not available in tests');
-      },
-    });
+    disableCodeHighlighter();
   });
 
   /**

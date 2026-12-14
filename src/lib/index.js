@@ -88,7 +88,10 @@ export { default as VisibilityObserver } from './components/util/visibility-obse
 export { IMPORT_UPDATE_TAG } from './components/text-editor/constants.js';
 export { loadCodeHighlighter } from './components/text-editor/shiki/preload.js';
 export { setCodeHighlighterCacheEnabled } from './components/text-editor/shiki/cache.js';
-export { highlightCodeToHTML } from './components/text-editor/shiki/engine.js';
+export {
+  getCodeLanguageFromFileName,
+  highlightCodeToHTML,
+} from './components/text-editor/shiki/engine.js';
 export { setEmojiDataLoader } from './components/emoji/loader.js';
 export { setCodeHighlighterLoaders } from './components/text-editor/shiki/loader.js';
 export { setFontURLs } from './components/util/fonts.js';

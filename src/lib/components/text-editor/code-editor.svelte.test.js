@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import CodeEditor from './code-editor.svelte';
-import { setCodeHighlighterLoaders } from './shiki/loader.js';
+import { disableCodeHighlighter } from '../../test-utils/editor.js';
 
 /**
  * @import { ComponentProps } from 'svelte';
@@ -42,16 +42,7 @@ const focusEnd = (root) => {
 
 describe('CodeEditor', () => {
   beforeAll(() => {
-    // Keep the syntax highlighter off the network: without an engine, code stays plain text
-    setCodeHighlighterLoaders({
-      /**
-       * Fail to load the engine.
-       * @throws {Error} Always.
-       */
-      loadEngine: async () => {
-        throw new Error('Not available in tests');
-      },
-    });
+    disableCodeHighlighter();
   });
 
   it('renders the code in a single code block', async () => {
@@ -183,6 +174,24 @@ describe('CodeEditor', () => {
     expect(screen.getByRole('combobox', { name: 'Language' }).element().textContent).toContain(
       'JavaScript',
     );
+  });
+
+  it('takes its minimum height from a custom property', async () => {
+    const screen = await render(CodeEditor, {
+      code: 'x',
+      style: '--sui-code-editor-min-height: 60px',
+    });
+
+    await waitForContent(screen.container, 'x');
+
+    const codeBlock = /** @type {HTMLElement} */ (screen.container.querySelector('.code-block'));
+
+    // Lower than the default, which the editor box follows too
+    expect(getComputedStyle(codeBlock).minHeight).toBe('60px');
+    expect(
+      getComputedStyle(/** @type {HTMLElement} */ (screen.container.querySelector('.lexical-root')))
+        .minHeight,
+    ).toBe('60px');
   });
 
   it('reflects the state props', async () => {
