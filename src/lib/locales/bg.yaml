@@ -181,3 +181,5 @@ text_editor:
   language: Език
   # Plain text mode option in language selector
   plain_text: Обикновен текст
+  # Switch for line wrapping
+  wrap_long_lines: Пренасяне на дългите редове

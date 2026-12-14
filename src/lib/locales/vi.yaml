@@ -181,3 +181,5 @@ text_editor:
   language: Ngôn ngữ
   # Plain text mode option in language selector
   plain_text: Văn bản thuần
+  # Switch for line wrapping
+  wrap_long_lines: Ngắt dòng

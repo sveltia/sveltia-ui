@@ -181,3 +181,5 @@ text_editor:
   language: Język
   # Plain text mode option in language selector
   plain_text: Zwykły tekst
+  # Switch for line wrapping
+  wrap_long_lines: Zawijaj długie wiersze

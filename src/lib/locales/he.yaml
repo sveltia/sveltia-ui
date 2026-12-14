@@ -186,3 +186,5 @@ text_editor:
   language: שפה
   # Plain text mode option in language selector
   plain_text: טקסט פשוט
+  # Switch for line wrapping
+  wrap_long_lines: גלישת שורות ארוכות

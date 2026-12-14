@@ -181,3 +181,5 @@ text_editor:
   language: زبان
   # Plain text mode option in language selector
   plain_text: متن ساده
+  # Switch for line wrapping
+  wrap_long_lines: شکستن خطوط طولانی

@@ -181,3 +181,5 @@ text_editor:
   language: Kieli
   # Plain text mode option in language selector
   plain_text: Muotoilematon teksti
+  # Switch for line wrapping
+  wrap_long_lines: Rivitä pitkät rivit

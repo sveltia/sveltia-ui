@@ -181,3 +181,5 @@ text_editor:
   language: Jazyk
   # Plain text mode option in language selector
   plain_text: Obyčajný text
+  # Switch for line wrapping
+  wrap_long_lines: Zalamovať dlhé riadky

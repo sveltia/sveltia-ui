@@ -6,8 +6,10 @@
   import { _ } from '@sveltia/i18n';
   import { setContext } from 'svelte';
   import Alert from '../alert/alert.svelte';
+  import Switch from '../switch/switch.svelte';
   import Toast from '../toast/toast.svelte';
   import { parseCodeBlock, toCodeBlock } from './code-editor.js';
+  import { registerWrappedGutter } from './code-wrap.js';
   import LexicalRoot from './lexical-root.svelte';
   import { createEditorStore, syncEditorProps } from './store.svelte.js';
   import CodeLanguageSwitcher from './toolbar/code-language-switcher.svelte';
@@ -29,6 +31,8 @@
    * update {@link code}, which it does a moment later. Bind it to wait for the change before
    * reading the code, for example to save it. Read-only.
    * @property {boolean} [showLanguageSwitcher] Whether to show the language selector.
+   * @property {boolean} [wrap] Whether to wrap long lines. The user can turn it on or off with the
+   * switch on the toolbar; bind it to keep their choice. Default: `false`.
    */
 
   /**
@@ -41,6 +45,7 @@
     lang = $bindable('plain'),
     pending = $bindable(false),
     showLanguageSwitcher = false,
+    wrap = $bindable(false),
     flex = false,
     hidden = false,
     disabled = false,
@@ -109,6 +114,16 @@
       pending = newValue;
     },
   });
+
+  $effect(() => {
+    const { editor } = editorStore;
+
+    if (wrap && editor) {
+      return registerWrappedGutter(editor);
+    }
+
+    return undefined;
+  });
 </script>
 
 <div
@@ -116,14 +131,17 @@
   role="none"
   class="sui code-editor"
   class:flex
+  class:wrap
   {hidden}
   style:--sui-text-editor-toolbar-height="{editorStore.toolbarHeight}px"
 >
-  {#if showLanguageSwitcher}
-    <ToolbarWrapper disabled={disabled || readonly} ariaLabel={_('_sui.text_editor.code_editor')}>
+  <ToolbarWrapper {disabled} ariaLabel={_('_sui.text_editor.code_editor')}>
+    {#if showLanguageSwitcher}
       <CodeLanguageSwitcher disabled={disabled || readonly} />
-    </ToolbarWrapper>
-  {/if}
+    {/if}
+    <!-- Wrapping only changes the view, so it can be turned on or off in a read-only editor -->
+    <Switch label={_('_sui.text_editor.wrap_long_lines')} bind:checked={wrap} />
+  </ToolbarWrapper>
   <LexicalRoot {...labelAttrs} {hidden} {disabled} {readonly} {required} {invalid} />
 </div>
 
@@ -142,6 +160,17 @@
 
     &.flex:not([hidden]) {
       display: block; // Avoid Tailwind .flex class collisions
+    }
+
+    // Wrap long lines, breaking a long word if needed, and show the line numbers that leave room
+    // for the extra rows; see `code-wrap.js`
+    &.wrap :global(.code-block) {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+
+      &::before {
+        content: attr(data-wrapped-gutter);
+      }
     }
 
     @include mixins.nestable-editor;

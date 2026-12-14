@@ -181,3 +181,5 @@ text_editor:
   language: 言語
   # Plain text mode option in language selector
   plain_text: プレーンテキスト
+  # Switch for line wrapping
+  wrap_long_lines: 長い行を折り返す

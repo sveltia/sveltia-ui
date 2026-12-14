@@ -181,3 +181,5 @@ text_editor:
   language: भाषा
   # Plain text mode option in language selector
   plain_text: प्लेन टेक्स्ट
+  # Switch for line wrapping
+  wrap_long_lines: लंबी पंक्तियों को रैप करें

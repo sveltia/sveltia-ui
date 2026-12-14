@@ -181,3 +181,5 @@ text_editor:
   language: 語言
   # Plain text mode option in language selector
   plain_text: 純文字
+  # Switch for line wrapping
+  wrap_long_lines: 自動換行

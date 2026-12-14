@@ -181,3 +181,5 @@ text_editor:
   language: Nyelv
   # Plain text mode option in language selector
   plain_text: Egyszerű szöveg
+  # Switch for line wrapping
+  wrap_long_lines: Hosszú sorok tördelése

@@ -181,3 +181,5 @@ text_editor:
   language: Γλώσσα
   # Plain text mode option in language selector
   plain_text: Απλό κείμενο
+  # Switch for line wrapping
+  wrap_long_lines: Αναδίπλωση μεγάλων γραμμών

@@ -63,8 +63,10 @@ describe('CodeEditor', () => {
     expect(root.getAttribute('role')).toBe('textbox');
     expect(root.querySelectorAll('code')).toHaveLength(1);
     expect(root.querySelector('code')?.textContent).toContain('const a = 1;');
-    // No language switcher by default
-    expect(wrapper.querySelector('[role="toolbar"]')).toBeNull();
+    // A toolbar with the wrap switch, but no language switcher by default
+    expect(wrapper.querySelector('[role="toolbar"]')).not.toBeNull();
+    expect(wrapper.querySelector('[role="switch"]')).not.toBeNull();
+    expect(wrapper.querySelector('[role="combobox"]')).toBeNull();
   });
 
   it('names the text box, not the wrapper', async () => {
@@ -91,15 +93,16 @@ describe('CodeEditor', () => {
     expect(select.element().textContent).toContain('Plain Text');
   });
 
-  it('disables the toolbar and the switcher while disabled or read-only', async () => {
+  it('disables the toolbar while disabled, and the language switcher while read-only', async () => {
     /** @type {ComponentProps<typeof CodeEditor>} */
     const props = $state({ code: 'x', showLanguageSwitcher: true, readonly: true });
     const screen = await render(CodeEditor, props);
     const toolbar = screen.getByRole('toolbar', { name: 'Code Editor' });
     const select = screen.getByRole('combobox', { name: 'Language' });
 
-    await expect.element(toolbar).toHaveAttribute('aria-disabled', 'true');
+    // The wrap switch only changes the view, so it stays available in a read-only editor
     await expect.element(select).toHaveAttribute('aria-disabled', 'true');
+    expect(toolbar.element().getAttribute('aria-disabled')).toBe('false');
 
     props.readonly = false;
     props.disabled = true;

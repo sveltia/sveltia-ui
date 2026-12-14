@@ -181,3 +181,5 @@ text_editor:
   language: Språk
   # Plain text mode option in language selector
   plain_text: Ren tekst
+  # Switch for line wrapping
+  wrap_long_lines: Bryt lange linjer

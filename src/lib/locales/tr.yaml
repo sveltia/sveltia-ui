@@ -181,3 +181,5 @@ text_editor:
   language: Dil
   # Plain text mode option in language selector
   plain_text: Düz Metin
+  # Switch for line wrapping
+  wrap_long_lines: Uzun Satırları Alt Satıra İndir

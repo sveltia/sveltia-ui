@@ -1,6 +1,12 @@
 <script>
   import { CodeEditor } from '#lib';
   import Example from '../../_components/example.svelte';
+
+  const longCode = [
+    '<p>This paragraph is long enough to wrap in most windows, so it shows how a long line of code wraps, and how the line numbers stay in line with the lines they belong to.</p>',
+    '',
+    '<p><a href="https://example.com/a/very/long/url/that/has/no/spaces/so/it/has/to/be/broken/somewhere/in/the/middle">Link</a></p>',
+  ].join('\n');
 </script>
 
 <svelte:head>
@@ -23,6 +29,20 @@
   <Example>
     <div role="none">
       <CodeEditor showLanguageSwitcher={true} lang="javascript" />
+    </div>
+  </Example>
+</section>
+
+<section>
+  <h3>Long Lines</h3>
+  <Example>
+    <div role="none">
+      <CodeEditor code={longCode} lang="html" showLanguageSwitcher={true} wrap={true} />
+    </div>
+  </Example>
+  <Example>
+    <div role="none">
+      <CodeEditor code={longCode} lang="html" />
     </div>
   </Example>
 </section>
