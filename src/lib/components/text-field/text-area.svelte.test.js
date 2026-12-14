@@ -93,6 +93,37 @@ describe('TextArea', () => {
     });
   });
 
+  it('fits a placeholder while the value is empty when auto-resized', async () => {
+    const placeholder = Array.from({ length: 12 }, (_, index) => `Line ${index + 1}`).join('\n');
+    /** @type {ComponentProps<typeof TextArea>} */
+    const props = $state({ value: '', autoResize: true, placeholder });
+    const screen = await render(TextArea, props);
+
+    const textarea = /** @type {HTMLTextAreaElement} */ (
+      screen.container.querySelector('textarea')
+    );
+
+    const clone = /** @type {HTMLElement} */ (screen.container.querySelector('.clone'));
+
+    expect(clone.textContent).toBe(`${placeholder}\n`);
+
+    const height = textarea.clientHeight;
+
+    // The text area is as tall as it is with the same text as its value, rather than the minimum
+    // height of a few lines
+    props.value = placeholder;
+    await vi.waitFor(() => {
+      expect(textarea.clientHeight).toBe(height);
+    });
+
+    // The value takes over once there is one
+    props.value = 'One';
+    await vi.waitFor(() => {
+      expect(clone.textContent).toBe('One\n');
+      expect(textarea.clientHeight).toBeLessThan(height);
+    });
+  });
+
   /**
    * Tokenize the value by painting each `#` heading line, and emboldening `**` runs.
    * @param {string} value Value.
@@ -106,6 +137,28 @@ describe('TextArea', () => {
           ? [{ content: line, color: 'rgb(0, 0, 255)' }]
           : [{ content: line, bold: line.includes('**'), underline: true, strikethrough: true }],
       );
+
+  it('measures an empty highlighted text area by its placeholder when auto-resized', async () => {
+    /** @type {ComponentProps<typeof TextArea>} */
+    const props = $state({
+      value: '',
+      autoResize: true,
+      placeholder: 'A\nB',
+      highlight,
+    });
+
+    const screen = await render(TextArea, props);
+    const wrapper = /** @type {HTMLElement} */ (screen.container.querySelector('.sui.text-area'));
+
+    // There’s nothing to highlight, so the plain clone holds the placeholder
+    expect(wrapper.classList.contains('highlighted')).toBe(false);
+    expect(screen.container.querySelector('.clone')?.textContent).toBe('A\nB\n');
+
+    props.value = 'C';
+    await vi.waitFor(() => {
+      expect(wrapper.classList.contains('highlighted')).toBe(true);
+    });
+  });
 
   it('paints the highlighted value behind the transparent text', async () => {
     /** @type {ComponentProps<typeof TextArea>} */

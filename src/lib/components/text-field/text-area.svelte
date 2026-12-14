@@ -82,19 +82,30 @@
   const labelAbove = $derived(getLabelAboveText({ showLabelAbove, props: restProps }));
 
   /**
-   * Content for the clone element used to measure the auto-resized height. A trailing line break is
-   * added because browsers don’t render the last empty line, which would otherwise make the clone
-   * one line shorter than the `<textarea>`.
+   * Placeholder shown while the value is empty, which the auto-resized height has to fit as well,
+   * so a long or multi-line one isn’t cut off.
+   * @type {string | undefined}
+   */
+  const placeholder = $derived(restProps.placeholder);
+  /**
+   * Content for the clone element used to measure the auto-resized height: the value, or the
+   * placeholder while the value is empty. A trailing line break is added because browsers don’t
+   * render the last empty line, which would otherwise make the clone one line shorter than the
+   * `<textarea>`.
    * @type {string}
    */
-  const cloneValue = $derived(`${value}\n`);
+  const cloneValue = $derived(`${value || placeholder || ''}\n`);
   /**
    * Syntax-highlighted tokens of the value, flattened with line breaks in between, plus a trailing
    * one like {@link cloneValue}. They’re only used when they add up to the value exactly, since
-   * stale tokens would show text different from what’s being edited.
+   * stale tokens would show text different from what’s being edited. An empty value has nothing to
+   * highlight, so an auto-resized `<textarea>` showing a placeholder is measured with the plain
+   * clone, which holds the placeholder.
    * @type {HighlightedToken[] | undefined}
    */
-  const highlightedTokens = $derived(getHighlightedTokens(value, highlight));
+  const highlightedTokens = $derived(
+    autoResize && !value && placeholder ? undefined : getHighlightedTokens(value, highlight),
+  );
   /** A reference to the clone element. */
   let cloneElement = $state();
 
