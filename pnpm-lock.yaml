@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@lexical/clipboard':
+        specifier: ^0.54.0
+        version: 0.54.0(typescript@6.0.3)
       '@lexical/code-core':
         specifier: ^0.54.0
         version: 0.54.0(typescript@6.0.3)

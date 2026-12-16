@@ -3,6 +3,7 @@
  */
 
 import { $createParagraphNode as createParagraphNode, $insertNodes as insertNodes } from 'lexical';
+import { $exportSelectedMarkdown } from '../conversion/selection.js';
 import { focusEditor } from '../editing/caret.js';
 import { insertComponent } from '../editing/raw-markdown.js';
 import { $restoreLastSelection } from '../editing/selection.js';
@@ -137,7 +138,14 @@ export const insertComponentInstances = (
 
         insertNodes(
           propsList.flatMap((props) => {
-            const node = component.createNode(props);
+            const node = component.createNode(props, {
+              /**
+               * Get the Markdown of the selected content the nodes are about to replace.
+               * @returns {string} Markdown.
+               */
+              getSelectedMarkdown: () =>
+                $exportSelectedMarkdown(editor, editorStore.enabledTransformers),
+            });
 
             // Add an additional paragraph after a block for easier editing. An inline node stays
             // within the text

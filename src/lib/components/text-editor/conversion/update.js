@@ -12,7 +12,7 @@ import { getSelectionTypes } from '../editing/selection.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
- * @import { LexicalEditor } from 'lexical';
+ * @import { ElementNode, LexicalEditor } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
  * @import { TextEditorSelectionState, TextEditorValueFormat } from '#lib/typedefs.js';
  */
@@ -28,9 +28,10 @@ import { mergeUnregisters } from '../utils.js';
  * Convert the editor content to Markdown. Call this within an editor update or read.
  * @internal
  * @param {Transformer[]} enabledTransformers Enabled Markdown transformers.
+ * @param {ElementNode} [node] Node whose children are converted. Default: the root node.
  * @returns {string} Markdown value.
  */
-export const exportMarkdown = (enabledTransformers) => {
+export const exportMarkdown = (enabledTransformers, node) => {
   const transformers = [
     ...enabledTransformers.filter(
       (/** @type {any} */ { tag }) => !DISABLED_MARKDOWN_TAGS.includes(tag),
@@ -41,7 +42,7 @@ export const exportMarkdown = (enabledTransformers) => {
   ];
 
   return trimBlankBlockquoteLines(
-    convertToMarkdownString(transformers)
+    convertToMarkdownString(transformers, node)
       // Remove the line breaks left by empty paragraphs at the end, which have no content. One
       // may be added just by clicking below a block decorator; see `$moveCaretIntoBlock()`
       .replace(/\n+$/, ''),

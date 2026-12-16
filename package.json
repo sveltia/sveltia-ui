@@ -70,6 +70,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@lexical/clipboard": "^0.54.0",
     "@lexical/code-core": "^0.54.0",
     "@lexical/dragon": "^0.54.0",
     "@lexical/extension": "^0.54.0",

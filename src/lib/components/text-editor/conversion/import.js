@@ -14,11 +14,11 @@ import {
   $getRoot as getRoot,
   $getSelection as getSelection,
   HISTORY_MERGE_TAG,
-  $isDecoratorNode as isDecoratorNode,
   $isElementNode as isElementNode,
   $isTextNode as isTextNode,
 } from 'lexical';
 import { IMPORT_UPDATE_TAG } from '../constants.js';
+import { $appendBlocks } from './blocks.js';
 import { MARKDOWN_IMPORT_OPTIONS } from './import-options.js';
 import { exportHtml, findUnsupportedNode, getCodeLanguage } from './html/index.js';
 import {
@@ -33,7 +33,7 @@ import { getImportedRawSyntax } from './transformers/raw-syntax.js';
 import { exportMarkdown } from './update.js';
 
 /**
- * @import { ElementNode, LexicalEditor, LexicalNode } from 'lexical';
+ * @import { LexicalEditor, LexicalNode } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
  */
 
@@ -301,24 +301,9 @@ export const convertHtmlToLexical = async (editor, value) => {
       }
 
       const root = getRoot();
-      /** @type {ElementNode | null} */
-      let paragraph = null;
 
       root.clear();
-
-      generateNodesFromDOM(editor, dom).forEach((node) => {
-        if (isElementNode(node) ? !node.isInline() : isDecoratorNode(node) && !node.isInline()) {
-          paragraph = null;
-          root.append(node);
-        } else {
-          if (!paragraph) {
-            paragraph = createParagraphNode();
-            root.append(paragraph);
-          }
-
-          paragraph.append(node);
-        }
-      });
+      $appendBlocks(root, generateNodesFromDOM(editor, dom));
 
       // Like the Markdown import, there should be at least one paragraph
       // @see https://github.com/facebook/lexical/issues/2308

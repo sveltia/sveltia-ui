@@ -1,6 +1,7 @@
 import {
   $createParagraphNode as createParagraphNode,
   $createTextNode as createTextNode,
+  $getRoot as getRoot,
 } from 'lexical';
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
@@ -189,4 +190,42 @@ it('calls `onInsert` instead of inserting an instance', async () => {
   await screen.getByRole('button', { name: 'Greeting' }).click();
   expect(onInsert).toHaveBeenCalledOnce();
   expect(createNode).not.toHaveBeenCalled();
+});
+
+it('gives the Markdown of the selected content to the component replacing it', async () => {
+  const createNode = vi.fn((_props, context) =>
+    createTextNode(`[${context.getSelectedMarkdown()}]`),
+  );
+
+  /** @type {ComponentProps<typeof EditorFixture>} */
+  const props = $state({
+    store: undefined,
+    component: InsertItemButton,
+    componentProps: { component: { ...component, createNode } },
+  });
+
+  const screen = await render(EditorFixture, props);
+  const store = getEditorStore(props);
+
+  await vi.waitFor(() => {
+    expect(store.initialized).toBe(true);
+  });
+  store.editor?.update(
+    () => {
+      const text = createTextNode('this').toggleFormat('bold');
+
+      getRoot()
+        .clear()
+        .append(createParagraphNode().append(createTextNode('See '), text, createTextNode(' now')));
+      text.select(0, 4);
+    },
+    { discrete: true },
+  );
+  await screen.getByRole('button', { name: 'Greeting' }).click();
+  await vi.waitFor(() => {
+    expect(screen.container.querySelector('.lexical-root')?.textContent).toBe('See [**this**] now');
+  });
+  expect(createNode).toHaveBeenCalledExactlyOnceWith(undefined, {
+    getSelectedMarkdown: expect.any(Function),
+  });
 });

@@ -402,6 +402,14 @@
  */
 
 /**
+ * Context of inserting an editor component into the rich text editor.
+ * @typedef {object} TextEditorComponentInsertionContext
+ * @property {() => string} getSelectedMarkdown Function to get the Markdown of the selected content
+ * the component is about to replace, with the formatting. It returns an empty string if nothing is
+ * selected. Call it right within `createNode`, before the component is inserted.
+ */
+
+/**
  * @typedef {object} TextEditorComponent
  * @property {string} id Component ID.
  * @property {string} label Component label.
@@ -413,8 +421,9 @@
  * and the editor doesn’t check its children for elements it cannot import. So the conversion should
  * drop the children with `after: () => []`, and take priority over the editor’s own conversions
  * for the same element type, like a link, with a `priority` of 4 or higher.
- * @property {(props?: Record<string, any>) => LexicalNode} createNode Function to create a new node
- * instance.
+ * @property {(props?: Record<string, any>, context?: TextEditorComponentInsertionContext) =>
+ * LexicalNode} createNode Function to create a new node instance. The context is only given when
+ * the node is about to be inserted into the rich text editor.
  * @property {Transformer} transformer Node transformer. A component with a text match transformer
  * is inline, so it can also be inserted into, and read from, a Markdown table cell.
  * @property {(props?: Record<string, any>) => string} [createMarkdown] Function to create the
