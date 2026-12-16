@@ -9,6 +9,7 @@ import FloatingLinkEditor from './floating-link-editor.svelte';
 import TextEditor from '../text-editor.svelte';
 
 /**
+ * @import { LexicalEditor } from 'lexical';
  * @import { ComponentProps } from 'svelte';
  * @import { LinkSuggestion, TextEditorStore } from '#lib/typedefs.js';
  */
@@ -64,7 +65,7 @@ const placeCaret = (root, node, { selectAll = false } = {}) => {
 /**
  * Wait for the editor to pick up the selection made in the DOM, which it does asynchronously, on
  * the `selectionchange` event.
- * @param {TextEditorStore} store Editor store.
+ * @param {Pick<TextEditorStore, 'editor'>} store Editor store, or an object holding the editor.
  * @param {string} text Selected text expected.
  */
 const waitForSelectedText = async (store, text) => {
@@ -115,14 +116,18 @@ const openLinkEditor = async (suggestion) => {
     ariaLabel: 'Body',
   });
 
-  const root = /** @type {HTMLElement} */ (screen.container.querySelector('.lexical-root'));
+  const root = /** @type {HTMLElement & { __lexicalEditor: LexicalEditor }} */ (
+    screen.container.querySelector('.lexical-root')
+  );
 
   await vi.waitFor(() => {
     expect(root.textContent).toBe('See the history here');
   });
   placeCaret(root, root, { selectAll: true });
-  await vi.waitFor(async () => {
-    await screen.getByRole('button', { name: 'Link' }).click();
+  await waitForSelectedText({ editor: root.__lexicalEditor }, 'See the history here');
+  // Click outside `waitFor()`, because a click can take longer than its timeout on a busy machine
+  await screen.getByRole('button', { name: 'Link' }).click();
+  await vi.waitFor(() => {
     expect(document.activeElement).toBe(getPopupInput());
   });
 
