@@ -31,7 +31,7 @@ import { mergeUnregisters } from '../utils.js';
 /**
  * @import { LexicalEditor, RangeSelection } from 'lexical';
  * @import { LinkAttributes } from '@lexical/link';
- * @import { EmojiAnchorRect } from '#lib/typedefs.js';
+ * @import { AnchorRect } from '#lib/typedefs.js';
  */
 
 /**
@@ -216,7 +216,7 @@ const getSelectionRect = (editor, selection) => {
  * @param {LexicalEditor} editor Editor instance.
  * @param {{ selection: RangeSelection } | { linkKey: string | undefined }} target Selected text,
  * or the key of the link.
- * @returns {EmojiAnchorRect | undefined} Bounds, or `undefined` if they can’t be determined.
+ * @returns {AnchorRect | undefined} Bounds, or `undefined` if they can’t be determined.
  */
 export const getLinkAnchorRect = (editor, target) => {
   const rect =

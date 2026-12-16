@@ -25,7 +25,7 @@
   import { mergeUnregisters } from '../utils.js';
 
   /**
-   * @import { EmojiAnchorRect, EmojiEntry, EmojiTrigger, TextEditorStore } from '#lib/typedefs.js';
+   * @import { AnchorRect, EmojiEntry, EmojiTrigger, TextEditorStore } from '#lib/typedefs.js';
    */
 
   /**
@@ -80,7 +80,7 @@
    * than the Lexical node, because the caret is exactly where the shortcode ends, and the browser
    * has already laid it out by the time an update listener runs.
    * @param {EmojiTrigger} trigger Shortcode state.
-   * @returns {EmojiAnchorRect | undefined} Bounds, or `undefined` if they can’t be determined.
+   * @returns {AnchorRect | undefined} Bounds, or `undefined` if they can’t be determined.
    */
   const getAnchorRect = ({ query }) => {
     const domSelection = window.getSelection();

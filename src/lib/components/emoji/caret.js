@@ -1,5 +1,5 @@
 /**
- * @import { EmojiAnchorRect } from '#lib/typedefs.js';
+ * @import { AnchorRect } from '#lib/typedefs.js';
  */
 
 /**
@@ -45,7 +45,7 @@ const MIRROR_STYLE_PROPERTIES = [
  * @param {HTMLInputElement | HTMLTextAreaElement} element Text field.
  * @param {number} start Index of the first character.
  * @param {number} end Index just past the last character.
- * @returns {EmojiAnchorRect | undefined} Bounds, or `undefined` if the field isn’t laid out.
+ * @returns {AnchorRect | undefined} Bounds, or `undefined` if the field isn’t laid out.
  * @see https://github.com/component/textarea-caret-position
  */
 export const getFieldCaretRect = (element, start, end) => {

@@ -10,18 +10,18 @@
   @see https://developer.mozilla.org/en-US/docs/Web/API/Popover_API
 -->
 <script>
-  import { _, isRTL } from '@sveltia/i18n';
+  import { _ } from '@sveltia/i18n';
   import { onMount, untrack } from 'svelte';
+  import { getFloatingPosition, onAnchorMove, showInTopLayer } from '../../services/floating.js';
   import { isEmojiListLoaded, loadEmojiList, searchEmojis } from './emoji.js';
-  import { getSuggestionListPosition } from './position.js';
 
   /**
-   * @import { EmojiAnchorRect, EmojiEntry, EmojiTrigger } from '#lib/typedefs.js';
+   * @import { AnchorRect, EmojiEntry, EmojiTrigger } from '#lib/typedefs.js';
    */
 
   /**
    * @typedef {object} Props
-   * @property {(trigger: EmojiTrigger) => EmojiAnchorRect | undefined} getAnchorRect Get the
+   * @property {(trigger: EmojiTrigger) => AnchorRect | undefined} getAnchorRect Get the
    * viewport-relative bounds of the shortcode being typed, which the dropdown is anchored to.
    * @property {(entry: EmojiEntry, trigger: EmojiTrigger) => void} onSelect Called with the emoji
    * the user picked and the shortcode it should replace.
@@ -44,6 +44,10 @@
    * How many suggestions are visible at once. The rest are reached by scrolling.
    */
   const VISIBLE_ROWS = 5;
+  /**
+   * Width of the dropdown, also enforced in the stylesheet.
+   */
+  const LIST_WIDTH = 280;
   /**
    * Height to assume until a row has been measured, so the first open is positioned sensibly.
    */
@@ -68,7 +72,7 @@
   let selectedIndex = $state(0);
   /**
    * Viewport-relative bounds of the shortcode being typed.
-   * @type {EmojiAnchorRect | undefined}
+   * @type {AnchorRect | undefined}
    */
   let anchorRect = $state();
   /**
@@ -113,12 +117,7 @@
    */
   const position = $derived(
     anchorRect
-      ? getSuggestionListPosition({
-          anchorRect,
-          listMaxHeight,
-          viewport: { width: window.innerWidth, height: window.innerHeight },
-          rtl: isRTL(),
-        })
+      ? getFloatingPosition({ anchorRect, width: LIST_WIDTH, maxHeight: listMaxHeight })
       : undefined,
   );
 
@@ -291,9 +290,7 @@
       return;
     }
 
-    if (!listElement.matches(':popover-open')) {
-      listElement.showPopover?.();
-    }
+    showInTopLayer(listElement);
 
     const row = listElement.querySelector('.option');
 
@@ -401,13 +398,12 @@
       close();
     };
 
-    window.addEventListener('scroll', reposition, { capture: true, passive: true });
-    window.addEventListener('resize', reposition, { passive: true });
+    const stopFollowing = onAnchorMove(reposition);
+
     document.addEventListener('pointerdown', onPointerDown, { capture: true });
 
     return () => {
-      window.removeEventListener('scroll', reposition, { capture: true });
-      window.removeEventListener('resize', reposition);
+      stopFollowing();
       document.removeEventListener('pointerdown', onPointerDown, { capture: true });
     };
   });

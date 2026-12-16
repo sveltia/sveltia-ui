@@ -9,6 +9,7 @@
 -->
 <script>
   import { untrack } from 'svelte';
+  import { onAnchorMove, showInTopLayer } from '../../services/floating.js';
   import { getTooltipPosition } from '../../services/tooltip.js';
 
   /**
@@ -221,10 +222,7 @@
       return undefined;
     }
 
-    if (!popover.matches(':popover-open')) {
-      popover.showPopover();
-    }
-
+    showInTopLayer(popover);
     updatePosition();
 
     /**
@@ -245,14 +243,14 @@
     const resizeObserver = new ResizeObserver(updatePosition);
 
     resizeObserver.observe(popover);
-    window.addEventListener('scroll', updatePosition, { capture: true, passive: true });
-    window.addEventListener('resize', updatePosition, { passive: true });
+
+    const stopFollowing = onAnchorMove(updatePosition);
+
     window.addEventListener('keydown', onKeyDown, { capture: true });
 
     return () => {
       resizeObserver.disconnect();
-      window.removeEventListener('scroll', updatePosition, { capture: true });
-      window.removeEventListener('resize', updatePosition);
+      stopFollowing();
       window.removeEventListener('keydown', onKeyDown, { capture: true });
     };
   });

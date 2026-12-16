@@ -502,13 +502,13 @@
  */
 
 /**
- * Viewport-relative bounds of the shortcode being typed, which the emoji suggestions are anchored
- * to.
- * @typedef {object} EmojiAnchorRect
+ * Viewport-relative bounds of the text or element a floating panel is anchored to, such as the
+ * shortcode being typed for the emoji suggestions.
+ * @typedef {object} AnchorRect
  * @property {number} top Distance from the top of the viewport.
- * @property {number} bottom Distance from the top of the viewport to the bottom of the shortcode.
+ * @property {number} bottom Distance from the top of the viewport to the bottom of the anchor.
  * @property {number} left Distance from the left of the viewport.
- * @property {number} right Distance from the left of the viewport to the right of the shortcode.
+ * @property {number} right Distance from the left of the viewport to the right of the anchor.
  */
 
 /**

@@ -13,7 +13,7 @@
 <script>
   import { $isLinkNode as isLinkNode, TOGGLE_LINK_COMMAND } from '@lexical/link';
   import { $unwrapNode as unwrapNode } from '@lexical/utils';
-  import { _, isRTL } from '@sveltia/i18n';
+  import { _ } from '@sveltia/i18n';
   import { matchesShortcuts } from '@sveltia/utils/events';
   import {
     COMMAND_PRIORITY_HIGH,
@@ -27,8 +27,13 @@
   } from 'lexical';
   import { getContext, onMount, tick, untrack } from 'svelte';
   import { on } from 'svelte/events';
+  import {
+    getFloatingPosition,
+    onAnchorMove,
+    showInTopLayer,
+    VIEWPORT_MARGIN,
+  } from '../../../services/floating.js';
   import Button from '../../button/button.svelte';
-  import { getSuggestionListPosition } from '../../emoji/position.js';
   import Icon from '../../icon/icon.svelte';
   import { OPEN_LINK_EDITOR_COMMAND } from '../constants.js';
   import {
@@ -44,7 +49,7 @@
 
   /**
    * @import { LexicalEditor, RangeSelection } from 'lexical';
-   * @import { EmojiAnchorRect, TextEditorStore } from '#lib/typedefs.js';
+   * @import { AnchorRect, TextEditorStore } from '#lib/typedefs.js';
    */
 
   /**
@@ -60,10 +65,6 @@
    * Height to assume until the popup has been measured, so the first open is positioned sensibly.
    */
   const FALLBACK_HEIGHT = 48;
-  /**
-   * Margin to the viewport edges, matching the emoji suggestions.
-   */
-  const VIEWPORT_MARGIN = 8;
 
   const id = $props.id();
 
@@ -104,7 +105,7 @@
   const canSetTarget = $derived(editorStore.config.format === 'html');
   /**
    * Viewport-relative bounds of the link, or the selected text, the popup is anchored to.
-   * @type {EmojiAnchorRect | undefined}
+   * @type {AnchorRect | undefined}
    */
   let anchorRect = $state.raw();
   /**
@@ -135,12 +136,10 @@
    */
   const position = $derived(
     anchorRect
-      ? getSuggestionListPosition({
+      ? getFloatingPosition({
           anchorRect,
-          listMaxHeight: popupHeight || FALLBACK_HEIGHT,
-          viewport: { width: window.innerWidth, height: window.innerHeight },
-          rtl: isRTL(),
-          listWidth: Math.min(MAX_WIDTH, window.innerWidth - VIEWPORT_MARGIN * 2),
+          maxHeight: popupHeight || FALLBACK_HEIGHT,
+          width: Math.min(MAX_WIDTH, window.innerWidth - VIEWPORT_MARGIN * 2),
         })
       : undefined,
   );
@@ -149,7 +148,7 @@
    * Get the viewport-relative bounds of what the popup is anchored to: the text being linked in the
    * edit mode for a new link, or the link otherwise.
    * @param {LexicalEditor} editor Editor instance.
-   * @returns {EmojiAnchorRect | undefined} Bounds, or `undefined` if they can’t be determined.
+   * @returns {AnchorRect | undefined} Bounds, or `undefined` if they can’t be determined.
    */
   const getAnchorRect = (editor) =>
     getLinkAnchorRect(
@@ -469,10 +468,7 @@
       return;
     }
 
-    if (!popupElement.matches(':popover-open')) {
-      popupElement.showPopover?.();
-    }
-
+    showInTopLayer(popupElement);
     popupHeight = popupElement.getBoundingClientRect().height;
   });
 
@@ -522,8 +518,7 @@
     };
 
     return mergeUnregisters(
-      on(window, 'scroll', reposition, { capture: true, passive: true }),
-      on(window, 'resize', reposition, { passive: true }),
+      onAnchorMove(reposition),
       on(document, 'focusin', onFocusIn),
       on(document, 'focusout', onFocusOut),
     );

@@ -10,10 +10,10 @@ import {
 import { parkPointer } from '../../test-utils/pointer.js';
 
 /**
- * @import { EmojiAnchorRect, EmojiTrigger } from '#lib/typedefs.js';
+ * @import { AnchorRect, EmojiTrigger } from '#lib/typedefs.js';
  */
 
-/** @type {EmojiAnchorRect} */
+/** @type {AnchorRect} */
 const rect = { top: 100, bottom: 120, left: 20, right: 60 };
 /**
  * Get the suggestion list.
@@ -266,7 +266,7 @@ describe('EmojiSuggestions', () => {
     const { screen } = await renderList({
       /**
        * Anchor near the bottom of the viewport.
-       * @returns {EmojiAnchorRect} Bounds.
+       * @returns {AnchorRect} Bounds.
        */
       getAnchorRect: () => ({
         top: window.innerHeight - 30,
