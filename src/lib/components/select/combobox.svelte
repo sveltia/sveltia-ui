@@ -17,6 +17,7 @@
   import { setFocusedMember } from '../../services/focus.js';
   import { getAccessibleName, getWidgetStateAttrs } from '../../services/label.js';
   import { createOptionRegistry } from '../../services/select.svelte.js';
+  import { getSearchTerms, matchesSearchTerms, normalize } from '../../services/text.js';
   import { isPrintableKey, TypeAhead } from '../../services/type-ahead.js';
   import { getSelectedItemDetail } from '../../services/value.js';
   import Button from '../button/button.svelte';
@@ -54,6 +55,9 @@
     position = 'bottom-left',
     filterThreshold = 5,
     autocomplete = 'list',
+    autoHighlight = false,
+    pickOnLeave = false,
+    highlighted = $bindable(false),
     selectOnTypeAhead = true,
     ariaLabel = undefined,
     showLabelAbove = false,
@@ -66,6 +70,8 @@
   } = $props();
 
   const id = $props.id();
+  /** ID of the element with the `combobox` role, which a `<label>` can point to. */
+  const comboboxId = $derived(restProps.id ?? id);
   let isPopupOpen = $state(false);
 
   /** @type {HTMLElement | undefined} */
@@ -135,6 +141,12 @@
    * @type {(() => void) | undefined}
    */
   let pendingAction;
+  /**
+   * Whether the first option is yet to get the visual focus after the user has typed into the
+   * editable combobox. See {@link autoHighlight}.
+   * @type {boolean}
+   */
+  let awaitingHighlight = $state(false);
   /**
    * What the user has typed into the editable combobox, without the inline completion, which is
    * what the options are filtered by.
@@ -320,6 +332,7 @@
    * Collapse the dropdown, and keep it collapsed as options arrive, until the user types again.
    */
   const closeDropdown = () => {
+    awaitingHighlight = false;
     isPopupOpen = false;
     autoOpen = false;
   };
@@ -353,6 +366,16 @@
   const forwardKey = (key) => {
     getListbox()?.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
     syncActiveDescendant();
+  };
+
+  /**
+   * Pick the option with the visual focus, if any, as Enter does. Use it when a control outside of
+   * the editable combobox that leaves the focus on the text field submits its value.
+   */
+  export const pickHighlighted = () => {
+    if (isPopupOpen && activeDescendant) {
+      forwardKey('Enter');
+    }
   };
 
   /**
@@ -397,17 +420,16 @@
   };
 
   /**
-   * Give the visual focus to the option with the given label, the one the text has been completed
-   * with, so Enter picks it.
-   * @param {string} optionLabel Label.
-   * @returns {boolean} Whether the option is rendered, and has got the visual focus.
+   * Give the visual focus to the first enabled option that matches, so Enter picks it.
+   * @param {(option: HTMLElement) => boolean} isMatch Function to check if an option matches.
+   * @returns {boolean} Whether there is such an option rendered, and it has got the visual focus.
    */
-  const highlightOption = (optionLabel) => {
+  const highlightOption = (isMatch) => {
     const listbox = requireListbox();
 
     const option = /** @type {HTMLElement[]} */ ([
-      ...listbox.querySelectorAll('[role="option"]'),
-    ]).find((element) => element.getAttribute('data-label') === optionLabel);
+      ...listbox.querySelectorAll('[role="option"]:not([aria-disabled="true"])'),
+    ]).find(isMatch);
 
     if (!option) {
       return false;
@@ -446,7 +468,10 @@
    * @see https://www.w3.org/WAI/ARIA/apg/patterns/combobox/#keyboardinteraction
    */
   const onEditableKeyDown = (event) => {
-    const { key, altKey, ctrlKey, metaKey, shiftKey, isComposing, target } = event;
+    const { key, altKey, ctrlKey, metaKey, shiftKey, target } = event;
+    // Safari fires the `keydown` of the Enter key that commits a conversion once the composition is
+    // over, and only its `keyCode` tells that it belongs to the input method editor
+    const isComposing = event.isComposing || event.keyCode === 229;
 
     if (
       !editable ||
@@ -474,6 +499,11 @@
       event.stopPropagation();
     }
 
+    // The user has taken over the visual focus
+    if (action) {
+      awaitingHighlight = false;
+    }
+
     switch (action) {
       case 'expand':
         isPopupOpen = true;
@@ -493,6 +523,10 @@
         isPopupOpen = true;
         break;
       case 'leave':
+        if (pickOnLeave) {
+          pickHighlighted();
+        }
+
         // The listbox in the dropdown is a tab stop, so put it out of reach right away, or it
         // would take the focus while the dropdown closes. The content is mounted a moment after
         // the dropdown is expanded; there is nothing to take the focus before that.
@@ -552,6 +586,11 @@
 
     if (target && (wrapper.contains(target) || popupContent?.contains(target))) {
       return;
+    }
+
+    // There is no target when the user switches to another window, or the combobox is removed
+    if (pickOnLeave && target) {
+      pickHighlighted();
     }
 
     focused = false;
@@ -627,18 +666,28 @@
     typedText = typedValue;
     typed = true;
     autoOpen = !!value;
+    awaitingHighlight = !!value;
     clearActiveDescendant();
     pendingAction = undefined;
 
     if (completion) {
+      // The completed option gets the visual focus, whether or not it’s the first one
+      awaitingHighlight = false;
       fillText(completion, typedValue.length);
 
-      if (!highlightOption(completion)) {
+      /**
+       * Check if the given option is the one the text has been completed with.
+       * @param {HTMLElement} option Option.
+       * @returns {boolean} Result.
+       */
+      const isCompletion = ({ dataset }) => dataset.label === completion;
+
+      if (!highlightOption(isCompletion)) {
         /**
          * Give the visual focus to the completed option once the options are rendered.
          */
         pendingAction = () => {
-          highlightOption(completion);
+          highlightOption(isCompletion);
         };
       }
     }
@@ -652,6 +701,11 @@
     restProps.oninput?.(event);
     dispatchTextChange();
   };
+
+  // Tell the consumer whether Enter picks an option
+  $effect(() => {
+    highlighted = editable && isPopupOpen && !!activeDescendant;
+  });
 
   // Let the options know whether they should render themselves
   $effect(() => {
@@ -717,6 +771,47 @@
     untrack(() => {
       if (isPopupOpen !== show) {
         isPopupOpen = show;
+      }
+    });
+  });
+
+  // Give the visual focus to the first option after the user has typed, once there are options for
+  // the text. They are rendered and moved into the popup by the time the effects have settled
+  $effect(() => {
+    if (!awaitingHighlight || !autoHighlight || !isPopupOpen || !registry.count) {
+      return;
+    }
+
+    tick().then(() => {
+      // The user may have typed on, pressed another key or left in the meantime
+      if (!awaitingHighlight || !autoHighlight || !isPopupOpen) {
+        return;
+      }
+
+      const terms = getSearchTerms(filterTerms);
+
+      // The listbox may not have filtered options that have just been rendered yet, so match them
+      // against the text here as well
+      awaitingHighlight = !highlightOption(({ dataset: { searchValue = '' } }) =>
+        matchesSearchTerms(normalize(searchValue), terms),
+      );
+    });
+  });
+
+  // Take the visual focus off an option that is gone, such as a result of an earlier search, so
+  // Enter isn’t taken to pick nothing. While the user is typing, the first of the new options gets
+  // it
+  $effect(() => {
+    void registry.entries;
+
+    tick().then(() => {
+      if (
+        editable &&
+        activeDescendant &&
+        !getListbox()?.querySelector(`#${CSS.escape(activeDescendant)}`)
+      ) {
+        clearActiveDescendant();
+        awaitingHighlight = typed;
       }
     });
   });
@@ -789,7 +884,7 @@
     <!-- A non-editable combobox is a `<div>`, which a label can’t point to -->
     <LabelAbove
       label={labelAbove}
-      for={editable ? id : undefined}
+      for={editable ? comboboxId : undefined}
       getTarget={editable ? undefined : () => comboboxElement}
     />
   {/if}
@@ -798,7 +893,7 @@
       bind:this={comboboxElement}
       {...restProps}
       role="combobox"
-      {id}
+      id={comboboxId}
       class:selected={value !== undefined}
       tabindex={disabled ? -1 : 0}
       aria-expanded={isPopupOpen}
@@ -821,10 +916,10 @@
     -->
     <TextInput
       {...restProps}
-      dir="auto"
+      dir={restProps.dir ?? 'auto'}
       bind:element={inputElement}
       role="combobox"
-      {id}
+      id={comboboxId}
       bind:value={() => text, () => {}}
       {hidden}
       {disabled}
@@ -912,16 +1007,7 @@
     pendingSearchTerms = '';
   }}
 >
-  <!-- The text field of the editable combobox keeps the focus while an option is clicked -->
-  <div
-    role="none"
-    class="combobox-inner"
-    onmousedown={(event) => {
-      if (editable) {
-        event.preventDefault();
-      }
-    }}
-  >
+  <div role="none" class="combobox-inner">
     {#if showFilter}
       <SearchBar
         flex

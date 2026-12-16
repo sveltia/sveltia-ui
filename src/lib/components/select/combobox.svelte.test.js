@@ -44,6 +44,13 @@ describe('Combobox', () => {
     expect(screen.container.querySelector('.idle-host [role="listbox"]')).not.toBeNull();
   });
 
+  it.each([true, false])('takes a custom ID with editable=%s', async (editable) => {
+    const screen = await render(ComboboxFixture, { id: 'my-field', editable });
+
+    // A label elsewhere can point to it
+    await expect.element(screen.getByRole('combobox')).toHaveAttribute('id', 'my-field');
+  });
+
   it('opens the dropdown and selects an option', async () => {
     const onChange = vi.fn();
     /** @type {ComponentProps<typeof ComboboxFixture>} */
@@ -1019,6 +1026,67 @@ describe('Combobox', () => {
         expect(getShownOptions()).toEqual(['Apple', 'Banana', 'Cherry']);
       });
     });
+
+    it('highlights the first option as the user types with `autoHighlight`', async () => {
+      const screen = await render(ComboboxFixture, { count: 7, autoHighlight: true });
+      const input = screen.getByRole('combobox', { name: 'Fruit' });
+
+      await input.click();
+      await userEvent.keyboard('rr');
+      await waitForOptions(7);
+      await expect.element(screen.getByRole('option', { name: 'Cherry' })).toHaveClass('focused');
+
+      // Safari fires this for the Enter key that commits a conversion of an input method editor
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
+
+      Object.defineProperty(event, 'keyCode', { value: 229 });
+      input.element().dispatchEvent(event);
+      await expect.element(input).toHaveValue('rr');
+      await userEvent.keyboard('{Enter}');
+      await expect.element(input).toHaveValue('cherry');
+    });
+
+    it('highlights the completed option rather than the first with `autoHighlight`', async () => {
+      const screen = await render(ComboboxFixture, {
+        count: 7,
+        autocomplete: 'both',
+        autoHighlight: true,
+      });
+
+      const input = screen.getByRole('combobox', { name: 'Fruit' });
+
+      await input.click();
+      // Elderberry comes after Cherry and Date, which have an “e” too
+      await userEvent.keyboard('e');
+      await expect.element(input).toHaveValue('Elderberry');
+      await expect
+        .element(screen.getByRole('option', { name: 'Elderberry' }))
+        .toHaveClass('focused');
+      expect(getListbox()?.querySelectorAll('.focused')).toHaveLength(1);
+    });
+
+    it.each([true, false])(
+      'picks the option on leaving only with `pickOnLeave` (%s)',
+      async (pickOnLeave) => {
+        const screen = await render(ComboboxFixture, { autoHighlight: true, pickOnLeave });
+        const input = screen.getByRole('combobox', { name: 'Fruit' });
+        const expected = pickOnLeave ? 'cherry' : 'che';
+
+        await input.click();
+        await userEvent.keyboard('che');
+        await expect.element(screen.getByRole('option', { name: 'Cherry' })).toHaveClass('focused');
+        await userEvent.keyboard('{Tab}');
+        await expect.element(input).toHaveAttribute('aria-expanded', 'false');
+        await expect.element(input).toHaveValue(expected);
+
+        // Another window
+        await input.fill('ban');
+        await expect.element(screen.getByRole('option', { name: 'Banana' })).toHaveClass('focused');
+        input.element().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        await expect.element(input).toHaveAttribute('aria-expanded', 'false');
+        await expect.element(input).toHaveValue('ban');
+      },
+    );
 
     it('makes the dropdown usable again when it’s reopened right after Tab', async () => {
       /** @type {ComponentProps<typeof ComboboxFixture>} */

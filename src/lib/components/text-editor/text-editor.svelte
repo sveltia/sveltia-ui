@@ -24,6 +24,7 @@
    * @import {
    * EditorCommonProps,
    * FormFieldStateProps,
+   * LinkSuggestion,
    * TextEditorComponent,
    * TextEditorMode,
    * TextEditorNodeType,
@@ -64,6 +65,11 @@
    * rich text editor.
    * @property {boolean} [useEmojiAutocomplete] Whether to autocomplete emojis when the user
    * types a shortcode, like `:smi`.
+   * @property {(query: string) => LinkSuggestion[]} [getLinkSuggestions] Function to get the
+   * destinations to suggest while the user enters the URL of a link, such as the pages of the site,
+   * in the order to show them. It’s called with what the user has typed, which is empty until they
+   * do, and returns the matching ones, limited to a number that can be listed at once. Like the
+   * other options, it’s only read when the editor is created.
    */
 
   /**
@@ -84,6 +90,7 @@
     minimal = false,
     useMarkdownShortcuts = true,
     useEmojiAutocomplete = true,
+    getLinkSuggestions = undefined,
     hidden = false,
     disabled = false,
     readonly = false,
@@ -125,6 +132,7 @@
     multiline,
     useMarkdownShortcuts,
     useEmojiAutocomplete,
+    getLinkSuggestions,
     format,
   };
 

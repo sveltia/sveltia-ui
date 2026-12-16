@@ -151,10 +151,7 @@ class Popup {
     this.intersectionObserver.observe(this.anchorElement);
 
     // Update the popup width when the base element is resized
-    this.resizeObserver = new ResizeObserver(() => {
-      cancelAnimationFrame(this._rafId);
-      this._rafId = requestAnimationFrame(() => this.checkPosition());
-    });
+    this.resizeObserver = new ResizeObserver(() => this.#scheduleCheck());
     this.resizeObserver.observe(this.positionBaseElement);
 
     // Recalculate the position when the viewport is resized. This is needed in addition to the
@@ -186,8 +183,11 @@ class Popup {
    * `popupElement` is assumed to hold the content on its own.
    * @param {object} [options] Options.
    * @param {boolean} [options.nested] Whether the `popupElement` is shared with a parent popup.
+   * @param {boolean} [options.followAnchor] Whether to recalculate the position when anything
+   * around the content is scrolled or the content is resized while the popup is open. Use it for a
+   * popup that leaves the page usable.
    */
-  attachPopupElement(popupElement, contentElement, { nested = false } = {}) {
+  attachPopupElement(popupElement, contentElement, { nested = false, followAnchor = false } = {}) {
     if (this.popupElement === popupElement && this.contentElement === contentElement) {
       return;
     }
@@ -212,6 +212,48 @@ class Popup {
 
     on(popupElement, 'click', (event) => this.#onPopupClick(event), { signal });
     on(popupElement, 'keydown', (event) => this.#onPopupKeyDown(event), { signal });
+
+    if (followAnchor) {
+      this.#followAnchor(identifiedElement, signal);
+    }
+  }
+
+  /**
+   * Recalculate the position in the next frame, once the anchor is in its new place: it may be
+   * moved as the page is scrolled, like the URL field of the floating link editor.
+   */
+  #scheduleCheck() {
+    cancelAnimationFrame(this._rafId);
+    this._rafId = requestAnimationFrame(() => this.checkPosition());
+  }
+
+  /**
+   * Recalculate the position when anything around the content is scrolled, or the content is
+   * resized, while the popup is open.
+   * @param {HTMLElement} element Content element.
+   * @param {AbortSignal} signal Signal to stop following the anchor.
+   */
+  #followAnchor(element, signal) {
+    const observer = new ResizeObserver(() => {
+      if (this.open) {
+        this.#scheduleCheck();
+      }
+    });
+
+    observer.observe(element);
+    signal.addEventListener('abort', () => observer.disconnect());
+
+    on(
+      window,
+      'scroll',
+      ({ target }) => {
+        // Scrolling the content itself doesn’t move anything
+        if (this.open && !element.contains(/** @type {Node} */ (target))) {
+          this.#scheduleCheck();
+        }
+      },
+      { capture: true, passive: true, signal },
+    );
   }
 
   /**
@@ -383,6 +425,8 @@ class Popup {
     // before the browser can paint, so nothing flickers.
     const anchorRect = this.positionBaseElement.getBoundingClientRect();
     const { maxHeight: appliedMaxHeight, maxWidth: appliedMaxWidth } = content.style;
+    const list = content.querySelector('[role="listbox"]');
+    const listScrollTop = list?.scrollTop ?? 0;
 
     content.style.maxHeight = '';
     content.style.maxWidth = '';
@@ -391,6 +435,11 @@ class Popup {
 
     content.style.maxHeight = appliedMaxHeight;
     content.style.maxWidth = appliedMaxWidth;
+
+    // A list that fits while the limit is off goes back to the top
+    if (list && list.scrollTop !== listScrollTop) {
+      list.scrollTo({ top: listScrollTop, behavior: 'instant' });
+    }
 
     const style = calculatePopupStyle({
       // Normalize RTL-friendly positions to LTR for LTR documents

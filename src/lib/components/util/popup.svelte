@@ -171,7 +171,12 @@
   // a nested popup shares the `<dialog>` with its parent and only the content is its own.
   $effect(() => {
     if (popupInstance && dialogElement && content) {
-      popupInstance.attachPopupElement(dialogElement, content, { nested: !!parentDialogElement });
+      popupInstance.attachPopupElement(dialogElement, content, {
+        nested: !!parentDialogElement,
+        // With `keepFocus`, the page can still be scrolled while the popup is open, and the content
+        // can change as the user types in the anchor, e.g. a list of search results
+        followAnchor: keepFocus,
+      });
 
       return () => {
         popupInstance?.detachPopupElement();
@@ -190,6 +195,16 @@
   });
 
   const touch = $derived(touchOptimized && touchEnabled);
+
+  /**
+   * The `popover` attribute on the content. With {@link keepFocus}, the `<dialog>` is not in the
+   * top layer. If the anchor is in a popover, which is, like the URL field of the floating link
+   * editor, the content has to be a popover as well, or it would be shown behind that one.
+   * @type {'manual' | undefined}
+   */
+  const popover = $derived(
+    open && keepFocus && anchor?.closest(':popover-open') ? 'manual' : undefined,
+  );
 
   onMount(() => {
     touchEnabled = globalThis.matchMedia('(pointer: coarse)').matches;
@@ -212,6 +227,7 @@
     }
     hidden={!open}
     role="none"
+    {popover}
     class="content {className} {contentType}"
     class:touch
     class:nested={!!parentDialogElement}
@@ -221,6 +237,12 @@
     style:max-width={popupInstance?.style.maxWidth}
     style:max-height={popupInstance?.style.height}
     style:visibility={popupInstance?.style.inset ? undefined : 'hidden'}
+    onmousedown={(event) => {
+      // The anchor keeps the focus while the content, including its padding, is pressed
+      if (keepFocus) {
+        event.preventDefault();
+      }
+    }}
     onmouseenter={() => {
       hovered = true;
 
@@ -259,6 +281,13 @@
       onOpen?.(event);
 
       if (keepFocus) {
+        // The `<dialog>` is in its place by now. Moving it later would hide the popover
+        if (popover) {
+          content?.showPopover();
+          // The content had no size to position it with until now
+          popupInstance?.checkPosition();
+        }
+
         return;
       }
 
@@ -296,6 +325,13 @@
     transition-property: opacity, transform;
 
     @include mixins.popup-surface;
+
+    // Undo the default styles of a popover, which is placed in the middle of the viewport
+    &[popover] {
+      position: fixed;
+      margin: 0;
+      padding: 0;
+    }
 
     // Move the border and padding of the widget inside to the popup itself
     @each $widget in menu, listbox, tree {

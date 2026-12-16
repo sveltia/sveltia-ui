@@ -30,16 +30,17 @@
   import Button from '../../button/button.svelte';
   import { getSuggestionListPosition } from '../../emoji/position.js';
   import Icon from '../../icon/icon.svelte';
-  import TextInput from '../../text-field/text-input.svelte';
   import { OPEN_LINK_EDITOR_COMMAND } from '../constants.js';
   import {
     $findSelectedLink as findSelectedLink,
     getLinkAnchorRect,
     isLinkableURL,
     isSafeLinkURL,
+    isUsableLinkURL,
   } from '../editing/link.js';
   import { refocusEditor } from '../toolbar/actions.js';
   import { mergeUnregisters } from '../utils.js';
+  import LinkURLField from './link-url-field.svelte';
 
   /**
    * @import { LexicalEditor, RangeSelection } from 'lexical';
@@ -117,13 +118,14 @@
    */
   let popupElement = $state();
   /**
-   * A reference to the URL field, which is only mounted in the edit mode.
-   * @type {HTMLInputElement | undefined}
+   * The URL field, which is only mounted in the edit mode.
+   * @type {ReturnType<typeof LinkURLField> | undefined}
    */
-  let inputElement = $state();
+  let urlField = $state();
+  /** Whether a link can be made from the URL field. */
+  let submittable = $state(false);
 
   const editing = $derived(!!editTarget);
-  const isValidURL = $derived(!!url.trim() && isSafeLinkURL(url));
   const open = $derived(
     editing || (!!currentLink && hasFocus && dismissedLinkKey !== currentLink.key),
   );
@@ -184,6 +186,9 @@
     await tick();
     reposition();
     await tick();
+
+    const inputElement = popupElement?.querySelector('input');
+
     inputElement?.focus();
     inputElement?.select();
   };
@@ -262,9 +267,8 @@
           : null
         : undefined;
 
-    // The Apply button is disabled and the Enter key is ignored otherwise
-    /* v8 ignore next */
-    if (!editor || !target || !isValidURL) {
+    // The Enter key can be pressed while the URL is empty or unsafe
+    if (!editor || !target || !isUsableLinkURL(newURL)) {
       return;
     }
 
@@ -336,23 +340,34 @@
    * @param {KeyboardEvent} event `keydown` event.
    */
   const onInputKeyDown = (event) => {
-    // Leave the keys to an input method editor while it’s composing text, where Enter commits the
-    // text and Escape cancels the composition
-    if (event.isComposing) {
+    // Leave the key to an input method editor while it’s composing text, where it commits the text
+    if (!event.isComposing && matchesShortcuts(event, 'Enter')) {
+      event.preventDefault();
+      applyURL();
+    }
+  };
+
+  /**
+   * Handle `keydown` event fired anywhere in the popup, whether on the URL field, a button or the
+   * link: the Escape key cancels the edit mode, or dismisses the popup, and brings the focus back
+   * to the editor.
+   * @param {KeyboardEvent} event `keydown` event.
+   */
+  const onPopupKeyDown = (event) => {
+    // Escape cancels the composition of an input method editor
+    if (event.isComposing || !matchesShortcuts(event, 'Escape')) {
       return;
     }
 
-    if (matchesShortcuts(event, 'Enter')) {
-      event.preventDefault();
+    // Don’t let the key also close a dialog the editor is in
+    event.preventDefault();
+    event.stopPropagation();
 
-      if (isValidURL) {
-        applyURL();
-      }
-    } else if (matchesShortcuts(event, 'Escape')) {
-      // Don’t let the Escape key also close a dialog the editor is in
-      event.preventDefault();
-      event.stopPropagation();
+    if (editing) {
       cancelEditing();
+    } else {
+      dismissedLinkKey = currentLink?.key;
+      refocusEditor(editorStore);
     }
   };
 
@@ -517,8 +532,8 @@
 
 {#if open && position}
   <!--
-    The `mousedown` listener isn’t an interaction with the group: it only keeps the focus where it
-    is when the popup is pressed, as the controls in it take the interactions.
+    The listeners aren’t an interaction with the group: they only keep the focus where it is when
+    the popup is pressed, and take the Escape key, as the controls in it take the interactions.
   -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
@@ -530,6 +545,7 @@
     style:top={position.top}
     style:bottom={position.bottom}
     style:left={position.left}
+    onkeydown={onPopupKeyDown}
     onmousedown={(event) => {
       // Keep the focus where it is when the popup’s background or a button is pressed, except for
       // the URL field, which takes it. Otherwise, the focus would move to the page, hiding the
@@ -543,14 +559,11 @@
     }}
   >
     {#if editing}
-      <TextInput
-        bind:element={inputElement}
-        dir="ltr"
+      <LinkURLField
+        bind:this={urlField}
         id="{id}-url"
         bind:value={url}
-        flex
-        invalid={!!url.trim() && !isSafeLinkURL(url)}
-        aria-label={_('_sui.text_editor.url')}
+        bind:submittable
         onkeydown={(event) => {
           onInputKeyDown(event);
         }}
@@ -573,9 +586,10 @@
       <Button
         iconic
         variant="ghost"
-        disabled={!isValidURL}
+        disabled={!submittable}
         aria-label={editTarget && 'linkKey' in editTarget ? _('_sui.update') : _('_sui.insert')}
         onclick={() => {
+          urlField?.pickHighlighted();
           applyURL();
         }}
       >
@@ -662,7 +676,7 @@
     @include mixins.popup-surface;
 
     :global {
-      .sui.text-input {
+      .sui:is(.text-input, .combobox) {
         flex: auto;
         margin: 0 !important;
         min-width: 0;

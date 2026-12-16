@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { $getSelection as getSelection } from 'lexical';
 import { getEditorStore } from '../../../test-utils/editor.js';
 import { OPEN_LINK_EDITOR_COMMAND } from '../constants.js';
@@ -10,7 +10,7 @@ import TextEditor from '../text-editor.svelte';
 
 /**
  * @import { ComponentProps } from 'svelte';
- * @import { TextEditorStore } from '#lib/typedefs.js';
+ * @import { LinkSuggestion, TextEditorStore } from '#lib/typedefs.js';
  */
 
 /**
@@ -98,7 +98,133 @@ const renderEditor = async (value, { format = 'markdown' } = {}) => {
   return { store, root };
 };
 
+/**
+ * Select the text of a text editor that suggests the given page for any link, and open the popup in
+ * the edit mode to link it.
+ * @param {LinkSuggestion} suggestion Page.
+ * @returns {Promise<HTMLElement>} Editor root.
+ */
+const openLinkEditor = async (suggestion) => {
+  const screen = await render(TextEditor, {
+    value: 'See the history here',
+    /**
+     * Suggest the page.
+     * @returns {LinkSuggestion[]} Page.
+     */
+    getLinkSuggestions: () => [suggestion],
+    ariaLabel: 'Body',
+  });
+
+  const root = /** @type {HTMLElement} */ (screen.container.querySelector('.lexical-root'));
+
+  await vi.waitFor(() => {
+    expect(root.textContent).toBe('See the history here');
+  });
+  placeCaret(root, root, { selectAll: true });
+  await vi.waitFor(async () => {
+    await screen.getByRole('button', { name: 'Link' }).click();
+    expect(document.activeElement).toBe(getPopupInput());
+  });
+
+  return root;
+};
+
 describe('FloatingLinkEditor', () => {
+  it('links the selected text to a suggested page', async () => {
+    const root = await openLinkEditor({ label: 'Our History', url: '/our-history' });
+    const field = page.getByRole('combobox', { name: 'URL' });
+
+    await userEvent.keyboard('history');
+
+    const option = page.getByRole('option', { name: 'Our History /our-history' });
+
+    await expect.element(option).toBeVisible();
+
+    const dropdown = /** @type {HTMLElement} */ (option.element().closest('.content'));
+
+    expect(dropdown.matches(':popover-open')).toBe(true);
+    // The dropdown is shown over the popup, whose bottom edge it overlaps, rather than behind it
+    await vi.waitFor(() => {
+      const { left, top } = dropdown.getBoundingClientRect();
+      const { bottom } = /** @type {HTMLElement} */ (getPopup()).getBoundingClientRect();
+
+      expect(top).toBeLessThan(bottom);
+      expect(dropdown.contains(document.elementFromPoint(left + 20, top + 1))).toBe(true);
+    });
+    // The popup stays in the edit mode while an option is clicked
+    await option.click();
+    await expect.element(field).toHaveValue('/our-history');
+    await expect.element(field).toHaveFocus();
+    await expect.element(option).not.toBeInTheDocument();
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => {
+      expect(root.querySelector('a')?.getAttribute('href')).toBe('/our-history');
+    });
+    expect(getPopupInput()).toBeFalsy();
+  });
+
+  it.each(['click', 'Tab'])('applies the highlighted page with the button (%s)', async (method) => {
+    const root = await openLinkEditor({ label: 'Archive: Our History', url: '/our-history' });
+
+    // The title looks like a URL with an unsafe scheme
+    await userEvent.keyboard('archive: our');
+    await expect
+      .element(page.getByRole('option', { name: 'Archive: Our History /our-history' }))
+      .toHaveClass('focused');
+
+    if (method === 'click') {
+      await userEvent.click(getPopupButton('Insert'));
+    } else {
+      await userEvent.keyboard('{Tab}');
+      await vi.waitFor(() => {
+        expect(getPopupInput().value).toBe('/our-history');
+      });
+      getPopupButton('Insert').focus();
+      await userEvent.keyboard('{Enter}');
+    }
+
+    await vi.waitFor(() => {
+      expect(root.querySelector('a')?.getAttribute('href')).toBe('/our-history');
+    });
+  });
+
+  it('takes Escape on its buttons as well as on the URL field', async () => {
+    const { root } = await renderEditor('See [Example](https://example.com/) here');
+    const onKeyDown = vi.fn();
+
+    // A dialog the editor is in
+    document.addEventListener('keydown', onKeyDown);
+    onTestFinished(() => {
+      document.removeEventListener('keydown', onKeyDown);
+    });
+
+    placeCaret(root, /** @type {HTMLElement} */ (root.querySelector('a')));
+    await vi.waitFor(() => {
+      expect(getPopupButton('Edit Link')).toBeTruthy();
+    });
+    getPopupButton('Edit Link').click();
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(getPopupInput());
+    });
+
+    // Back to showing the link from the edit mode
+    getPopupButton('Cancel').focus();
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => {
+      expect(getPopupButton('Edit Link')).toBeTruthy();
+      expect(document.activeElement).toBe(root);
+    });
+
+    // Then dismiss the popup
+    getPopupButton('Edit Link').focus();
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => {
+      expect(getPopup()).toBeNull();
+      expect(document.activeElement).toBe(root);
+    });
+    expect(onKeyDown).not.toHaveBeenCalled();
+  });
+
   it('shows the URL of the link at the caret, only while the editor has the focus', async () => {
     const { root } = await renderEditor('See [Example](https://example.com/) here');
 

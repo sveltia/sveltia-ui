@@ -37,7 +37,7 @@ vi.mock('lexical', () => getMock('lexical'));
 import { ElementNode } from 'lexical';
 import { editorState, resetEditorMocks, selectionState } from '#lib/test-utils/editor-mocks.js';
 import { initEditor } from '../core.js';
-import { isLinkableURL, isSafeLinkURL } from './link.js';
+import { isLinkableURL, isSafeLinkURL, isUsableLinkURL } from './link.js';
 
 // eslint-disable-next-line no-script-url -- Testing that it’s rejected
 const SCRIPT_URL = 'javascript:alert(1)';
@@ -489,5 +489,15 @@ describe('isLinkableURL', () => {
     expect(isLinkableURL('https://example.com/')).toBe(true);
     expect(isLinkableURL('example')).toBe(false);
     expect(isLinkableURL(SCRIPT_URL)).toBe(false);
+  });
+});
+
+describe('isUsableLinkURL', () => {
+  it('accepts a safe URL, which can be relative, but not an empty one', () => {
+    expect(isUsableLinkURL('https://example.com/')).toBe(true);
+    expect(isUsableLinkURL(' /about ')).toBe(true);
+    expect(isUsableLinkURL('')).toBe(false);
+    expect(isUsableLinkURL('  ')).toBe(false);
+    expect(isUsableLinkURL(['javascript', 'alert(1)'].join(':'))).toBe(false);
   });
 });

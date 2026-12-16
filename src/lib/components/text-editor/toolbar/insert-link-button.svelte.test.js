@@ -9,7 +9,8 @@ import { getEditorStore } from '../../../test-utils/editor.js';
 
 /**
  * @import { ComponentProps } from 'svelte';
- * @import { TextEditorStore } from '#lib/typedefs.js';
+ * @import { Locator } from 'vitest/browser';
+ * @import { LinkSuggestion, TextEditorStore } from '#lib/typedefs.js';
  */
 
 /**
@@ -17,12 +18,19 @@ import { getEditorStore } from '../../../test-utils/editor.js';
  * @param {string} [value] Markdown or HTML.
  * @param {object} [options] Options.
  * @param {'markdown' | 'html'} [options.format] Value format.
+ * @param {(query: string) => LinkSuggestion[]} [options.getLinkSuggestions] Function to get the
+ * link suggestions.
  * @returns {Promise<{ screen: Awaited<ReturnType<typeof render<typeof EditorFixture>>>,
  * store: TextEditorStore, root: HTMLElement }>} Rendered fixture, the store and the editor root.
  */
-const renderButton = async (value = '', { format = 'markdown' } = {}) => {
+const renderButton = async (value = '', { format = 'markdown', getLinkSuggestions } = {}) => {
   /** @type {ComponentProps<typeof EditorFixture>} */
-  const props = $state({ store: undefined, config: { format }, component: InsertLinkButton });
+  const props = $state({
+    store: undefined,
+    config: { format, getLinkSuggestions },
+    component: InsertLinkButton,
+  });
+
   const screen = await render(EditorFixture, props);
   const store = getEditorStore(props);
   const root = /** @type {HTMLElement} */ (screen.container.querySelector('.lexical-root'));
@@ -41,6 +49,33 @@ const renderButton = async (value = '', { format = 'markdown' } = {}) => {
   return { screen, store, root };
 };
 
+/**
+ * Render the button in an empty editor that suggests the given pages for any link, and open the
+ * dialog.
+ * @param {LinkSuggestion[]} suggestions Pages.
+ * @returns {Promise<Awaited<ReturnType<typeof renderButton>> & { url: Locator }>} Rendered fixture,
+ * the store, the editor root and the URL field, which has the focus.
+ */
+const openDialogWithSuggestions = async (suggestions) => {
+  const result = await renderButton('', {
+    /**
+     * Suggest the pages.
+     * @returns {LinkSuggestion[]} Pages.
+     */
+    getLinkSuggestions: () => suggestions,
+  });
+
+  result.root.focus();
+  await result.screen.getByRole('button', { name: 'Link' }).click();
+  await waitForOpen();
+
+  const url = result.screen.getByRole('combobox', { name: 'URL' });
+
+  await expect.element(url).toHaveFocus();
+
+  return { ...result, url };
+};
+
 describe('InsertLinkButton', () => {
   it('renders the link button', async () => {
     const { screen, store } = await renderButton();
@@ -52,6 +87,78 @@ describe('InsertLinkButton', () => {
     expect(button.element().querySelector('.icon')?.textContent?.trim()).toBe('link');
     expect(getDialog()).toBeNull();
   });
+
+  it('takes the name of a suggested page as the link text', async () => {
+    const { screen, store, url } = await openDialogWithSuggestions([
+      { label: 'About Us', url: '/about-us' },
+      { label: 'Contact', url: '/contact' },
+    ]);
+
+    const text = screen.getByRole('textbox', { name: 'Text' });
+
+    /**
+     * Pick a suggestion.
+     * @param {RegExp} name Page title.
+     */
+    const pick = async (name) => {
+      await url.fill('/');
+
+      const option = screen.getByRole('option', { name });
+
+      await option.click();
+      await expect.element(option).not.toBeInTheDocument();
+    };
+
+    await pick(/^About Us/);
+    await expect.element(url).toHaveValue('/about-us');
+    await expect.element(text).toHaveValue('About Us');
+    // Changing one’s mind updates the text
+    await pick(/^Contact/);
+    await expect.element(text).toHaveValue('Contact');
+    // But not once it’s been edited
+    await text.fill('Who we are');
+    await pick(/^About Us/);
+    await expect.element(text).toHaveValue('Who we are');
+    await screen.getByRole('button', { name: 'Insert' }).click();
+    await vi.waitFor(() => {
+      expect(store.inputValue).toBe('[Who we are](/about-us)');
+    });
+  });
+
+  it.each([true, false])(
+    'inserts the highlighted page with the Insert button (focus moved: %s)',
+    async (moveFocus) => {
+      const { screen, store, url } = await openDialogWithSuggestions([
+        { label: 'Guide: Getting Started', url: '/start' },
+      ]);
+
+      const button = screen.getByRole('button', { name: 'Insert', exact: true });
+
+      // The title looks like a URL with an unsafe scheme
+      await url.fill('guide: get');
+      await expect.element(screen.getByRole('option')).toHaveClass('focused');
+      await expect.element(url).toHaveAttribute('aria-invalid', 'false');
+      await expect.element(button).toBeEnabled();
+      // It does once the suggestion is dismissed
+      await userEvent.keyboard('{Escape}');
+      await expect.element(url).toHaveAttribute('aria-invalid', 'true');
+      await expect.element(button).toBeDisabled();
+      await url.fill('guide: start');
+      await expect.element(button).toBeEnabled();
+
+      const element = /** @type {HTMLButtonElement} */ (button.element());
+
+      // A click from a screen reader doesn’t move the focus
+      if (moveFocus) {
+        element.focus();
+      }
+
+      element.click();
+      await vi.waitFor(() => {
+        expect(store.inputValue).toBe('[Guide: Getting Started](/start)');
+      });
+    },
+  );
 
   it('opens the dialog to insert a link with text where nothing is selected', async () => {
     const { screen, store, root } = await renderButton();

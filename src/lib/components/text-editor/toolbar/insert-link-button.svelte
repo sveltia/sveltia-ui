@@ -22,7 +22,7 @@
   import TextInput from '../../text-field/text-input.svelte';
   import { AVAILABLE_BUTTONS, OPEN_LINK_EDITOR_COMMAND } from '../constants.js';
   import { focusEditor } from '../editing/caret.js';
-  import { isLinkableURL, isSafeLinkURL } from '../editing/link.js';
+  import { isLinkableURL, isUsableLinkURL } from '../editing/link.js';
   import { $restoreLastSelection as restoreLastSelection } from '../editing/selection.js';
   import {
     editRawText,
@@ -30,6 +30,7 @@
     insertLink,
     registerRawTextShortcut,
   } from '../editing/raw-markdown.js';
+  import LinkURLField from '../widgets/link-url-field.svelte';
   import { refocusEditor, runEditorAction } from './actions.js';
 
   /**
@@ -52,16 +53,21 @@
   let hasAnchor = $state(false);
   let anchorURL = $state('');
   let anchorText = $state('');
+  /**
+   * Link text filled with the name of the suggestion picked, which picking another one replaces
+   * unless the user has changed it.
+   */
+  let suggestedText = '';
   let openInNewTab = $state(false);
+  /** @type {ReturnType<typeof LinkURLField> | undefined} */
+  let urlField = $state();
+  /** Whether a link can be made from the URL field. */
+  let submittable = $state(false);
   /**
    * Whether the link can be set to open in a new tab. Markdown has no syntax for the link target,
    * so it’s only available for HTML, whose source isn’t edited with the toolbar.
    */
   const canSetTarget = $derived(editorStore.config.format === 'html' && editorStore.useRichText);
-  /**
-   * Whether the URL can be inserted: not empty, and safe to link to.
-   */
-  const isValidURL = $derived(!!anchorURL.trim() && isSafeLinkURL(anchorURL));
 
   /**
    * Open the dialog to create a new link from the given selected text.
@@ -71,6 +77,7 @@
     // Prefill the URL field with the selected text only if it’s a URL that can be linked to.
     // Otherwise, it’s just the link text, like a word or phrase.
     anchorURL = isLinkableURL(textContent) ? textContent : '';
+    suggestedText = '';
     hasAnchor = !!textContent;
     openDialog = true;
   };
@@ -119,7 +126,7 @@
    * @param {KeyboardEvent} event `keydown` event.
    */
   const onInputKeyDown = (event) => {
-    if (matchesShortcuts(event, 'Enter') && isValidURL) {
+    if (matchesShortcuts(event, 'Enter') && isUsableLinkURL(anchorURL)) {
       openDialog = false;
     }
   };
@@ -251,7 +258,12 @@
 <Dialog
   title={_('_sui.text_editor.insert_link')}
   bind:open={openDialog}
-  okDisabled={!isValidURL}
+  okDisabled={!submittable}
+  onBeforeOk={() => {
+    // Moving the focus to the button does this already, but a click doesn’t always move it, e.g.
+    // one from a screen reader
+    urlField?.pickHighlighted();
+  }}
   okLabel={_('_sui.insert')}
   restoreFocus={false}
   onClose={(event) => {
@@ -260,13 +272,17 @@
 >
   <div role="none">
     <label for="{id}-url">{_('_sui.text_editor.url')}</label>
-    <TextInput
-      dir="ltr"
+    <LinkURLField
+      bind:this={urlField}
+      bind:submittable
       id="{id}-url"
       bind:value={anchorURL}
-      flex
-      invalid={!!anchorURL.trim() && !isSafeLinkURL(anchorURL)}
-      aria-label={_('_sui.text_editor.url')}
+      onSuggestionSelect={({ label }) => {
+        if (!anchorText.trim() || anchorText === suggestedText) {
+          anchorText = label;
+          suggestedText = label;
+        }
+      }}
       onkeydown={(event) => {
         onInputKeyDown(event);
       }}

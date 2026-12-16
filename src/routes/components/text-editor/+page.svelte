@@ -71,6 +71,22 @@
     'horizontal-rule',
   ]);
 
+  const pages = [
+    { label: 'About Us', url: '/about-us' },
+    { label: 'Our Community', url: '/about-us/our-community' },
+    { label: 'Our History', url: '/about-us/our-history' },
+    { label: 'Staff & Board Members', url: '/about-us/staff-and-board-members' },
+    { label: 'Contact', url: '/contact' },
+  ];
+
+  /**
+   * Get the pages whose title or URL contains the given text.
+   * @param {string} query Text.
+   * @returns {typeof pages} Pages.
+   */
+  const getLinkSuggestions = (query) =>
+    pages.filter(({ label, url }) => `${label} ${url}`.toLowerCase().includes(query.toLowerCase()));
+
   let singleLineMarkdown = $state('A **bold** title with a [link](https://example.com)');
 
   let tableMarkdown = $state(
@@ -146,6 +162,15 @@
   <Example>
     <div role="none">
       <TextEditor useEmojiAutocomplete={false} />
+    </div>
+  </Example>
+</section>
+
+<section>
+  <h3>With Link Suggestions</h3>
+  <Example>
+    <div role="none">
+      <TextEditor {getLinkSuggestions} value={markdown} />
     </div>
   </Example>
 </section>

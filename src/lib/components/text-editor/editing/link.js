@@ -78,6 +78,14 @@ export const isSafeLinkURL = (url) => {
 export const isLinkableURL = (text) => isURL(text) && isSafeLinkURL(text);
 
 /**
+ * Whether the given user input can be used as the URL of a link: not empty, and safe per
+ * {@link isSafeLinkURL}. Unlike {@link isLinkableURL}, it can be relative.
+ * @param {string} url URL.
+ * @returns {boolean} Result.
+ */
+export const isUsableLinkURL = (url) => !!url.trim() && isSafeLinkURL(url);
+
+/**
  * Register the link command, the paste handler that turns a pasted URL into a link, and the
  * transform that removes a link with an unsafe URL.
  * @param {LexicalEditor} editor Editor instance.

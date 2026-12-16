@@ -248,6 +248,14 @@
  * the results of a remote search. `list` filters them by the text. `both` also completes the text
  * inline with the first option whose label starts with it, selecting the completed part, which
  * suits options whose value is their label, the default. Default: `list`.
+ * @property {boolean} [autoHighlight] Whether to give the visual focus to the first option as the
+ * user types in the editable combobox, so Enter picks it rather than keeping the text. Moving the
+ * caret takes it off again. Default: `false`.
+ * @property {boolean} [pickOnLeave] Whether moving the focus out of the editable combobox picks the
+ * option with the visual focus, like the automatic selection of the APG’s pattern, rather than
+ * keeping the text. Default: `false`.
+ * @property {boolean} [highlighted] Whether an option of the editable combobox has the visual
+ * focus, so Enter picks it. Bind it to read the state. Read-only.
  * @property {boolean} [selectOnTypeAhead] Whether typing on the collapsed, non-editable combobox
  * selects the matching option. If `false`, it opens the dropdown and carries the typed characters
  * over to the filter instead. Default: `true`.
@@ -438,6 +446,13 @@
  */
 
 /**
+ * A link destination suggested while the user enters the URL of a link in the text editor.
+ * @typedef {object} LinkSuggestion
+ * @property {string} label Name of the destination, such as a page title.
+ * @property {string} url URL, which can be relative.
+ */
+
+/**
  * @typedef {object} TextEditorConfig
  * @property {TextEditorMode[]} modes Enabled modes.
  * @property {TextEditorNodeType[]} enabledButtons Enabled buttons for the
@@ -448,6 +463,8 @@
  * @property {boolean} isCodeEditor Whether the editor is used as a code editor.
  * @property {boolean} [useEmojiAutocomplete] Whether to autocomplete emojis when the user types a
  * shortcode, like `:smi`. Default: `false`.
+ * @property {(query: string) => LinkSuggestion[]} [getLinkSuggestions] Function to get the link
+ * destinations to suggest for what the user has typed in the URL field of a link.
  * @property {string} [defaultLanguage] Default language for the code editor.
  * @property {TextEditorValueFormat} [format] Format of the value. Default: `markdown`.
  * @property {boolean} [multiline] Whether the content can span multiple paragraphs and lines. With
