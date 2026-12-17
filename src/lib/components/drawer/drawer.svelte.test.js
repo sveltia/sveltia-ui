@@ -445,5 +445,24 @@ describe('Drawer', () => {
     expect(getUserSelect(/** @type {Element} */ (dialog.querySelector('.title')))).toBe('none');
   });
 
+  it('keeps the footer off the main area while its content is scrolled', async () => {
+    await render(Drawer, {
+      open: true,
+      title: 'Details',
+      children: html('<p style="height: 2000px">Text</p>'),
+      footer: html('<button>Save</button>'),
+    });
+    await waitForOpen();
+
+    const dialog = /** @type {HTMLDialogElement} */ (getDialog());
+    const main = /** @type {HTMLElement} */ (dialog.querySelector('.main'));
+    const footer = /** @type {HTMLElement} */ (dialog.querySelector('.footer'));
+
+    expect(getComputedStyle(footer).marginTop).toBe('16px');
+    // The two add up to the space around the content
+    expect(getComputedStyle(main).paddingBottom).toBe('8px');
+    expect(getComputedStyle(main).paddingTop).toBe('24px');
+  });
+
   testScrollRegion(Drawer, '.main');
 });

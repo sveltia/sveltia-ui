@@ -534,7 +534,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 24px 24px;
+    // The space at the top keeps the footer off the main area while its content is scrolled; the
+    // rest of the gap is the bottom padding of that area, which scrolls away with the content
+    margin: 16px 24px 24px;
   }
 
   .main {
@@ -543,5 +545,9 @@
     flex: auto;
     padding: var(--sui-drawer-main-padding, 24px);
     white-space: normal;
+
+    &:has(+ .footer) {
+      padding: var(--sui-drawer-main-padding, 24px 24px 8px);
+    }
   }
 </style>
