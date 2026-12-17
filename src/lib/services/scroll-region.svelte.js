@@ -76,8 +76,7 @@ export const watchScrollRegion = (onCheck) => (element) => {
   let resizeObserver;
 
   /**
-   * Observe the size of the area and its content, which can grow without the area doing so. This
-   * also runs the first check, because an observer reports the initial sizes.
+   * Observe the size of the area and its content, which can grow without the area doing so.
    */
   const observeSizes = () => {
     resizeObserver.disconnect();
@@ -94,6 +93,14 @@ export const watchScrollRegion = (onCheck) => (element) => {
     /** @type {Document | ShadowRoot} */ (element.getRootNode()).activeElement === element;
 
   /**
+   * Check the area now.
+   */
+  const check = () => {
+    focusable = (focusable && hasFocus()) || (isScrollable(element) && !hasTabStop(element));
+    onCheck(focusable);
+  };
+
+  /**
    * Check the area before the next paint, once for all the changes made until then.
    */
   const scheduleCheck = () => {
@@ -105,8 +112,7 @@ export const watchScrollRegion = (onCheck) => (element) => {
         observeSizes();
       }
 
-      focusable = (focusable && hasFocus()) || (isScrollable(element) && !hasTabStop(element));
-      onCheck(focusable);
+      check();
     });
   };
 
@@ -115,6 +121,8 @@ export const watchScrollRegion = (onCheck) => (element) => {
     scheduleCheck();
   });
 
+  // Don’t leave the first check to the observer, which waits for the browser to render a frame
+  check();
   resizeObserver = new ResizeObserver(scheduleCheck);
   observeSizes();
   mutationObserver.observe(element, {

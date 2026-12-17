@@ -92,6 +92,14 @@ describe('watchScrollRegion', () => {
     await waitForResult(onCheck, false);
   });
 
+  it('is checked right away, without waiting for a frame the browser may hold back', () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
+    const { onCheck } = watch(tall);
+
+    expect(onCheck).toHaveBeenCalledExactlyOnceWith(true);
+    requestFrame.mockRestore();
+  });
+
   it('checks again when the size changes', async () => {
     // The content can be in a wrapper that has no size of its own to observe
     const { element, onCheck } = watch(
