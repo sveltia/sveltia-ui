@@ -31,7 +31,16 @@ import { mergeUnregisters } from '../utils.js';
  * @returns {Promise<void>} Nothing.
  */
 export const pasteMarkdown = async (editor, value, enabledTransformers) => {
-  const { markdown, languages } = prepareMarkdown(value, enabledTransformers);
+  /** @type {{ markdown: string, languages: string[] } | undefined} */
+  let prepared;
+
+  try {
+    prepared = prepareMarkdown(value, enabledTransformers);
+  } catch {
+    // The Markdown has MDX syntax that can’t be read, so it’s pasted as text below
+  }
+
+  const { markdown, languages } = prepared ?? { markdown: '', languages: [] };
 
   // Preload the highlighter like the import does, but carry on without it if it fails to load: the
   // code is highlighted once it’s available, if ever
@@ -55,7 +64,7 @@ export const pasteMarkdown = async (editor, value, enabledTransformers) => {
       let nodes;
 
       try {
-        nodes = $importMarkdown(markdown, enabledTransformers);
+        nodes = prepared ? $importMarkdown(markdown, enabledTransformers) : undefined;
       } catch (ex) {
         // The browser paste has been canceled, so paste the text as is rather than nothing
         // eslint-disable-next-line no-console

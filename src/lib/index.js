@@ -86,6 +86,9 @@ export { default as Placeholder } from './components/util/placeholder.svelte';
 export { default as Popup } from './components/util/popup.svelte';
 export { default as VisibilityObserver } from './components/util/visibility-observer.svelte';
 export { IMPORT_UPDATE_TAG } from './components/text-editor/constants.js';
+export { getLineIndents } from './components/text-editor/conversion/markdown/line-indents.js';
+export { findMdxIssue } from './components/text-editor/conversion/markdown/mdx/issues.js';
+export { findMdxTokens } from './components/text-editor/conversion/markdown/mdx/tokens.js';
 export { loadCodeHighlighter } from './components/text-editor/shiki/preload.js';
 export { setCodeHighlighterCacheEnabled } from './components/text-editor/shiki/cache.js';
 export {

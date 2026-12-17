@@ -53,7 +53,7 @@ const RAW_SYNTAX_REGEX = new RegExp(`^ {0,3}(?:${BLOCK_SYNTAX}|${DEFINITION_SYNT
  * State of a text node imported from the {@link RAW_SYNTAX_REGEX raw syntax}, holding the Markdown
  * it was imported from.
  */
-const rawSyntaxState = createState('suiRawSyntax', {
+export const rawSyntaxState = createState('suiRawSyntax', {
   /**
    * Parse the state value.
    * @param {unknown} value Value.

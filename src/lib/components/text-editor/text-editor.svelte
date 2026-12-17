@@ -39,7 +39,11 @@
    * @property {string} [value] Input value in the {@link format}. A value set from outside
    * is kept as is until the user changes the content, although the rich text editor writes Markdown
    * or HTML in its own style, such as `_text_` for `*text*` or `<strong>` for `<b>`.
-   * @property {TextEditorValueFormat} [format] Format of the {@link value}: `markdown` or `html`.
+   * @property {TextEditorValueFormat} [format] Format of the {@link value}: `markdown`, `mdx`
+   * or `html`. With `mdx`, the MDX syntax, like a JSX tag or an expression, is shown as source that
+   * can be removed but not edited in the rich text mode, and is kept as is, while any text that
+   * looks like it is escaped. Markdown with MDX syntax that can’t be read can only be edited in the
+   * plain text mode.
    * With `html`, the plain text mode shows the HTML source, and editor components have to
    * implement `importDOM` and `exportDOM` for their nodes. HTML with an element the editor cannot
    * handle, like `<img>`, can only be edited in the plain text mode. Attributes not used by the

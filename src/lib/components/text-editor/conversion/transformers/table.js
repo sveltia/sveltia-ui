@@ -27,7 +27,9 @@ import { $isParagraphNode as isParagraphNode, $isTextNode as isTextNode } from '
 import { MARKDOWN_IMPORT_OPTIONS } from '../import-options.js';
 import { mapCodeSpans } from '../markdown/code-spans.js';
 import { UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
-import { BLOCK_SYNTAX_ESCAPE } from './block-escape.js';
+import { getSyntaxEscape } from './mdx-escape.js';
+import { unmaskMdxInTableCell } from '../markdown/mdx/mask.js';
+import { hasMdxTransformer, MDX_TABLE_CELL } from './mdx.js';
 import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { LINK } from './link.js';
 import { RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
@@ -147,13 +149,15 @@ const exportTableRow = (row, transformers) => {
         // A backslash followed by `n` in text, like that in `C:\new`, is escaped, so it’s not read
         // as a line break; it means the same in Markdown. Inline code is left as is, as `\n` is
         // literal there
-        mapCodeSpans(convertToMarkdownString(transformers, cell), {
-          outside: (text) => text.replace(CELL_LINE_BREAK_REG_EXP, '\\\\n'),
-        })
-          // Escape a pipe, which would otherwise end the cell, even within inline code
-          .replace(/\|/g, '\\|')
-          .replace(/\n/g, '\\n')
-          .trim(),
+        unmaskMdxInTableCell(
+          mapCodeSpans(convertToMarkdownString(transformers, cell), {
+            outside: (text) => text.replace(CELL_LINE_BREAK_REG_EXP, '\\\\n'),
+          })
+            // Escape a pipe, which would otherwise end the cell, even within inline code
+            .replace(/\|/g, '\\|')
+            .replace(/\n/g, '\\n')
+            .trim(),
+        ),
       );
       cells.push(cell);
 
@@ -353,7 +357,11 @@ export const createTableTransformer = (cellTransformers = []) => {
   ];
 
   /** @type {Transformer[]} */
-  const exportTransformers = [...transformers, BLOCK_SYNTAX_ESCAPE];
+  const exportTransformers = [
+    ...(hasMdxTransformer(cellTransformers) ? [MDX_TABLE_CELL] : []),
+    ...transformers,
+    getSyntaxEscape(transformers),
+  ];
 
   return {
     dependencies: [TableNode, TableRowNode, TableCellNode],

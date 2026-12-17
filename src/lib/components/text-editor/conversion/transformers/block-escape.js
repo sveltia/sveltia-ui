@@ -251,29 +251,44 @@ const isAtBlockSyntaxStart = (node) => {
  * Check if the text of the given text node needs tidying up by the transformer below: it has a
  * character whose escape or reference is tidied up, or block syntax at the start of a line.
  * @param {TextNode} node Text node that isn’t inline code or raw syntax.
+ * @param {(text: string) => boolean} needsEscape Function to check if the text needs any other
+ * escape.
  * @returns {boolean} Result.
  */
-const needsTextTidyingUp = (node) => {
+const needsTextTidyingUp = (node, needsEscape) => {
   const text = node.getTextContent();
 
   return (
-    TIDIED_CHAR_REGEX.test(text) || (isAtBlockSyntaxStart(node) && escapeBlockSyntax(text) !== text)
+    TIDIED_CHAR_REGEX.test(text) ||
+    needsEscape(text) ||
+    (isAtBlockSyntaxStart(node) && escapeBlockSyntax(text) !== text)
   );
 };
 
 /**
- * Export-only transformer that tidies up the Markdown of a text node that isn’t inline code, which
- * Lexical exports verbatim. It removes the unnecessary escapes Lexical adds; see `unescapeText()`.
- * It uses `*` instead of `_` for italic text within a word, like `a*b*c`, which would otherwise be
- * exported as `a_b_c`, plain text. Last, it escapes the Markdown block syntax at the start of a
- * block or of a line after a line break. Without it, a paragraph typed as `## Hours` with the
- * Markdown shortcuts turned off, pasted as text, or imported from the escaped `\## Hours` would be
- * exported as is and become a heading the next time the Markdown is read. The text imported from
- * the syntax the editor doesn’t support, like a list in a blockquote, is exported as is instead;
- * see `RAW_SYNTAX`. A node that needs none of this is left to Lexical.
- * @type {TextMatchTransformer}
+ * Create an export-only transformer that tidies up the Markdown of a text node that isn’t inline
+ * code, which Lexical exports verbatim. It removes the unnecessary escapes Lexical adds; see
+ * `unescapeText()`. It uses `*` instead of `_` for italic text within a word, like `a*b*c`, which
+ * would otherwise be exported as `a_b_c`, plain text. Last, it escapes the Markdown block syntax at
+ * the start of a block or of a line after a line break. Without it, a paragraph typed as `## Hours`
+ * with the Markdown shortcuts turned off, pasted as text, or imported from the escaped `\## Hours`
+ * would be exported as is and become a heading the next time the Markdown is read. The text
+ * imported from the syntax the editor doesn’t support, like a list in a blockquote, is exported as
+ * is instead; see `RAW_SYNTAX`. A node that needs none of this is left to Lexical.
+ * @param {object} [options] Options for a format based on Markdown, like MDX.
+ * @param {(text: string) => boolean} [options.needsEscape] Function to check if the text of a node
+ * has anything to be escaped with the next function.
+ * @param {(node: TextNode, markdown: string) => string} [options.escapeText] Function to escape the
+ * Markdown of a text node further.
+ * @param {(node: TextNode, rawSyntax: string) => string} [options.fitRawSyntax] Function to fit raw
+ * syntax in the place it’s exported to.
+ * @returns {TextMatchTransformer} Transformer.
  */
-export const BLOCK_SYNTAX_ESCAPE = {
+export const createSyntaxEscape = ({
+  needsEscape = () => false,
+  escapeText = (_node, markdown) => markdown,
+  fitRawSyntax = (_node, rawSyntax) => rawSyntax,
+} = {}) => ({
   dependencies: [],
   /**
    * Export a text node.
@@ -303,7 +318,7 @@ export const BLOCK_SYNTAX_ESCAPE = {
       rawSyntax === undefined &&
       formatNode === node &&
       !useAsterisks &&
-      !needsTextTidyingUp(node)
+      !needsTextTidyingUp(node, needsEscape)
     ) {
       return null;
     }
@@ -320,18 +335,21 @@ export const BLOCK_SYNTAX_ESCAPE = {
     }
 
     if (rawSyntax !== undefined) {
-      return markdown.replace(RAW_TEXT_PLACEHOLDER, () => rawSyntax);
+      return markdown.replace(RAW_TEXT_PLACEHOLDER, () => fitRawSyntax(node, rawSyntax));
     }
 
     const parent = node.getParent();
     const next = node.getNextSibling();
+    const isAtLineEnd = !next || isLineBreakNode(next);
 
     markdown = escapeNamedCharacterReferences(
       unescapeCharacterReferences(unescapeText(markdown), {
         isInLink: !!parent?.isInline(),
-        isAtLineEnd: !next || isLineBreakNode(next),
+        isAtLineEnd,
       }),
     );
+
+    markdown = escapeText(node, markdown);
 
     if (!parent?.isInline()) {
       // The next node is read on into unless the syntax of a format comes between them, or it’s
@@ -356,4 +374,9 @@ export const BLOCK_SYNTAX_ESCAPE = {
   // Never used to import Markdown or as a shortcut
   regExp: /(?!)/,
   type: 'text-match',
-};
+});
+
+/**
+ * Transformer for Markdown; see {@link createSyntaxEscape}.
+ */
+export const BLOCK_SYNTAX_ESCAPE = createSyntaxEscape();

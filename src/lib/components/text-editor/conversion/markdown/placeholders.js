@@ -12,6 +12,7 @@ import {
 import { findHtmlBlockLines } from './block-structure.js';
 import { mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
+import { unmaskMdx } from './mdx/mask.js';
 import { countBackslashesBefore, INLINE_HTML_REGEX } from './syntax.js';
 
 /**
@@ -152,12 +153,13 @@ export const addImportPlaceholders = (value) =>
   );
 
 /**
- * Remove the placeholders added by `addImportPlaceholders()` from imported text.
+ * Remove the placeholders added by `addImportPlaceholders()` from imported text, and restore the
+ * MDX syntax replaced with `maskMdx()`.
  * @param {string} text Text.
  * @returns {string} Text without the placeholders.
  */
 export const removeImportPlaceholders = (text) =>
-  text
+  unmaskMdx(text)
     .replaceAll(ESCAPED_BACKSLASH_PLACEHOLDER, '')
     .replaceAll(HTML_BLOCK_PLACEHOLDER, '')
     .replaceAll(CODE_TAB_PLACEHOLDER, '\t')

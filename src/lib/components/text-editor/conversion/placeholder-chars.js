@@ -43,3 +43,13 @@ export const CODE_SPACE_PLACEHOLDER = '';
  * Placeholder put at the start of a line of an HTML block; see `addImportPlaceholders()`.
  */
 export const HTML_BLOCK_PLACEHOLDER = '';
+
+/**
+ * Placeholder put before the encoded source of MDX syntax; see `maskMdx()`.
+ */
+export const MDX_START_PLACEHOLDER = '';
+
+/**
+ * Placeholder put after the encoded source of MDX syntax; see `maskMdx()`.
+ */
+export const MDX_END_PLACEHOLDER = '';

@@ -16,6 +16,8 @@ import { registerCodeHighlighting, shikiTokenizer } from './shiki/highlighter.js
 import { getCodeTheme, observeCodeTheme } from './shiki/theme.js';
 import { CODE } from './conversion/transformers/code.js';
 import { HR } from './conversion/transformers/hr.js';
+import { MDX, MdxNode } from './conversion/transformers/mdx.js';
+import { matchMdxSource } from './conversion/transformers/mdx-components.js';
 import { RAW_HTML, RAW_SYNTAX } from './conversion/transformers/raw-syntax.js';
 import { $ensureParagraphAfterTable, $normalizeTableHeaders } from './editing/table.js';
 import { createTableTransformer } from './conversion/transformers/table.js';
@@ -28,6 +30,7 @@ import {
   registerTabIndentation,
 } from './editing/commands.js';
 import { registerGuards } from './editing/guards.js';
+import { registerMdxEditing, registerMdxShortcuts } from './editing/mdx.js';
 import { mergeUnregisters } from './utils.js';
 import { registerLinkCommands } from './editing/link.js';
 import { registerValueExport } from './conversion/update.js';
@@ -124,6 +127,7 @@ const createEditorExtension = ({
       ...components.map(({ node }) => node),
       ...pickForButtons(NODE_MAP, enabledButtons),
       ...(isCodeEditor ? [CodeNode, CodeHighlightNode] : []),
+      ...(format === 'mdx' ? [MdxNode] : []),
       // We haven’t implemented buttons for horizontal rules and tables yet, but we still want to
       // support them in Markdown, so always include them in the node list, unless the editor is
       // limited to a single line
@@ -146,13 +150,24 @@ const createEditorExtension = ({
  * @param {EditorSetup} setup Editor setup.
  * @returns {Transformer[]} Transformers.
  */
-const getEnabledTransformers = ({ enabledButtons, components, isCodeEditor, hasBlockSyntax }) => {
-  const componentTransformers = components.map(({ transformer }) =>
-    removePlaceholdersFromMatch(transformer),
-  );
+const getEnabledTransformers = ({
+  enabledButtons,
+  components,
+  isCodeEditor,
+  format,
+  hasBlockSyntax,
+}) => {
+  const isMdx = format === 'mdx';
+
+  const componentTransformers = components
+    .map(({ transformer }) => removePlaceholdersFromMatch(transformer))
+    .map((transformer) => (isMdx ? matchMdxSource(transformer) : transformer));
+
+  const mdxTransformers = isMdx ? [MDX] : [];
 
   return [
     ...componentTransformers,
+    ...mdxTransformers,
     // Raw HTML comes before the editor’s own syntax, so a line of an HTML block that starts like a
     // link, for example, is still raw HTML. Only an editor component takes precedence
     ...(isCodeEditor ? [] : [RAW_HTML]),
@@ -166,7 +181,9 @@ const getEnabledTransformers = ({ enabledButtons, components, isCodeEditor, hasB
           // transformer can be used there
           createTableTransformer(
             /** @type {TextMatchTransformer[]} */ (
-              componentTransformers.filter(({ type }) => type === 'text-match')
+              [...componentTransformers, ...mdxTransformers].filter(
+                ({ type }) => type === 'text-match',
+              )
             ),
           ),
         ]
@@ -216,7 +233,12 @@ const registerEditorListeners = (
     ),
     isCodeEditor ? registerCodeEditorCommands(editor, defaultLanguage) : undefined,
     multiline || isCodeEditor ? undefined : registerSingleLine(editor),
-    useMarkdownShortcuts ? registerMarkdownShortcuts(editor, enabledTransformers) : undefined,
+    useMarkdownShortcuts
+      ? (format === 'mdx' ? registerMdxShortcuts : registerMarkdownShortcuts)(
+          editor,
+          enabledTransformers,
+        )
+      : undefined,
     hasCodeBlock
       ? registerCodeHighlighting(editor, {
           ...shikiTokenizer,
@@ -232,11 +254,12 @@ const registerEditorListeners = (
 
           // A Markdown table always has a single header row on top, while an HTML table can have
           // any number of them, as well as a header column
-          if (format === 'markdown') {
+          if (format !== 'html') {
             $normalizeTableHeaders(table);
           }
         })
       : undefined,
+    format === 'mdx' ? registerMdxEditing(editor, { multiline }) : undefined,
     registerListCommands(editor, enabledButtons),
     isCodeEditor ? undefined : registerGuards(editor, { format, enabledButtons }),
   );

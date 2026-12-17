@@ -406,7 +406,7 @@
  */
 
 /**
- * @typedef {'markdown' | 'html'} TextEditorValueFormat
+ * @typedef {'markdown' | 'mdx' | 'html'} TextEditorValueFormat
  */
 
 /**

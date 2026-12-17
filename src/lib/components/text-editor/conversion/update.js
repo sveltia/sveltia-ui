@@ -7,7 +7,7 @@ import { sleep } from '@sveltia/utils/misc';
 import { DISABLED_MARKDOWN_TAGS } from '../constants.js';
 import { exportHtml } from './html/index.js';
 import { trimBlankBlockquoteLines } from './markdown/index.js';
-import { BLOCK_SYNTAX_ESCAPE } from './transformers/block-escape.js';
+import { getSyntaxEscape } from './transformers/mdx-escape.js';
 import { getSelectionTypes } from '../editing/selection.js';
 import { mergeUnregisters } from '../utils.js';
 
@@ -38,7 +38,7 @@ export const exportMarkdown = (enabledTransformers, node) => {
     ),
     // Tidy up the escapes in text and escape the block syntax at the start of a line. Last, so a
     // transformer of the editor’s own, such as a link, comes first
-    BLOCK_SYNTAX_ESCAPE,
+    getSyntaxEscape(enabledTransformers),
   ];
 
   return trimBlankBlockquoteLines(

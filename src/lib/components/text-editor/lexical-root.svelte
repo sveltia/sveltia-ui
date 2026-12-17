@@ -482,6 +482,18 @@
         cursor: text;
       }
 
+      // A piece of MDX syntax, which can only be selected as a whole; see `MdxNode`
+      .mdx {
+        border-radius: var(--sui-control-sm-border-radius);
+        padding: 2px 4px;
+        color: var(--sui-color-text-secondary);
+        background-color: var(--sui-color-background-code);
+        font-family: var(--sui-font-family-monospace);
+        font-size: var(--sui-font-size-sm);
+        box-decoration-break: clone;
+        cursor: default;
+      }
+
       :is(th, td) > p {
         margin: 0;
         white-space: normal;

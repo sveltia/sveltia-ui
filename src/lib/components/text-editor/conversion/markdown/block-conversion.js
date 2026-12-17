@@ -11,6 +11,7 @@ import {
   mapOutsideCodeBlocks,
   parseOpeningFence,
 } from './code-blocks.js';
+import { isMdxLine } from './mdx/mask.js';
 
 /**
  * @import { OpeningFence } from './code-blocks.js';
@@ -74,9 +75,9 @@ const SETEXT_UNDERLINE_MULTILINE_REGEX = new RegExp(SETEXT_UNDERLINE_REGEX.sourc
  * Convert setext headings, underlined with `===` or `---`, to ATX headings, like `# Heading`,
  * because Lexical only supports the latter. Without it, the underline is imported as text or a
  * horizontal rule. Fenced code blocks are left untouched. To avoid misreading a horizontal rule,
- * only a paragraph that follows a blank line, an ATX heading or the start of the document is
- * converted; for example, the second `---` of a block like front matter, which starts with a
- * horizontal rule, is left as is.
+ * only a paragraph that follows a blank line, an ATX heading, a line of MDX syntax or the start of
+ * the document is converted; for example, the second `---` of a block like front matter, which
+ * starts with a horizontal rule, is left as is.
  * @param {string} value Markdown string to process.
  * @returns {string} Processed Markdown string.
  */
@@ -98,11 +99,15 @@ export const convertSetextHeadings = (value) => {
       if (
         !SETEXT_UNDERLINE_REGEX.test(line) ||
         start === lines.length ||
-        (previous !== undefined && previous.trim() && !ATX_HEADING_REGEX.test(previous))
+        (previous !== undefined &&
+          previous.trim() &&
+          !ATX_HEADING_REGEX.test(previous) &&
+          !isMdxLine(previous))
       ) {
         lines.push(line);
 
-        if (!isParagraphLine(line)) {
+        // A line of MDX syntax is a block on its own, which ends the paragraph before it, if any
+        if (!isParagraphLine(line) || isMdxLine(line)) {
           start = lines.length;
         }
 

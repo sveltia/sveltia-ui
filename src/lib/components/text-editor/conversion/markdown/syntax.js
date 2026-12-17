@@ -204,3 +204,10 @@ export const FOOTNOTE_REFERENCE_REGEX = new RegExp(
 export const NAMED_CHARACTER_REFERENCE_REGEX = new RegExp(
   `(?=&)${UNESCAPED_LOOKBEHIND}&[A-Za-z][A-Za-z\\d]*;`,
 );
+
+/**
+ * Pattern to match the start of a block that can interrupt a paragraph, after the indentation: a
+ * list item, a heading or a code fence. An ordered list can only do so if it starts with 1.
+ * @see https://spec.commonmark.org/0.31.2/#paragraphs
+ */
+export const PARAGRAPH_INTERRUPTER = '(?:[-+*]|#{1,6}|1[.)])[ \\t]|`{3}|~{3}';

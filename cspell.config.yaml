@@ -50,6 +50,7 @@ words:
   - localizers
   - lookarounds
   - moyai
+  - mport
   - nocheck
   - noto
   - oninputcapture
@@ -86,4 +87,5 @@ words:
   - wght
   - worktree
   - worktrees
+  - xport
   - Yoshino

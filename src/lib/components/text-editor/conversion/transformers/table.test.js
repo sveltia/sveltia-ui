@@ -142,6 +142,7 @@ vi.mock('lexical', () => ({
   createState: vi.fn(() => ({})),
   $isParagraphNode: vi.fn((node) => node?.__kind === 'paragraph'),
   $isTextNode: vi.fn((node) => node?.__kind === 'text'),
+  TextNode: class {},
 }));
 
 const TABLE = createTableTransformer();

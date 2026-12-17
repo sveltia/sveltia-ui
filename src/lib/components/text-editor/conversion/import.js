@@ -27,8 +27,10 @@ import {
   removeImportPlaceholders,
 } from './markdown/index.js';
 import { findCodeBlocks, parseOpeningFence } from './markdown/code-blocks.js';
+import { maskMdx } from './markdown/mdx/mask.js';
 import { loadCodeHighlighter } from '../shiki/preload.js';
 import { CODE } from './transformers/code.js';
+import { hasMdxTransformer } from './transformers/mdx.js';
 import { getImportedRawSyntax } from './transformers/raw-syntax.js';
 import { exportMarkdown } from './update.js';
 
@@ -97,6 +99,7 @@ const getCodeBlockLanguages = (markdown) => {
  * @param {string} value Markdown.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
  * @returns {{ markdown: string, languages: string[] }} Normalized Markdown and the languages.
+ * @throws {Error} The Markdown has MDX syntax that can’t be read.
  */
 export const prepareMarkdown = (value, enabledTransformers) => {
   // A transformer is found by its regular expression, because the transformers can come wrapped
@@ -110,7 +113,11 @@ export const prepareMarkdown = (value, enabledTransformers) => {
     (transformer) => 'regExp' in transformer && transformer.regExp === HEADING.regExp,
   );
 
-  const markdown = convertBlockSyntax(value, { hasCodeBlocks, hasHeadings });
+  const markdown = convertBlockSyntax(
+    // The MDX syntax is hidden from all the other steps
+    hasMdxTransformer(enabledTransformers) ? maskMdx(value) : value,
+    { hasCodeBlocks, hasHeadings },
+  );
 
   return {
     markdown,
@@ -152,7 +159,7 @@ export const $importMarkdown = (markdown, enabledTransformers, { toRoot = false 
   // The text of raw HTML and raw syntax is restored as well. The lines of an HTML block have a
   // placeholder. Other raw syntax, like an autolink or a definition label, only differs from its
   // text if Lexical has decoded an escape or a character reference in it
-  if (hasPlaceholders || /[\\&]/.test(preparedValue)) {
+  if (hasPlaceholders || /[\\&]/.test(preparedValue) || hasMdxTransformer(enabledTransformers)) {
     removePlaceholders(nodes);
   }
 
