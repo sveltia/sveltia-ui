@@ -223,7 +223,7 @@
 <style lang="scss">
   .output {
     margin: 16px 0 0;
-    font-size: var(--sui-font-size-small);
+    font-size: var(--sui-font-size-sm);
     white-space: pre-wrap;
     word-break: break-all;
   }
@@ -234,17 +234,17 @@
     align-items: center;
     gap: 8px;
     margin: 4px 0;
-    border: 1px solid var(--sui-secondary-border-color);
+    border: 1px solid var(--sui-color-border-secondary);
     border-radius: 4px;
     padding: 4px 8px;
-    background-color: var(--sui-secondary-background-color);
+    background-color: var(--sui-color-background-secondary);
 
     &:global(.block) {
       display: flex;
     }
 
     :global(.title) {
-      font-weight: var(--sui-font-weight-bold, bold);
+      font-weight: var(--sui-font-weight-bold);
     }
 
     :global(label) {

@@ -33,7 +33,7 @@
         <ResizablePane
           defaultSize={30}
           minSize={15}
-          style="padding: 12px; background: var(--sui-tertiary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-tertiary);"
         >
           Left pane
         </ResizablePane>
@@ -41,14 +41,14 @@
         <ResizablePane
           defaultSize={40}
           minSize={15}
-          style="padding: 12px; background: var(--sui-secondary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-secondary);"
         >
           Center pane
         </ResizablePane>
         <ResizableHandle aria-label="Center pane size" />
         <ResizablePane
           minSize={15}
-          style="padding: 12px; background: var(--sui-tertiary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-tertiary);"
         >
           Right pane (auto-sized)
         </ResizablePane>
@@ -69,7 +69,7 @@
         <ResizablePane
           defaultSize={40}
           minSize={10}
-          style="padding: 12px; background: var(--sui-tertiary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-tertiary);"
         >
           Top pane
         </ResizablePane>
@@ -77,7 +77,7 @@
         <ResizablePane
           defaultSize={60}
           minSize={10}
-          style="padding: 12px; background: var(--sui-secondary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-secondary);"
         >
           Bottom pane
         </ResizablePane>
@@ -94,7 +94,7 @@
         <ResizablePane
           defaultSize={30}
           minSize={15}
-          style="padding: 12px; background: var(--sui-tertiary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-tertiary);"
         >
           Left
         </ResizablePane>
@@ -104,7 +104,7 @@
             <ResizablePane
               defaultSize={50}
               minSize={20}
-              style="padding: 12px; background: var(--sui-secondary-background-color);"
+              style="padding: 12px; background: var(--sui-color-background-secondary);"
             >
               Top Right
             </ResizablePane>
@@ -112,7 +112,7 @@
             <ResizablePane
               defaultSize={50}
               minSize={20}
-              style="padding: 12px; background: var(--sui-primary-background-color);"
+              style="padding: 12px; background: var(--sui-color-background);"
             >
               Bottom Right
             </ResizablePane>
@@ -132,7 +132,7 @@
           defaultSize={50}
           minSize={20}
           maxSize={70}
-          style="padding: 12px; background: var(--sui-tertiary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-tertiary);"
         >
           Min 20% · Max 70%
         </ResizablePane>
@@ -141,7 +141,7 @@
           defaultSize={50}
           minSize={20}
           maxSize={80}
-          style="padding: 12px; background: var(--sui-secondary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-secondary);"
         >
           Min 20% · Max 80%
         </ResizablePane>
@@ -164,7 +164,7 @@
           defaultSize="240px"
           minSize="160px"
           maxSize="45%"
-          style="padding: 12px; background: var(--sui-tertiary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-tertiary);"
         >
           default: 240px<br />
           min: 160px · max: 45%
@@ -174,7 +174,7 @@
           defaultSize="20dvw"
           minSize="20%"
           maxSize="60%"
-          style="padding: 12px; background: var(--sui-secondary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-secondary);"
         >
           default: 20dvw<br />
           min: 20% · max: 60%
@@ -182,7 +182,7 @@
         <ResizableHandle aria-label="Center pane size" />
         <ResizablePane
           minSize="120px"
-          style="padding: 12px; background: var(--sui-primary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background);"
         >
           auto-sized<br />
           min: 120px
@@ -210,7 +210,7 @@
         <ResizablePane
           defaultSize={50}
           minSize={20}
-          style="padding: 12px; background: var(--sui-tertiary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-tertiary);"
           onResize={({ size }) => log(`ResizablePane 1 resize → ${size}%`)}
         >
           ResizablePane 1
@@ -223,18 +223,16 @@
         <ResizablePane
           defaultSize={50}
           minSize={20}
-          style="padding: 12px; background: var(--sui-secondary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-secondary);"
           onResize={({ size }) => log(`ResizablePane 2 resize → ${size}%`)}
         >
           ResizablePane 2
         </ResizablePane>
       </ResizablePaneGroup>
     </div>
-    <ul
-      style="margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--sui-font-size-small);"
-    >
+    <ul style="margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--sui-font-size-sm);">
       {#each eventLog as entry, index (`${index}-${entry}`)}
-        <li style="padding: 2px 0; color: var(--sui-secondary-foreground-color);">{entry}</li>
+        <li style="padding: 2px 0; color: var(--sui-color-text-secondary);">{entry}</li>
       {/each}
     </ul>
   </Example>
@@ -247,14 +245,14 @@
       <ResizablePaneGroup direction="horizontal">
         <ResizablePane
           defaultSize={50}
-          style="padding: 12px; background: var(--sui-tertiary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-tertiary);"
         >
           Fixed pane
         </ResizablePane>
         <ResizableHandle disabled aria-label="Left pane size" />
         <ResizablePane
           defaultSize={50}
-          style="padding: 12px; background: var(--sui-secondary-background-color);"
+          style="padding: 12px; background: var(--sui-color-background-secondary);"
         >
           Fixed pane
         </ResizablePane>

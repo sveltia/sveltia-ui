@@ -343,6 +343,7 @@
 </Modal>
 
 <style lang="scss">
+  @use '../../styles/mixins';
   @use '../../styles/modal';
 
   // Default width and maximum height of the content for each `size`
@@ -355,11 +356,11 @@
   );
 
   .content {
-    @include modal.content-surface(dialog, $customizable: true);
+    @include modal.content-surface(dialog);
 
     position: relative;
     overflow: hidden;
-    border-radius: var(--sui-dialog-content-border-radius, 4px);
+    border-radius: var(--sui-dialog-content-border-radius, var(--sui-border-radius-md));
     max-width: calc(100dvw - var(--sui-dialog-content-margin, 16px) * 2);
 
     :global(dialog.open) & {
@@ -374,14 +375,8 @@
 
     @each $size, $length in $sizes {
       &.#{$size} {
-        width: var(
-          --sui-dialog-#{$size}-content-width,
-          var(--sui-dialog-content-width, #{$length})
-        );
-        max-height: var(
-          --sui-dialog-#{$size}-content-max-height,
-          var(--sui-dialog-content-max-height, #{$length})
-        );
+        width: var(--sui-dialog-#{mixins.size-token($size)}-content-width, #{$length});
+        max-height: var(--sui-dialog-#{mixins.size-token($size)}-content-max-height, #{$length});
 
         @if $size == 'x-small' {
           // The default minimum width of a textbox would overflow a dialog this narrow
@@ -410,13 +405,13 @@
     overflow: auto;
     // Padding rather than margin: glyphs drawn taller than the compact line height, as Source Sans
     // 3 does, overflow the content box, which Chrome turns into a scrollbar unless the padding
-    // takes the excess. `--sui-dialog-body-margin` is still honoured for backward compatibility
-    padding: var(--sui-dialog-body-padding, var(--sui-dialog-body-margin, 24px 24px));
+    // takes the excess
+    padding: var(--sui-dialog-body-padding, 24px);
     white-space: normal;
-    line-height: var(--sui-line-height-compact);
+    line-height: var(--sui-line-height-normal);
 
     @media (width < 768px) {
-      padding: var(--sui-dialog-body-padding, var(--sui-dialog-body-margin, 16px 16px));
+      padding: var(--sui-dialog-body-padding, 16px);
     }
   }
 </style>

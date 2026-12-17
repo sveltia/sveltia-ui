@@ -94,53 +94,51 @@
   .color-input {
     display: inline-block;
     margin: var(--sui-focus-ring-width);
-    border-width: var(--sui-color-input-border-width, 1px);
-    border-color: var(--sui-color-input-border-color, var(--sui-control-border-color));
-    border-radius: var(--sui-color-input-border-radius, var(--sui-button-medium-border-radius));
-    padding: var(--sui-color-input-padding, 3px);
-    width: var(--sui-color-input-width, calc(var(--sui-button-medium-height) * 1.5));
-    height: var(--sui-color-input-height, var(--sui-button-medium-height));
+    border-width: 1px;
+    border-color: var(--sui-control-border-color);
+    border-radius: var(--sui-button-md-border-radius);
+    padding: 3px;
+    width: calc(var(--sui-button-md-height) * 1.5);
+    height: var(--sui-button-md-height);
     color: inherit;
-    background-color: var(--sui-color-input-background-color, var(--sui-textbox-background-color));
+    background-color: var(--sui-textbox-background-color);
     font-family: var(--sui-textbox-font-family);
     cursor: pointer;
     transition: all 200ms;
 
     &:is(:hover, :focus-visible) {
-      background-color: var(
-        --sui-color-input-background-color-focus,
-        var(--sui-hover-background-color)
-      );
+      background-color: var(--sui-color-background-hover);
     }
 
     &:active {
-      background-color: var(
-        --sui-color-input-background-color-active,
-        var(--sui-active-background-color)
-      );
+      background-color: var(--sui-color-background-active);
     }
 
     &[aria-readonly='true'] {
       cursor: default;
-      background-color: var(--sui-disabled-background-color);
+      background-color: var(--sui-color-background-disabled);
     }
 
     &[aria-invalid='true'] {
-      border-color: var(--sui-error-border-color);
+      border-color: var(--sui-color-error-border);
     }
 
     &::-webkit-color-swatch-wrapper {
       padding: 0;
     }
 
+    // The browser may draw the swatch in the light colour scheme whatever the theme is, which the
+    // border colour would then be resolved for
     &::-webkit-color-swatch {
-      border: 1px solid var(--sui-secondary-border-color);
-      border-radius: calc(var(--sui-button-medium-border-radius) / 2);
+      color-scheme: inherit;
+      border: 1px solid var(--sui-color-border-secondary);
+      border-radius: calc(var(--sui-button-md-border-radius) / 2);
     }
 
     &::-moz-color-swatch {
-      border: 1px solid var(--sui-secondary-border-color);
-      border-radius: calc(var(--sui-button-medium-border-radius) / 2);
+      color-scheme: inherit;
+      border: 1px solid var(--sui-color-border-secondary);
+      border-radius: calc(var(--sui-button-md-border-radius) / 2);
     }
   }
 </style>

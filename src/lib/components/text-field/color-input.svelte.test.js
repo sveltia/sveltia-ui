@@ -35,7 +35,7 @@ describe('ColorInput', () => {
   it('is as tall as a medium button', async () => {
     const screen = await render(ColorInput, { ariaLabel: 'Color' });
     const element = /** @type {HTMLInputElement} */ (screen.getByLabelText('Color').element());
-    const expected = getComputedStyle(element).getPropertyValue('--sui-button-medium-height');
+    const expected = getComputedStyle(element).getPropertyValue('--sui-button-md-height');
 
     expect(`${element.getBoundingClientRect().height}px`).toBe(expected.trim());
   });

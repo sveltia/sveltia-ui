@@ -235,7 +235,7 @@
       .sui.button {
         margin: 0;
         border-radius: 50%;
-        background-color: var(--sui-secondary-background-color);
+        background-color: var(--sui-color-background-secondary);
       }
     }
   }

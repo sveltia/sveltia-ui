@@ -466,13 +466,13 @@
     // `:where()` keeps the specificity low enough for the read-only style below to win
     &:hover:where(:not(:has(:global(.label-above:hover)))) {
       .base-bar {
-        background-color: var(--sui-hover-background-color);
+        background-color: var(--sui-color-background-hover);
       }
     }
 
     &:active:where(:not(:has(:global(.label-above:active)))) {
       .base-bar {
-        background-color: var(--sui-active-background-color);
+        background-color: var(--sui-color-background-active);
       }
     }
 
@@ -482,10 +482,7 @@
       &,
       &:is(:hover, :active) {
         .base-bar {
-          background-color: var(
-            --sui-slider-background-color,
-            var(--sui-secondary-background-color)
-          );
+          background-color: var(--sui-color-background-secondary);
         }
       }
 
@@ -497,11 +494,11 @@
       // An error still shows in its own colour
       &:not(.invalid) {
         .slider-bar {
-          background-color: var(--sui-readonly-accent-color);
+          background-color: var(--sui-color-readonly-accent);
         }
 
         [role='slider'] {
-          border-color: var(--sui-readonly-accent-color);
+          border-color: var(--sui-color-readonly-accent);
         }
       }
     }
@@ -519,7 +516,7 @@
     border-style: solid;
     border-color: var(--sui-control-border-color);
     border-radius: var(--sui-checkbox-height);
-    background-color: var(--sui-slider-background-color, var(--sui-secondary-background-color));
+    background-color: var(--sui-color-background-secondary);
     transition: all 200ms;
     width: 100%;
     height: 100%;
@@ -530,21 +527,21 @@
     top: 0;
     height: calc(var(--sui-checkbox-height) / 2);
     border-radius: var(--sui-checkbox-height);
-    background-color: var(--sui-primary-accent-color-light);
+    background-color: var(--sui-color-accent-border);
 
     .invalid & {
-      background-color: var(--sui-error-border-color);
+      background-color: var(--sui-color-error-border);
     }
   }
 
   [role='slider'] {
     position: absolute;
     top: 0;
-    border: 3px solid var(--sui-primary-accent-color-light);
+    border: 3px solid var(--sui-color-accent-border);
     border-radius: var(--sui-checkbox-height);
     width: calc(var(--sui-checkbox-height) - 2px);
     height: calc(var(--sui-checkbox-height) - 2px);
-    background-color: var(--sui-primary-accent-color-inverted);
+    background-color: var(--sui-color-on-accent);
     cursor: pointer;
 
     // The thumb draws at 18px; this widens the pointer target to 26px without changing the look
@@ -571,14 +568,14 @@
     }
 
     .invalid & {
-      border-color: var(--sui-error-border-color);
+      border-color: var(--sui-color-error-border);
     }
   }
 
   .label {
     position: absolute;
     top: calc(var(--sui-checkbox-height) / 2 + 8px);
-    font-size: var(--sui-font-size-x-small);
+    font-size: var(--sui-font-size-xs);
 
     &:dir(ltr) {
       transform: translateX(-50%);

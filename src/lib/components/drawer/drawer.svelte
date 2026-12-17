@@ -288,6 +288,7 @@
 
 <style lang="scss">
   @use 'sass:map';
+  @use '../../styles/mixins';
   @use '../../styles/modal';
 
   // Default width of a side drawer, or height of a top or bottom drawer, for each `size` but `full`
@@ -302,47 +303,43 @@
   // attached to
   $corner-radii: (
     'right': (
-      'start-start': 4px,
+      'start-start': var(--sui-border-radius-md),
       'start-end': 0,
       'end-end': 0,
-      'end-start': 4px,
+      'end-start': var(--sui-border-radius-md),
     ),
     'left': (
       'start-start': 0,
-      'start-end': 4px,
-      'end-end': 4px,
+      'start-end': var(--sui-border-radius-md),
+      'end-end': var(--sui-border-radius-md),
       'end-start': 0,
     ),
     'top': (
       'start-start': 0,
       'start-end': 0,
-      'end-end': 4px,
-      'end-start': 4px,
+      'end-end': var(--sui-border-radius-md),
+      'end-start': var(--sui-border-radius-md),
     ),
     'bottom': (
-      'start-start': 4px,
-      'start-end': 4px,
+      'start-start': var(--sui-border-radius-md),
+      'start-end': var(--sui-border-radius-md),
       'end-end': 0,
       'end-start': 0,
     ),
   );
 
   // Round the corners of the drawer in the given position, each of which can be customized with a
-  // CSS variable for the position or for any position, and all of which with a variable for the
-  // `full` size
+  // CSS variable, and all of which with another for the `full` size
   @mixin border-radius($position) {
     @each $corner, $radius in map.get($corner-radii, $position) {
       border-#{$corner}-radius: var(
         --sui-drawer-#{$position}-content-border-#{$corner}-radius,
-        var(--sui-drawer-content-border-#{$corner}-radius, #{$radius})
+        #{$radius}
       );
     }
 
     &.full {
-      border-radius: var(
-        --sui-drawer-#{$position}-full-content-border-radius,
-        var(--sui-drawer-#{$position}-content-border-radius, 0)
-      );
+      border-radius: var(--sui-drawer-#{$position}-content-border-radius, 0);
     }
   }
 
@@ -373,8 +370,8 @@
     }
 
     &.right {
-      inset-block: var(--sui-drawer-right-content-inset-block, 0);
-      inset-inline: var(--sui-drawer-right-content-inset-inline, auto 0);
+      inset-block: 0;
+      inset-inline: auto 0;
       @include border-radius(right);
 
       .extra-control {
@@ -394,8 +391,8 @@
     }
 
     &.left {
-      inset-block: var(--sui-drawer-left-content-inset-block, 0);
-      inset-inline: var(--sui-drawer-left-content-inset-inline, 0 auto);
+      inset-block: 0;
+      inset-inline: 0 auto;
       @include border-radius(left);
 
       .extra-control {
@@ -421,18 +418,12 @@
 
       @each $size, $length in $sizes {
         &.#{$size} {
-          width: var(
-            --sui-drawer-vertical-#{$size}-width,
-            var(--sui-drawer-vertical-width, #{$length})
-          );
+          width: var(--sui-drawer-vertical-#{mixins.size-token($size)}-width, #{$length});
           max-width: var(
-            --sui-drawer-vertical-#{$size}-max-width,
-            var(--sui-drawer-vertical-max-width, calc(100dvw - 56px))
+            --sui-drawer-vertical-#{mixins.size-token($size)}-max-width,
+            calc(100dvw - 56px)
           );
-          height: var(
-            --sui-drawer-vertical-#{$size}-height,
-            var(--sui-drawer-vertical-height, 100dvh)
-          );
+          height: var(--sui-drawer-vertical-#{mixins.size-token($size)}-height, 100dvh);
         }
       }
 
@@ -444,8 +435,8 @@
     }
 
     &.top {
-      inset-block-start: var(--sui-drawer-top-content-inset-block, 0);
-      inset-inline: var(--sui-drawer-top-content-inset-inline, 0 0);
+      inset-block-start: 0;
+      inset-inline: 0 0;
       @include border-radius(top);
 
       .extra-control {
@@ -459,8 +450,8 @@
     }
 
     &.bottom {
-      inset-block: var(--sui-drawer-bottom-content-inset-block, auto 0);
-      inset-inline: var(--sui-drawer-bottom-content-inset-inline, 0);
+      inset-block: auto 0;
+      inset-inline: 0;
       @include border-radius(bottom);
 
       .extra-control {
@@ -480,17 +471,14 @@
 
       @each $size, $length in $sizes {
         &.#{$size} {
-          width: var(
-            --sui-drawer-horizontal-#{$size}-width,
-            var(--sui-drawer-horizontal-width, 100dvw)
-          );
+          width: var(--sui-drawer-horizontal-#{mixins.size-token($size)}-width, 100dvw);
           height: var(
-            --sui-drawer-horizontal-#{$size}-height,
+            --sui-drawer-horizontal-#{mixins.size-token($size)}-height,
             var(--sui-drawer-horizontal-height, #{$length})
           );
           max-height: var(
-            --sui-drawer-horizontal-#{$size}-max-height,
-            var(--sui-drawer-horizontal-max-height, calc(100dvh - 56px))
+            --sui-drawer-horizontal-#{mixins.size-token($size)}-max-height,
+            calc(100dvh - 56px)
           );
         }
       }
@@ -531,7 +519,7 @@
       border-radius: 2px;
       width: 32px;
       height: 4px;
-      background-color: var(--sui-drawer-handle-color, var(--sui-secondary-foreground-color));
+      background-color: var(--sui-color-text-secondary);
       opacity: 0.5;
     }
   }

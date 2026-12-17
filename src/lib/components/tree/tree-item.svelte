@@ -205,18 +205,18 @@
     }
 
     &[aria-selected='true'] > .row {
-      color: var(--sui-highlight-foreground-color);
-      background-color: var(--sui-selected-background-color);
+      color: var(--sui-color-text-strong);
+      background-color: var(--sui-color-background-selected);
     }
 
     // Disabled items are dimmed and made unclickable by the global styles
     & > .row:hover {
-      color: var(--sui-highlight-foreground-color);
-      background-color: var(--sui-hover-background-color);
+      color: var(--sui-color-text-strong);
+      background-color: var(--sui-color-background-hover);
     }
 
     & > .row:active {
-      background-color: var(--sui-active-background-color);
+      background-color: var(--sui-color-background-active);
     }
 
     // Pointing at an item in a read-only tree gives no feedback, as it can’t be selected. A parent
@@ -225,7 +225,7 @@
       cursor: default;
 
       &:is(:hover, :active) {
-        color: var(--sui-tree-foreground-color);
+        color: var(--sui-tree-color);
         background-color: transparent;
       }
 
@@ -237,8 +237,8 @@
     :global([role='tree'][aria-readonly='true'])
       &[aria-selected='true']
       > .row:is(:hover, :active) {
-      color: var(--sui-highlight-foreground-color);
-      background-color: var(--sui-selected-background-color);
+      color: var(--sui-color-text-strong);
+      background-color: var(--sui-color-background-selected);
     }
 
     &[aria-expanded='true'] > .row > .chevron {
@@ -257,9 +257,9 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    border-radius: var(--sui-tree-item-border-radius, var(--sui-option-border-radius, 4px));
-    padding: var(--sui-tree-item-padding, var(--sui-option-padding, 0 8px));
-    min-height: var(--sui-tree-item-height, var(--sui-option-height));
+    border-radius: var(--sui-tree-item-border-radius);
+    padding: var(--sui-tree-item-padding);
+    min-height: var(--sui-tree-item-height);
     cursor: pointer;
     transition: background-color 200ms;
   }
@@ -270,11 +270,9 @@
     align-items: center;
     justify-content: center;
     // The indent goes on the chevron rather than the row, so the row keeps its own padding
-    margin-inline-start: calc(
-      (var(--sui-tree-item-level, 1) - 1) * var(--sui-tree-item-indent, 16px)
-    );
-    width: var(--sui-tree-item-chevron-size, 24px);
-    height: var(--sui-tree-item-chevron-size, 24px);
+    margin-inline-start: calc((var(--sui-tree-item-level, 1) - 1) * var(--sui-tree-item-indent));
+    width: 24px;
+    height: 24px;
     transition: transform 200ms;
   }
 

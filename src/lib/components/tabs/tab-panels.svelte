@@ -28,7 +28,7 @@
   .tab-panels {
     flex: auto;
     display: flex;
-    gap: var(--sui-tab-panels-gap, 16px);
+    gap: 16px;
     overflow: hidden;
     scroll-snap-type: x mandatory;
 

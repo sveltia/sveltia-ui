@@ -179,10 +179,10 @@
     &:hover {
       :global {
         button {
-          background-color: var(--sui-hover-background-color);
+          background-color: var(--sui-color-background-hover);
 
           &[aria-checked='true'] {
-            background-color: var(--sui-primary-accent-color-light);
+            background-color: var(--sui-color-accent-hover);
           }
         }
       }
@@ -191,10 +191,10 @@
     &:active {
       :global {
         button {
-          background-color: var(--sui-active-background-color);
+          background-color: var(--sui-color-background-active);
 
           &[aria-checked='true'] {
-            background-color: var(--sui-primary-accent-color-dark);
+            background-color: var(--sui-color-accent-active);
           }
         }
       }
@@ -207,31 +207,24 @@
         justify-content: center;
         overflow: hidden;
         margin: 0 !important;
-        border-width: var(--sui-checkbox-border-width, 1.5px);
+        border-width: 1.5px;
         border-color: var(--sui-checkbox-border-color);
         border-radius: var(--sui-checkbox-border-radius);
         padding: 0;
         width: var(--sui-checkbox-height);
         height: var(--sui-checkbox-height);
-        color: var(--sui-primary-accent-text-color);
         background-color: var(--sui-checkbox-background-color);
         transition: all 200ms;
 
         &[aria-checked='true'] {
-          border-color: var(--sui-checkbox-border-color-checked, var(--sui-primary-accent-color));
-          color: var(
-            --sui-checkbox-foreground-color-checked,
-            var(--sui-primary-accent-color-inverted)
-          );
-          background-color: var(
-            --sui-checkbox-background-color-checked,
-            var(--sui-primary-accent-color)
-          );
+          border-color: var(--sui-checkbox-border-color-checked, var(--sui-color-accent-border));
+          color: var(--sui-color-on-accent);
+          background-color: var(--sui-checkbox-background-color-checked, var(--sui-color-accent));
         }
 
         &[aria-invalid='true'] {
-          border-color: var(--sui-error-border-color);
-          color: var(--sui-error-foreground-color);
+          border-color: var(--sui-color-error-border);
+          color: var(--sui-color-error-text);
         }
 
         &[aria-checked='true'][aria-invalid='true'] {
@@ -261,9 +254,9 @@
 
         // An error still shows in its own colour
         :global(button[aria-checked='true']:not([aria-invalid='true'])) {
-          border-color: var(--sui-readonly-accent-color);
-          color: var(--sui-readonly-accent-color-inverted);
-          background-color: var(--sui-readonly-accent-color);
+          border-color: var(--sui-color-readonly-accent);
+          color: var(--sui-color-on-readonly-accent);
+          background-color: var(--sui-color-readonly-accent);
         }
       }
     }

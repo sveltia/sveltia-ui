@@ -438,9 +438,9 @@
     width: auto;
     height: auto;
     background-color: transparent;
-    font-family: var(--sui-font-family-default);
-    font-size: var(--sui-font-size-default);
-    font-weight: var(--sui-font-weight-normal, normal);
+    font-family: var(--sui-font-family-body);
+    font-size: var(--sui-font-size-md);
+    font-weight: var(--sui-font-weight-normal);
     text-align: center;
     pointer-events: none;
     -webkit-user-select: none;

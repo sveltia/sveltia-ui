@@ -304,21 +304,21 @@
       align-items: center;
       width: 24px;
       height: 24px;
-      font-size: var(--sui-font-size-small);
+      font-size: var(--sui-font-size-sm);
 
       &.weekday {
-        color: var(--sui-secondary-foreground-color);
+        color: var(--sui-color-text-secondary);
       }
 
       &.other-month {
-        color: var(--sui-tertiary-foreground-color);
+        color: var(--sui-color-text-tertiary);
       }
 
       // Today is marked with a ring so it isn’t mistaken for the selected day, which is filled
       &.today :global(button) {
         border-width: 1px;
-        border-color: var(--sui-primary-accent-color);
-        color: var(--sui-primary-accent-color-text);
+        border-color: var(--sui-color-accent-border);
+        color: var(--sui-color-accent-text);
       }
 
       :global {
@@ -330,17 +330,17 @@
           border-radius: 50%;
 
           &:hover {
-            background-color: var(--sui-hover-background-color);
+            background-color: var(--sui-color-background-hover);
           }
 
           &:focus {
             border-width: 1px;
-            border-color: var(--sui-primary-accent-color-light);
+            border-color: var(--sui-color-accent-border);
           }
 
           &[aria-selected='true'] {
-            color: var(--sui-highlight-foreground-color);
-            background-color: var(--sui-primary-accent-color);
+            color: var(--sui-color-on-accent);
+            background-color: var(--sui-color-accent);
           }
         }
       }
@@ -350,7 +350,7 @@
   .footer {
     :global {
       button {
-        font-size: var(--sui-font-size-small);
+        font-size: var(--sui-font-size-sm);
       }
     }
   }

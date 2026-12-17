@@ -77,20 +77,20 @@
 
     &[aria-invalid='true'] {
       span {
-        background-color: var(--sui-error-border-color) !important;
+        background-color: var(--sui-color-error-border) !important;
       }
     }
 
     &:hover {
       &[aria-checked='false'] {
         span {
-          background-color: var(--sui-hover-background-color);
+          background-color: var(--sui-color-background-hover);
         }
       }
 
       &[aria-checked='true'] {
         span {
-          background-color: var(--sui-primary-accent-color-light);
+          background-color: var(--sui-color-accent-hover);
         }
       }
     }
@@ -98,13 +98,13 @@
     &:active {
       &[aria-checked='false'] {
         span {
-          background-color: var(--sui-active-background-color);
+          background-color: var(--sui-color-background-active);
         }
       }
 
       &[aria-checked='true'] {
         span {
-          background-color: var(--sui-primary-accent-color-dark);
+          background-color: var(--sui-color-accent-active);
         }
       }
     }
@@ -119,13 +119,13 @@
 
     &[aria-checked='true'] {
       span {
-        background-color: var(--sui-primary-accent-color);
+        background-color: var(--sui-color-accent);
         border-color: transparent;
 
         &::before {
           --translateX: var(--sui-checkbox-height) * 2 - var(--sui-checkbox-height);
-          border-color: var(--sui-primary-accent-color);
-          background-color: var(--sui-primary-accent-color-inverted);
+          border-color: var(--sui-color-accent);
+          background-color: var(--sui-color-on-accent);
         }
 
         &:dir(ltr) {
@@ -154,11 +154,11 @@
         }
 
         &[aria-checked='true'] span {
-          background-color: var(--sui-readonly-accent-color);
+          background-color: var(--sui-color-readonly-accent);
 
           &::before {
-            border-color: var(--sui-readonly-accent-color);
-            background-color: var(--sui-readonly-accent-color-inverted);
+            border-color: var(--sui-color-readonly-accent);
+            background-color: var(--sui-color-on-readonly-accent);
           }
         }
       }

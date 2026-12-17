@@ -318,7 +318,7 @@
     border-radius: var(--sui-textbox-border-radius) !important;
     padding: var(--sui-textbox-multiline-padding);
     min-height: 120px;
-    color: var(--sui-textbox-foreground-color);
+    color: var(--sui-textbox-color);
     background-color: var(--sui-textbox-background-color);
     font-family: var(--sui-textbox-font-family);
     font-size: var(--sui-textbox-font-size);
@@ -349,7 +349,7 @@
     }
 
     &:focus {
-      color: var(--sui-textbox-foreground-color-focus, var(--sui-textbox-foreground-color));
+      color: var(--sui-textbox-color);
       background-color: var(
         --sui-textbox-background-color-focus,
         var(--sui-textbox-background-color)
@@ -357,14 +357,14 @@
     }
 
     &[aria-invalid='true'] {
-      border-color: var(--sui-error-border-color);
+      border-color: var(--sui-color-error-border);
     }
 
     // Read-only like a `<TextInput>`, so it doesn’t look editable: dimmed text on a dimmed
     // background, still selectable to copy from
     &[aria-readonly='true'] {
-      color: var(--sui-secondary-foreground-color);
-      background-color: var(--sui-disabled-background-color);
+      color: var(--sui-color-text-secondary);
+      background-color: var(--sui-color-background-disabled);
     }
 
     :global {
@@ -414,7 +414,7 @@
           position: absolute;
           inset-block-start: calc((1lh - 1em) / 2);
           inset-inline-start: 0;
-          border: var(--sui-checkbox-border-width, 1.5px) solid var(--sui-checkbox-border-color);
+          border: 1.5px solid var(--sui-checkbox-border-color);
           border-radius: var(--sui-checkbox-border-radius);
           width: 1em;
           height: 1em;
@@ -425,11 +425,8 @@
 
         &.checked {
           &::before {
-            border-color: var(--sui-checkbox-border-color-checked, var(--sui-primary-accent-color));
-            background-color: var(
-              --sui-checkbox-background-color-checked,
-              var(--sui-primary-accent-color)
-            );
+            border-color: var(--sui-checkbox-border-color-checked, var(--sui-color-accent-border));
+            background-color: var(--sui-checkbox-background-color-checked, var(--sui-color-accent));
           }
 
           // Check mark
@@ -439,10 +436,7 @@
             inset-inline-start: 0.35em;
             border-width: 0 2px 2px 0;
             border-style: solid;
-            border-color: var(
-              --sui-checkbox-foreground-color-checked,
-              var(--sui-primary-accent-color-inverted)
-            );
+            border-color: var(--sui-color-on-accent);
             width: 0.3em;
             height: 0.55em;
             content: '';
@@ -458,7 +452,7 @@
         padding-block: 8px;
         padding-inline-start: 56px;
         padding-inline-end: 8px;
-        background-color: var(--sui-code-background-color);
+        background-color: var(--sui-color-background-code);
         overflow-x: auto;
         white-space: pre;
 
@@ -478,8 +472,8 @@
           content: attr(data-gutter);
           padding: 8px;
           min-width: 40px;
-          color: var(--sui-tertiary-foreground-color);
-          background-color: var(--sui-tertiary-background-color);
+          color: var(--sui-color-text-tertiary);
+          background-color: var(--sui-color-background-tertiary);
           text-align: end;
         }
       }
@@ -515,12 +509,12 @@
       }
 
       th {
-        background-color: var(--sui-secondary-background-color);
+        background-color: var(--sui-color-background-secondary);
       }
 
       // Several cells selected at once are highlighted instead of the text
       :is(th, td).selected {
-        background-color: var(--sui-selected-background-color);
+        background-color: var(--sui-color-background-selected);
       }
 
       .table-selection ::selection {
@@ -534,7 +528,7 @@
 
         // Selected with a click, to be deleted; see `HorizontalRuleExtension`
         &.selected {
-          outline: 2px solid var(--sui-primary-accent-color);
+          outline: 2px solid var(--sui-color-accent-border);
           outline-offset: 4px;
         }
 

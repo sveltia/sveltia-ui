@@ -51,7 +51,7 @@
   .table-row,
   .grid-row {
     display: table-row;
-    height: var(--sui-primary-row-height);
+    height: var(--sui-row-primary-height);
   }
 
   .table-col-header,
@@ -64,6 +64,6 @@
   .table-row-header,
   .grid-row-header {
     display: table-cell;
-    height: var(--sui-secondary-row-height);
+    height: var(--sui-row-secondary-height);
   }
 </style>

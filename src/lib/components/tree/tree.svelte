@@ -85,13 +85,13 @@
     flex-direction: column;
     margin: var(--sui-focus-ring-width);
     border-width: var(--sui-tree-border-width, 1px);
-    border-style: var(--sui-tree-border-style, solid);
-    border-color: var(--sui-tree-border-color, var(--sui-secondary-border-color));
-    border-radius: var(--sui-tree-border-radius, 4px);
+    border-style: solid;
+    border-color: var(--sui-tree-border-color);
+    border-radius: var(--sui-tree-border-radius);
     padding: var(--sui-tree-padding, 4px);
-    min-width: var(--sui-tree-min-width, calc(var(--sui-option-height) * 5));
+    min-width: calc(var(--sui-option-height) * 5);
     overflow: auto;
-    color: var(--sui-tree-foreground-color, var(--sui-control-foreground-color));
+    color: var(--sui-tree-color);
     background-color: var(--sui-tree-background-color);
     font-family: var(--sui-control-font-family);
     font-size: var(--sui-control-font-size);

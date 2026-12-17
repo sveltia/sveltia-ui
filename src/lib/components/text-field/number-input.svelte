@@ -319,7 +319,7 @@
       filter: grayscale(0) opacity(1);
 
       :global(*) {
-        filter: grayscale(1) opacity(var(--sui-disabled-opacity, 0.35));
+        filter: grayscale(1) opacity(var(--sui-opacity-disabled));
       }
     }
 
@@ -351,7 +351,7 @@
         flex: none;
         margin: 0 !important;
         border-width: 0;
-        border-radius: 3px;
+        border-radius: calc(var(--sui-border-radius-md) - 1px);
         padding: 0;
         width: 100%;
         height: 50%;

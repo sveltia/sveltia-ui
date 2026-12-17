@@ -140,8 +140,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      width: var(--sui-button-medium-height);
-      height: var(--sui-button-medium-height);
+      width: var(--sui-button-md-height);
+      height: var(--sui-button-md-height);
     }
 
     :global {
@@ -157,7 +157,7 @@
         inset-inline-end: 0;
         z-index: 2;
         margin: 0 !important;
-        height: var(--sui-button-medium-height);
+        height: var(--sui-button-md-height);
       }
 
       .label {
@@ -168,7 +168,7 @@
 
       input {
         z-index: 1;
-        padding: 0 var(--sui-button-medium-height) !important;
+        padding: 0 var(--sui-button-md-height) !important;
         width: 100%;
       }
     }

@@ -166,14 +166,14 @@
 
     &:hover :global {
       button {
-        background-color: var(--sui-hover-background-color);
+        background-color: var(--sui-color-background-hover);
 
         &[aria-checked='true'] {
-          border-color: var(--sui-primary-accent-color-light);
-          color: var(--sui-primary-accent-color-text);
+          border-color: var(--sui-color-accent-border);
+          color: var(--sui-color-accent-text);
 
           &::before {
-            background-color: var(--sui-primary-accent-color-light);
+            background-color: var(--sui-color-accent-border);
           }
         }
       }
@@ -181,11 +181,11 @@
 
     &:active :global {
       button {
-        background-color: var(--sui-active-background-color);
+        background-color: var(--sui-color-background-active);
 
         &[aria-checked='true'] {
-          border-color: var(--sui-primary-accent-color-dark);
-          color: var(--sui-primary-accent-color-dark);
+          border-color: var(--sui-color-accent-border);
+          color: var(--sui-color-accent-text);
         }
       }
     }
@@ -210,14 +210,14 @@
           border-radius: var(--sui-checkbox-height);
           width: calc(var(--sui-checkbox-height) - 7px);
           height: calc(var(--sui-checkbox-height) - 7px);
-          background-color: var(--sui-primary-accent-color);
+          background-color: var(--sui-color-accent-border);
           opacity: 0;
           transition: all 200ms;
           will-change: opacity;
         }
 
         &[aria-checked='true'] {
-          border-color: var(--sui-primary-accent-color);
+          border-color: var(--sui-color-accent-border);
 
           &::before {
             opacity: 1;
@@ -243,11 +243,11 @@
       }
 
       :global(button[aria-checked='true']) {
-        border-color: var(--sui-readonly-accent-color);
+        border-color: var(--sui-color-readonly-accent);
       }
 
       :global(button[aria-checked='true']::before) {
-        background-color: var(--sui-readonly-accent-color);
+        background-color: var(--sui-color-readonly-accent);
       }
     }
   }

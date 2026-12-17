@@ -199,11 +199,11 @@
   header {
     flex: none;
     padding: 16px 32px;
-    border-bottom: 1px solid var(--sui-secondary-border-color);
-    background-color: var(--sui-secondary-background-color);
+    border-bottom: 1px solid var(--sui-color-border-secondary);
+    background-color: var(--sui-color-background-secondary);
 
     h1 {
-      font-size: var(--sui-font-size-large);
+      font-size: var(--sui-font-size-lg);
 
       a {
         color: inherit;
@@ -222,13 +222,13 @@
     overflow-y: auto;
     padding: 0;
     width: 320px;
-    background-color: var(--sui-secondary-background-color);
+    background-color: var(--sui-color-background-secondary);
 
     section {
       padding: 32px;
 
       &:not(:first-child) {
-        border-top: 1px solid var(--sui-secondary-border-color);
+        border-top: 1px solid var(--sui-color-border-secondary);
       }
 
       h2 {

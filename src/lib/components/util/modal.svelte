@@ -556,7 +556,7 @@
     max-width: 100dvw;
     height: 100dvh;
     max-height: 100dvh;
-    color: var(--sui-primary-foreground-color);
+    color: var(--sui-color-text);
     background: transparent;
     -webkit-user-select: none;
     user-select: none;

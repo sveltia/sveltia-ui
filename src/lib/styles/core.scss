@@ -32,7 +32,7 @@
   }
 
   ::selection {
-    background-color: var(--sui-primary-accent-color-translucent-light);
+    background-color: var(--sui-color-accent-translucent-light);
   }
 
   * {
@@ -46,64 +46,29 @@
 
   :focus-visible {
     outline-color: var(--sui-focus-ring-color);
-    outline-offset: var(--sui-focus-ring-offset, 0);
+    outline-offset: var(--sui-focus-ring-offset);
     z-index: 2;
   }
 
-  h1 {
-    margin: var(--sui-h1-margin, var(--sui-heading-margin));
-    font-size: var(--sui-h1-font-size, 34px);
-    font-family: var(--sui-h1-font-family, var(--sui-heading-font-family));
-    font-weight: var(--sui-h1-font-weight, var(--sui-heading-font-weight));
-    line-height: var(--sui-h1-line-height, var(--sui-heading-line-height));
+  :is(h1, h2, h3, h4, h5, h6) {
+    margin: var(--sui-heading-margin);
+    font-family: var(--sui-font-family-heading);
+    font-weight: var(--sui-heading-font-weight);
+    line-height: var(--sui-heading-line-height);
   }
 
-  h2 {
-    margin: var(--sui-h2-margin, var(--sui-heading-margin));
-    font-size: var(--sui-h2-font-size, 30px);
-    font-family: var(--sui-h2-font-family, var(--sui-heading-font-family));
-    font-weight: var(--sui-h2-font-weight, var(--sui-heading-font-weight));
-    line-height: var(--sui-h2-line-height, var(--sui-heading-line-height));
-  }
-
-  h3 {
-    margin: var(--sui-h3-margin, var(--sui-heading-margin));
-    font-size: var(--sui-h3-font-size, 26px);
-    font-family: var(--sui-h3-font-family, var(--sui-heading-font-family));
-    font-weight: var(--sui-h3-font-weight, var(--sui-heading-font-weight));
-    line-height: var(--sui-h3-line-height, var(--sui-heading-line-height));
-  }
-
-  h4 {
-    margin: var(--sui-h4-margin, var(--sui-heading-margin));
-    font-size: var(--sui-h4-font-size, 22px);
-    font-family: var(--sui-h4-font-family, var(--sui-heading-font-family));
-    font-weight: var(--sui-h4-font-weight, var(--sui-heading-font-weight));
-    line-height: var(--sui-h4-line-height, var(--sui-heading-line-height));
-  }
-
-  h5 {
-    margin: var(--sui-h5-margin, var(--sui-heading-margin));
-    font-size: var(--sui-h5-font-size, 18px);
-    font-family: var(--sui-h5-font-family, var(--sui-heading-font-family));
-    font-weight: var(--sui-h5-font-weight, var(--sui-heading-font-weight));
-    line-height: var(--sui-h5-line-height, var(--sui-heading-line-height));
-  }
-
-  h6 {
-    margin: var(--sui-h6-margin, var(--sui-heading-margin));
-    font-size: var(--sui-h6-font-size, 14px);
-    font-family: var(--sui-h6-font-family, var(--sui-heading-font-family));
-    font-weight: var(--sui-h6-font-weight, var(--sui-heading-font-weight));
-    line-height: var(--sui-h6-line-height, var(--sui-heading-line-height));
+  @each $level, $size in (1: 34px, 2: 30px, 3: 26px, 4: 22px, 5: 18px, 6: 14px) {
+    h#{$level} {
+      font-size: $size;
+    }
   }
 
   strong {
-    font-weight: var(--sui-font-weight-bold, bold);
+    font-weight: var(--sui-font-weight-bold);
   }
 
   a {
-    color: var(--sui-primary-accent-color-text);
+    color: var(--sui-color-accent-text);
     text-decoration: none;
     text-underline-offset: 2px;
 
@@ -118,7 +83,7 @@
 
   :is(p, ul, ol, dl) {
     margin: var(--sui-paragraph-margin) 0;
-    line-height: var(--sui-line-height-comfortable);
+    line-height: var(--sui-line-height-relaxed);
   }
 
   :is(ul, ol) {
@@ -126,8 +91,8 @@
   }
 
   :is(code, pre) {
-    border-radius: 4px;
-    background-color: var(--sui-code-background-color);
+    border-radius: var(--sui-border-radius-md);
+    background-color: var(--sui-color-background-code);
     font-family: var(--sui-font-family-monospace);
     font-size: var(--sui-font-size-monospace);
     vertical-align: -0.05em;
@@ -135,7 +100,7 @@
 
   pre {
     padding: 8px;
-    line-height: var(--sui-line-height-compact);
+    line-height: var(--sui-line-height-normal);
     -webkit-user-select: text;
     user-select: text;
   }
@@ -214,7 +179,7 @@
     pointer-events: none;
     -webkit-user-select: none;
     user-select: none;
-    filter: grayscale(1) opacity(var(--sui-disabled-opacity, 0.35));
+    filter: grayscale(1) opacity(var(--sui-opacity-disabled));
 
     * {
       filter: grayscale(0) opacity(1); // Maintain the opacity on child nodes

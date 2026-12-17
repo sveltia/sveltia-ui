@@ -1,6 +1,8 @@
+import { createRawSnippet, mount, unmount } from 'svelte';
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { html, text } from '../../test-utils/snippets.js';
+import Button from '../button/button.svelte';
 import Toolbar from './toolbar.svelte';
 
 it('renders a horizontal toolbar by default', async () => {
@@ -88,3 +90,28 @@ it('moves the widgets that don’t fit to another column of a vertical toolbar w
   expect(parseFloat(getComputedStyle(element).minWidth)).toBeGreaterThan(0);
   expect(element.scrollHeight).toBe(element.clientHeight);
 });
+
+it.each(/** @type {const} */ (['primary', 'secondary']))(
+  'doesn’t keep the text color for the accent on a pressed %s button',
+  async (variant) => {
+    const children = createRawSnippet(() => ({
+      // eslint-disable-next-line jsdoc/require-jsdoc
+      render: () => '<div></div>',
+      // eslint-disable-next-line jsdoc/require-jsdoc
+      setup: (target) => {
+        const button = mount(Button, { target, props: { label: 'Bold', variant, pressed: true } });
+
+        return () => {
+          unmount(button);
+        };
+      },
+    }));
+
+    const screen = await render(Toolbar, { children });
+    const button = screen.getByRole('button', { name: 'Bold' }).element();
+    const toolbar = screen.getByRole('toolbar').element();
+
+    // The toolbar replaces the accent background, so the button takes the color of the toolbar
+    await expect.poll(() => getComputedStyle(button).color).toBe(getComputedStyle(toolbar).color);
+  },
+);

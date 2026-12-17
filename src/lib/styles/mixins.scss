@@ -1,6 +1,22 @@
 // Shared component style mixins. Components load this with `@use '../../styles/mixins';`; it emits
 // no CSS on its own.
 
+@use "sass:map";
+
+// Get the abbreviation of a size used in the names of the design tokens, e.g. `sm` for `small`.
+// `full` has none.
+@function size-token($size) {
+  $tokens: (
+    "x-small": "xs",
+    "small": "sm",
+    "medium": "md",
+    "large": "lg",
+    "x-large": "xl",
+  );
+
+  @return map.get($tokens, $size) or $size;
+}
+
 // Make a field stretch to fill its container when the `flex` prop is set. The `display` is repeated
 // to avoid Tailwind `.flex` class collisions.
 @mixin flex-stretch($display: inline-flex) {
@@ -50,24 +66,24 @@
   border-color: var(--sui-textbox-border-color);
   border-radius: var(--sui-textbox-border-radius);
   padding: var(--sui-textbox-#{$line-mode}-padding);
-  color: var(--sui-textbox-foreground-color);
+  color: var(--sui-textbox-color);
   background-color: var(--sui-textbox-background-color);
   font-family: var(--sui-textbox-font-family);
   font-size: var(--sui-textbox-font-size);
   line-height: var(--sui-textbox-#{$line-mode}-line-height);
-  font-weight: var(--sui-textbox-font-weight, var(--sui-font-weight-normal, normal));
+  font-weight: var(--sui-textbox-font-weight, var(--sui-font-weight-normal));
   letter-spacing: var(--sui-textbox-letter-spacing, normal);
   transition: all 200ms;
 
   @if $text-formatting {
     text-align: var(--sui-textbox-text-align, start);
     text-indent: var(--sui-textbox-text-indent, 0);
-    text-transform: var(--sui-textbox-text-transform, none);
-    word-spacing: var(--sui-word-spacing-normal, normal);
+    text-transform: none;
+    word-spacing: var(--sui-word-spacing-normal);
   }
 
   &:focus {
-    color: var(--sui-textbox-foreground-color-focus, var(--sui-textbox-foreground-color));
+    color: var(--sui-textbox-color);
     background-color: var(
       --sui-textbox-background-color-focus,
       var(--sui-textbox-background-color)
@@ -75,19 +91,19 @@
   }
 
   &[aria-invalid="true"] {
-    border-color: var(--sui-error-border-color);
+    border-color: var(--sui-color-error-border);
   }
 }
 
 // The read-only and disabled states of a single-line text box, e.g. `<TextInput>`.
 @mixin textbox-disabled {
   &:read-only {
-    color: var(--sui-secondary-foreground-color);
+    color: var(--sui-color-text-secondary);
     border-color: var(--sui-textbox-border-color) !important;
   }
 
   &:is(:disabled, :read-only) {
-    background-color: var(--sui-disabled-background-color);
+    background-color: var(--sui-color-background-disabled);
   }
 }
 
@@ -104,13 +120,13 @@
 
   &:last-child {
     border-start-start-radius: 0;
-    border-start-end-radius: 4px;
-    border-end-end-radius: 4px;
+    border-start-end-radius: var(--sui-border-radius-md);
+    border-end-end-radius: var(--sui-border-radius-md);
     border-end-start-radius: 0;
   }
 
   .icon {
-    font-size: var(--sui-font-size-xx-large);
+    font-size: var(--sui-font-size-2xl);
   }
 }
 
@@ -127,8 +143,8 @@
 
 // The translucent, blurred and shadowed surface of a floating panel, like a `<Popup>`.
 @mixin popup-surface {
-  color: var(--sui-primary-foreground-color);
-  background-color: var(--sui-secondary-background-color-translucent);
+  color: var(--sui-color-text);
+  background-color: var(--sui-color-background-secondary-translucent);
   box-shadow: 0 8px 16px var(--sui-popup-shadow-color);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
@@ -138,14 +154,14 @@
 // or `menu`.
 @mixin popup-border($widget: listbox) {
   border-width: var(--sui-#{$widget}-border-width, 1px);
-  border-style: var(--sui-#{$widget}-border-style, solid);
-  border-color: var(--sui-#{$widget}-border-color, var(--sui-secondary-border-color));
-  border-radius: var(--sui-#{$widget}-border-radius, 4px);
+  border-style: solid;
+  border-color: var(--sui-#{$widget}-border-color, var(--sui-color-border-secondary));
+  border-radius: var(--sui-#{$widget}-border-radius, var(--sui-border-radius-md));
 }
 
 // The reset of a borderless, transparent `<button>` with the control font, like a `<Button>` or
 // `<Switch>`. `$color` is the foreground colour.
-@mixin button-reset($color: var(--sui-control-foreground-color)) {
+@mixin button-reset($color: var(--sui-control-color)) {
   margin: var(--sui-focus-ring-width);
   border-width: 0;
   border-style: solid;
@@ -157,7 +173,7 @@
   font-family: var(--sui-control-font-family);
   font-size: var(--sui-control-font-size);
   line-height: var(--sui-control-line-height);
-  font-weight: var(--sui-font-weight-normal, normal);
+  font-weight: var(--sui-font-weight-normal);
   text-align: start;
   cursor: pointer;
 }
@@ -172,7 +188,7 @@
   // 24px minimum (WCAG 2.5.8) even without a label
   min-width: 24px;
   min-height: 24px;
-  color: var(--sui-control-foreground-color);
+  color: var(--sui-control-color);
   font-family: var(--sui-control-font-family);
   font-size: var(--sui-control-font-size);
   line-height: var(--sui-control-line-height);
@@ -211,7 +227,7 @@
 
     :global {
       :is(.#{$prefix}-col-header, .#{$prefix}-row-header, .#{$prefix}-cell) {
-        border: 1px solid var(--sui-secondary-border-color);
+        border: 1px solid var(--sui-color-border-secondary);
         padding: 8px 8px;
       }
     }
@@ -232,9 +248,9 @@
   [role="columnheader"] {
     display: table-cell;
     padding: 8px;
-    color: var(--sui-secondary-foreground-color);
-    background-color: var(--sui-secondary-background-color);
-    font-size: var(--sui-font-size-default);
+    color: var(--sui-color-text-secondary);
+    background-color: var(--sui-color-background-secondary);
+    font-size: var(--sui-font-size-md);
     text-align: start;
     @content;
   }

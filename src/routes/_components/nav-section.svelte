@@ -53,9 +53,9 @@
   h3 {
     margin: 0 0 8px;
     padding: 0 0 4px;
-    color: var(--sui-tertiary-foreground-color);
+    color: var(--sui-color-text-tertiary);
     font-size: 14px;
-    font-weight: var(--sui-font-weight-normal, normal);
+    font-weight: var(--sui-font-weight-normal);
     text-transform: uppercase;
     letter-spacing: 0.1ex;
   }
@@ -72,7 +72,7 @@
   }
 
   [aria-current='page'] {
-    font-weight: var(--sui-font-weight-bold, bold);
+    font-weight: var(--sui-font-weight-bold);
     text-decoration: underline;
   }
 </style>

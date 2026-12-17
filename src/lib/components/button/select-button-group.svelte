@@ -49,11 +49,11 @@
       button {
         margin: 0 !important;
         border-radius: 0 !important;
-        color: var(--sui-primary-foreground-color);
+        color: var(--sui-color-text);
 
         &:first-child {
-          border-start-start-radius: 4px !important;
-          border-end-start-radius: 4px !important;
+          border-start-start-radius: var(--sui-border-radius-md) !important;
+          border-end-start-radius: var(--sui-border-radius-md) !important;
         }
 
         &:not(:first-child) {
@@ -61,18 +61,18 @@
         }
 
         &:last-child {
-          border-start-end-radius: 4px !important;
-          border-end-end-radius: 4px !important;
+          border-start-end-radius: var(--sui-border-radius-md) !important;
+          border-end-end-radius: var(--sui-border-radius-md) !important;
         }
 
         &[aria-checked='true'] {
-          color: var(--sui-highlight-foreground-color);
-          background-color: var(--sui-selected-background-color);
+          color: var(--sui-color-text-strong);
+          background-color: var(--sui-color-background-selected);
         }
       }
 
       &[aria-invalid='true'] button {
-        border-color: var(--sui-error-border-color);
+        border-color: var(--sui-color-error-border);
       }
 
       // Maintain the border opacity
@@ -80,7 +80,7 @@
         filter: grayscale(0) opacity(1);
 
         * {
-          filter: grayscale(1) opacity(var(--sui-disabled-opacity, 0.35));
+          filter: grayscale(1) opacity(var(--sui-opacity-disabled));
         }
       }
 

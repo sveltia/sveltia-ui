@@ -1,422 +1,381 @@
-@mixin light-theme {
-  color-scheme: light;
-  --sui-foreground-color-1-hsl: var(--sui-base-hue) 5% 5%; // highlight
-  --sui-foreground-color-2-hsl: var(--sui-base-hue) 5% 25%; // primary
-  --sui-foreground-color-3-hsl: var(--sui-base-hue) 5% 35%; // secondary
-  --sui-foreground-color-4-hsl: var(--sui-base-hue) 5% 45%; // tertiary
-  --sui-foreground-color-5-hsl: var(--sui-base-hue) 5% 65%; // disabled
-  --sui-background-color-1-hsl: var(--sui-base-hue) 5% 100%; // content/input
-  --sui-background-color-2-hsl: var(--sui-base-hue) 5% 98%; // primary
-  --sui-background-color-3-hsl: var(--sui-base-hue) 5% 95%; // secondary
-  --sui-background-color-4-hsl: var(--sui-base-hue) 5% 92%; // tertiary/disabled
-  --sui-background-color-5-hsl: var(--sui-base-hue) 5% 84%; // highlight
-  --sui-border-color-1-hsl: var(--sui-base-hue) 5% 60%; // control
-  --sui-border-color-2-hsl: var(--sui-base-hue) 5% 72%; // primary
-  --sui-border-color-3-hsl: var(--sui-base-hue) 5% 80%; // secondary
-  --sui-shadow-color: var(--sui-base-hue) 10% 0%;
-  // Accents
-  --sui-primary-accent-color-text: hsl(var(--sui-base-hue) 80% 40%);
-  --sui-primary-accent-color-light: hsl(var(--sui-base-hue) 80% 45%);
-  --sui-primary-accent-color: hsl(var(--sui-base-hue) 80% 40%);
-  --sui-primary-accent-color-dark: hsl(var(--sui-base-hue) 80% 35%);
-  --sui-primary-accent-color-inverted: hsl(var(--sui-base-hue) 10% 100%); // white
-  --sui-primary-accent-color-translucent: hsl(var(--sui-base-hue) 80% 50% / 60%);
-  --sui-primary-accent-color-translucent-light: hsl(var(--sui-base-hue) 80% 50% / 40%);
-  // Alerts
-  --sui-error-color-hue: 0;
-  --sui-warning-color-hue: 40;
-  --sui-info-color-hue: 210;
-  --sui-success-color-hue: 100;
-  --sui-alert-foreground-color-saturation: 85%;
-  --sui-alert-foreground-color-lightness: 25%;
-  --sui-alert-background-color-saturation: 65%;
-  --sui-alert-background-color-lightness: 90%;
-  --sui-alert-border-color-saturation: 48%;
-  --sui-alert-border-color-lightness: 68%;
-  // Darker than the other alert borders, as it also marks invalid controls (3:1, WCAG 1.4.11)
-  --sui-error-border-color-lightness: 60%;
+// Design tokens, as CSS custom properties. The names start with a category, followed by a role and an
+// optional variant, e.g. `--sui-color-text-secondary`. The tokens of a component start with the name
+// of the component instead, and end with the CSS property they set and an optional state, e.g.
+// `--sui-button-primary-background-color-hover`.
+//
+// Everything is in the `sui.tokens` cascade layer, so a style sheet of the app can override a token
+// with a plain `:root` rule, whichever theme is active. An override has to be made on the root
+// element to be reflected in the tokens derived from it. The `sui.theme` layer, which comes after, is
+// reserved for a theme the app applies on behalf of the user, so that the style sheet still wins.
+//
+// The colours are derived from two of them, `--sui-color-accent` and `--sui-color-neutral`, and each
+// is defined for the light and dark themes at once using `light-dark()`.
+
+@use "sass:list";
+
+// Hues of the alert colours
+$status-hues: (
+  "error": 0,
+  "warning": 40,
+  "info": 210,
+  "success": 100,
+);
+
+// Relative luminance of the origin colour, in a relative colour using the `srgb-linear` colour space
+$luminance: "(0.2126 * r + 0.7152 * g + 0.0722 * b)";
+
+// Get a shade of grey of the given HSL lightness for each theme, having the hue and saturation of
+// `--sui-color-neutral`. The saturation is limited to keep a vivid colour from tinting the whole UI.
+@function neutral($light, $dark) {
+  @return "light-dark(hsl(from var(--sui-color-neutral) h min(s, 15) #{$light}), hsl(from var(--sui-color-neutral) h min(s, 15) #{$dark}))";
 }
 
-@mixin dark-theme {
-  color-scheme: dark;
-  --sui-foreground-color-1-hsl: var(--sui-base-hue) 10% 95%; // highlight
-  --sui-foreground-color-2-hsl: var(--sui-base-hue) 10% 75%; // primary
-  --sui-foreground-color-3-hsl: var(--sui-base-hue) 10% 65%; // secondary
-  --sui-foreground-color-4-hsl: var(--sui-base-hue) 10% 55%; // tertiary
-  --sui-foreground-color-5-hsl: var(--sui-base-hue) 10% 35%; // disabled
-  --sui-background-color-1-hsl: var(--sui-base-hue) 10% 8%; // content/input
-  --sui-background-color-2-hsl: var(--sui-base-hue) 10% 10%; // primary
-  --sui-background-color-3-hsl: var(--sui-base-hue) 10% 13%; // secondary
-  --sui-background-color-4-hsl: var(--sui-base-hue) 10% 16%; // tertiary/disabled
-  --sui-background-color-5-hsl: var(--sui-base-hue) 10% 26%; // highlight
-  --sui-border-color-1-hsl: var(--sui-base-hue) 10% 40%; // control
-  --sui-border-color-2-hsl: var(--sui-base-hue) 10% 24%; // primary
-  --sui-border-color-3-hsl: var(--sui-base-hue) 10% 20%; // secondary
-  --sui-shadow-color: var(--sui-base-hue) 10% 0%;
-  // Accents
-  --sui-primary-accent-color-text: hsl(var(--sui-base-hue) 100% 60%); // lighter
-  --sui-primary-accent-color-light: hsl(var(--sui-base-hue) 100% 45%);
-  --sui-primary-accent-color: hsl(var(--sui-base-hue) 100% 40%);
-  --sui-primary-accent-color-dark: hsl(var(--sui-base-hue) 100% 35%);
-  --sui-primary-accent-color-inverted: hsl(var(--sui-base-hue) 10% 100%); // white
-  --sui-primary-accent-color-translucent: hsl(var(--sui-base-hue) 80% 50% / 60%);
-  --sui-primary-accent-color-translucent-light: hsl(var(--sui-base-hue) 80% 50% / 40%);
-  // The accent itself is too dark for the ring to reach 3:1 against a toolbar (WCAG 1.4.11)
-  --sui-focus-ring-color: var(--sui-primary-accent-color-text);
-  // Alerts
-  --sui-error-color-hue: 0;
-  --sui-warning-color-hue: 40;
-  --sui-info-color-hue: 210;
-  --sui-success-color-hue: 100;
-  --sui-alert-foreground-color-saturation: 85%;
-  --sui-alert-foreground-color-lightness: 75%;
-  --sui-alert-background-color-saturation: 40%;
-  --sui-alert-background-color-lightness: 10%;
-  --sui-alert-border-color-saturation: 48%;
-  --sui-alert-border-color-lightness: 38%;
+// Darken the colour to the given luminance, if it’s lighter than that, to make it stand out on a
+// light background. Scaling the linear channels keeps the hue and gives the exact luminance, so that
+// the contrast ratio is guaranteed for any colour; limiting the lightness wouldn’t do that.
+@function limit-luminance($color, $max) {
+  $scale: "min(1, #{$max} / max(0.0001, #{$luminance}))";
+
+  @return "color(from #{$color} srgb-linear calc(r * #{$scale}) calc(g * #{$scale}) calc(b * #{$scale}))";
+}
+
+// Lighten the colour to the given luminance, if it’s darker than that, by mixing white in, to make it
+// stand out on a dark background.
+@function raise-luminance($color, $min) {
+  $ratio: "max(0, (#{$min} - #{$luminance}) / max(0.0001, 1 - #{$luminance}))";
+
+  @return "color(from #{$color} srgb-linear calc(r + (1 - r) * #{$ratio}) calc(g + (1 - g) * #{$ratio}) calc(b + (1 - b) * #{$ratio}))";
+}
+
+// Get black or white, whichever has the higher contrast against the colour. It’s always 4.5:1 or
+// higher. To be replaced with `contrast-color()` once it’s widely available.
+@function on-color($color) {
+  $channel: "clamp(0, (0.179 - #{$luminance}) * 100000, 1)";
+
+  @return "color(from #{$color} srgb-linear #{$channel} #{$channel} #{$channel})";
+}
+
+// Move the colour away from the point where its label turns from white to black, `0.179`, so that it
+// can be made lighter (`hover`) or darker (`active`) without losing the contrast of 4.5:1 against
+// the label. Only a colour having a white label can lose it by being lighter, and only one having a
+// black label by being darker; the others are left as they are.
+@function label-safe($color, $state) {
+  // 1 if the label is black
+  $is-light: "clamp(0, (#{$luminance} - 0.179) * 100000, 1)";
+
+  @if $state == "hover" {
+    @return limit-luminance($color, "(0.13 + #{$is-light})");
+  }
+
+  @return raise-luminance($color, "(0.24 * #{$is-light})");
+}
+
+// Variants of the accent colour for use on the page background. `$text` and `$border` are the
+// luminance limits for the light theme and the dark theme, and `$lightness` is the minimum HSL
+// lightness of the text in the dark theme, applied first to keep the colour vivid.
+@mixin accent-variants($text, $border, $lightness) {
+  $accent: "var(--sui-color-accent)";
+  $lighter: "hsl(from #{$accent} h s max(l, #{$lightness}))";
+
+  --sui-color-accent-text: light-dark(
+    #{limit-luminance($accent, list.nth($text, 1))},
+    #{raise-luminance($lighter, list.nth($text, 2))}
+  );
+  --sui-color-accent-border: light-dark(
+    #{limit-luminance($accent, list.nth($border, 1))},
+    #{raise-luminance($accent, list.nth($border, 2))}
+  );
 }
 
 // High-contrast variants, layered over the light and dark themes for `prefers-contrast: more` (or
 // `data-contrast="more"`). Every text colour reaches 7:1 and every control boundary 3:1 or better;
 // the translucent and faded treatments the default themes use for hierarchy are made opaque.
-@mixin high-contrast-light {
-  --sui-foreground-color-2-hsl: var(--sui-base-hue) 5% 10%; // primary, 17.5:1
-  --sui-foreground-color-3-hsl: var(--sui-base-hue) 5% 18%; // secondary, 13.7:1
-  --sui-foreground-color-4-hsl: var(--sui-base-hue) 5% 28%; // tertiary, 9.3:1
-  --sui-foreground-color-5-hsl: var(--sui-base-hue) 5% 45%; // disabled, 4.8:1
-  // The surface levels are spread further apart, so panels read as panels without relying on
-  // the faint default steps
-  --sui-background-color-3-hsl: var(--sui-base-hue) 5% 93%; // secondary
-  --sui-background-color-4-hsl: var(--sui-base-hue) 5% 88%; // tertiary/disabled
-  --sui-background-color-5-hsl: var(--sui-base-hue) 5% 70%; // highlight
-  --sui-border-color-1-hsl: var(--sui-base-hue) 5% 40%; // control, 5.8:1
-  --sui-border-color-2-hsl: var(--sui-base-hue) 5% 55%; // primary, 3.4:1
-  --sui-border-color-3-hsl: var(--sui-base-hue) 5% 65%; // secondary
-  // Accents
-  --sui-primary-accent-color-text: hsl(var(--sui-base-hue) 80% 32%); // 8:1
-  --sui-primary-accent-color-light: hsl(var(--sui-base-hue) 80% 37%);
-  --sui-primary-accent-color: hsl(var(--sui-base-hue) 80% 32%);
-  --sui-primary-accent-color-dark: hsl(var(--sui-base-hue) 80% 26%);
+@mixin high-contrast {
+  --sui-color-text: #{neutral(10, 92)}; // 17.5:1, 15.3:1
+  --sui-color-text-secondary: #{neutral(18, 85)}; // 13.7:1, 12.9:1
+  --sui-color-text-tertiary: #{neutral(28, 75)}; // 9.3:1, 9.9:1
+  --sui-color-text-disabled: #{neutral(45, 55)}; // 4.8:1, 5.4:1
+  // The surface levels are spread further apart, so panels read as panels without relying on the
+  // faint default steps. The dark theme has near-black content and input surfaces with distinctly
+  // lighter panels, the way macOS treats its own windows with Increase Contrast on
+  --sui-color-background-content: #{neutral(100, 4)};
+  --sui-color-background: #{neutral(98, 7)};
+  --sui-color-background-secondary: #{neutral(93, 12)};
+  --sui-color-background-tertiary: #{neutral(88, 18)};
+  --sui-color-background-active: #{neutral(70, 40)};
+  // Solid state backgrounds and boundaries in place of the translucent ones
+  --sui-color-background-hover: color-mix(
+    in srgb,
+    var(--sui-color-background-active) 60%,
+    transparent
+  );
+  --sui-color-background-selected: var(--sui-color-background-active);
+  --sui-color-background-secondary-translucent: var(--sui-color-background-secondary);
+  --sui-color-border-strong: #{neutral(40, 60)}; // 5.8:1, 6.4:1
+  --sui-color-border: #{neutral(55, 50)}; // 3.4:1, 4.5:1
+  --sui-color-border-secondary: #{neutral(65, 40)};
+  --sui-popup-shadow-color: rgb(0 0 0 / 70%);
+  --sui-popup-backdrop-color: rgb(0 0 0 / 60%);
+  // Accents. The fill stays put in the dark theme: lighter would lose the white label on a primary
+  // button, darker would lose the fill against the page. The text accent, also used for the focus
+  // ring, goes lighter instead.
+  --sui-color-accent: light-dark(hsl(210 80% 32%), hsl(210 100% 40%));
   // Alerts
-  --sui-alert-foreground-color-lightness: 18%;
-  --sui-alert-border-color-saturation: 55%;
-  --sui-alert-border-color-lightness: 40%;
-  --sui-error-border-color-lightness: 40%;
-  @include high-contrast-common;
-}
-
-@mixin high-contrast-dark {
-  --sui-foreground-color-2-hsl: var(--sui-base-hue) 10% 92%; // primary, 15.3:1
-  --sui-foreground-color-3-hsl: var(--sui-base-hue) 10% 85%; // secondary, 12.9:1
-  --sui-foreground-color-4-hsl: var(--sui-base-hue) 10% 75%; // tertiary, 9.9:1
-  --sui-foreground-color-5-hsl: var(--sui-base-hue) 10% 55%; // disabled, 5.4:1
-  // Near-black content and input surfaces with distinctly lighter panels, the way macOS treats
-  // its own windows with Increase Contrast on
-  --sui-background-color-1-hsl: var(--sui-base-hue) 10% 4%; // content/input
-  --sui-background-color-2-hsl: var(--sui-base-hue) 10% 7%; // primary
-  --sui-background-color-3-hsl: var(--sui-base-hue) 10% 12%; // secondary
-  --sui-background-color-4-hsl: var(--sui-base-hue) 10% 18%; // tertiary/disabled
-  --sui-background-color-5-hsl: var(--sui-base-hue) 10% 40%; // highlight
-  --sui-border-color-1-hsl: var(--sui-base-hue) 10% 60%; // control, 6.4:1
-  --sui-border-color-2-hsl: var(--sui-base-hue) 10% 50%; // primary, 4.5:1
-  --sui-border-color-3-hsl: var(--sui-base-hue) 10% 40%; // secondary, 3.1:1
-  // Accents. The fill stays put: lighter would lose the white label on a primary button, darker
-  // would lose the fill against the page. The text accent, also used for the focus ring, goes
-  // lighter instead.
-  --sui-primary-accent-color-text: hsl(var(--sui-base-hue) 100% 70%); // 8.3:1
-  // Alerts
-  --sui-alert-foreground-color-lightness: 85%;
-  --sui-alert-border-color-saturation: 55%;
-  --sui-alert-border-color-lightness: 55%;
-  @include high-contrast-common;
-}
-
-// Apply the high-contrast variant matching the active theme, however the theme was chosen
-@mixin high-contrast-themes {
-  &[data-theme="light"] {
-    @include high-contrast-light;
+  @each $status, $hue in $status-hues {
+    --sui-color-#{$status}-text: light-dark(hsl(#{$hue} 85% 18%), hsl(#{$hue} 85% 85%));
+    --sui-color-#{$status}-border: light-dark(hsl(#{$hue} 55% 40%), hsl(#{$hue} 55% 55%));
   }
 
-  &[data-theme="dark"] {
-    @include high-contrast-dark;
-  }
-
-  &:not([data-theme]) {
-    @media (prefers-color-scheme: light) {
-      @include high-contrast-light;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      @include high-contrast-dark;
-    }
-  }
-}
-
-// Shared by both high-contrast variants: solid state backgrounds and boundaries in place of the
-// translucent ones, and placeholder text at full strength
-@mixin high-contrast-common {
-  --sui-hover-background-color: hsl(var(--sui-background-color-5-hsl) / 60%);
-  --sui-selected-background-color: hsl(var(--sui-background-color-5-hsl));
-  --sui-active-background-color: hsl(var(--sui-background-color-5-hsl));
-  --sui-primary-background-color-translucent: hsl(var(--sui-background-color-2-hsl));
-  --sui-secondary-background-color-translucent: hsl(var(--sui-background-color-3-hsl));
-  --sui-tertiary-background-color-translucent: hsl(var(--sui-background-color-4-hsl));
-  --sui-popup-shadow-color: hsl(var(--sui-shadow-color) / 70%);
-  --sui-popup-backdrop-color: hsl(var(--sui-shadow-color) / 60%);
   // A text box shares the page background, so its border is what marks the field
-  --sui-textbox-border-color: hsl(var(--sui-border-color-1-hsl));
-  --sui-textbox-placeholder-foreground-color: var(--sui-tertiary-foreground-color);
+  --sui-textbox-border-color: var(--sui-color-border-strong);
+  --sui-textbox-placeholder-color: var(--sui-color-text-tertiary);
   --sui-textbox-placeholder-opacity: 1;
   // Disabled controls are dimmed less; the loss of colour still marks them
-  --sui-disabled-opacity: 0.6;
+  --sui-opacity-disabled: 0.6;
   // Dialogs and drawers get an outline, as the OS draws around its own windows
   --sui-modal-border-width: 1px;
+
+  // Contrast of 7:1 for text and 3:1 for boundaries
+  @include accent-variants((0.078, 0.395), (0.24, 0.143), 70);
 }
 
+@layer sui.tokens, sui.theme;
+
+// The colour scheme is what `light-dark()` goes by, so it’s kept out of the layer: a `color-scheme`
+// set for the page would otherwise win over the theme the user has picked.
 :global {
   :root,
   :host {
-    // Base HSL values
-    --sui-base-hue: 210;
-    // Foreground
-    --sui-highlight-foreground-color: hsl(var(--sui-foreground-color-1-hsl));
-    --sui-primary-foreground-color: hsl(var(--sui-foreground-color-2-hsl));
-    --sui-secondary-foreground-color: hsl(var(--sui-foreground-color-3-hsl));
-    --sui-tertiary-foreground-color: hsl(var(--sui-foreground-color-4-hsl));
-    --sui-disabled-foreground-color: hsl(var(--sui-foreground-color-5-hsl));
-    --sui-error-foreground-color: hsl(
-      var(--sui-error-color-hue) var(--sui-alert-foreground-color-saturation)
-        var(--sui-alert-foreground-color-lightness)
-    );
-    --sui-warning-foreground-color: hsl(
-      var(--sui-warning-color-hue) var(--sui-alert-foreground-color-saturation)
-        var(--sui-alert-foreground-color-lightness)
-    );
-    --sui-info-foreground-color: hsl(
-      var(--sui-info-color-hue) var(--sui-alert-foreground-color-saturation)
-        var(--sui-alert-foreground-color-lightness)
-    );
-    --sui-success-foreground-color: hsl(
-      var(--sui-success-color-hue) var(--sui-alert-foreground-color-saturation)
-        var(--sui-alert-foreground-color-lightness)
-    );
-    // Background
-    --sui-hover-background-color: hsl(var(--sui-background-color-5-hsl) / 35%);
-    --sui-selected-background-color: hsl(var(--sui-background-color-5-hsl) / 75%);
-    --sui-active-background-color: hsl(var(--sui-background-color-5-hsl) / 100%);
-    --sui-content-background-color: hsl(var(--sui-background-color-1-hsl));
-    --sui-code-background-color: hsl(var(--sui-background-color-3-hsl));
-    --sui-primary-background-color: hsl(var(--sui-background-color-2-hsl));
-    --sui-primary-background-color-translucent: hsl(var(--sui-background-color-2-hsl) / 80%);
-    --sui-secondary-background-color: hsl(var(--sui-background-color-3-hsl));
-    --sui-secondary-background-color-translucent: hsl(var(--sui-background-color-3-hsl) / 80%);
-    --sui-tertiary-background-color: hsl(var(--sui-background-color-4-hsl));
-    --sui-tertiary-background-color-translucent: hsl(var(--sui-background-color-4-hsl) / 80%);
-    --sui-disabled-background-color: hsl(var(--sui-background-color-4-hsl));
-    --sui-error-background-color: hsl(
-      var(--sui-error-color-hue) var(--sui-alert-background-color-saturation)
-        var(--sui-alert-background-color-lightness)
-    );
-    --sui-warning-background-color: hsl(
-      var(--sui-warning-color-hue) var(--sui-alert-background-color-saturation)
-        var(--sui-alert-background-color-lightness)
-    );
-    --sui-info-background-color: hsl(
-      var(--sui-info-color-hue) var(--sui-alert-background-color-saturation)
-        var(--sui-alert-background-color-lightness)
-    );
-    --sui-success-background-color: hsl(
-      var(--sui-success-color-hue) var(--sui-alert-background-color-saturation)
-        var(--sui-alert-background-color-lightness)
-    );
-    // Disabled controls: how far they fade (they also lose their colour)
-    --sui-disabled-opacity: 0.35;
-    // Dialog & drawer outline; none by default, drawn by the high-contrast theme
-    --sui-modal-border-width: 0;
-    // Outline
-    --sui-focus-ring-width: 2px;
-    // Opaque, so the ring reaches 3:1 against the page (WCAG 1.4.11); the offset keeps a sliver of
-    // page background between the ring and a control filled with the same accent colour
-    --sui-focus-ring-color: var(--sui-primary-accent-color);
-    --sui-focus-ring-offset: 1px;
-    // Borders
-    --sui-primary-border-color: hsl(var(--sui-border-color-2-hsl));
-    --sui-secondary-border-color: hsl(var(--sui-border-color-3-hsl));
-    --sui-error-border-color: hsl(
-      var(--sui-error-color-hue) var(--sui-alert-border-color-saturation)
-        var(--sui-error-border-color-lightness, var(--sui-alert-border-color-lightness))
-    );
-    --sui-warning-border-color: hsl(
-      var(--sui-warning-color-hue) var(--sui-alert-border-color-saturation)
-        var(--sui-alert-border-color-lightness)
-    );
-    --sui-info-border-color: hsl(
-      var(--sui-info-color-hue) var(--sui-alert-border-color-saturation)
-        var(--sui-alert-border-color-lightness)
-    );
-    --sui-success-border-color: hsl(
-      var(--sui-success-color-hue) var(--sui-alert-border-color-saturation)
-        var(--sui-alert-border-color-lightness)
-    );
-    // Shadows
-    --sui-popup-shadow-color: hsl(var(--sui-shadow-color) / 40%);
-    --sui-popup-backdrop-color: hsl(var(--sui-shadow-color) / 40%);
-    // Text
-    --sui-font-family-default: "Source Sans 3", system-ui, sans-serif;
-    --sui-font-size-xxx-large: 25px;
-    --sui-font-size-xx-large: 21px;
-    --sui-font-size-x-large: 19px;
-    --sui-font-size-large: 17px;
-    --sui-font-size-default: 15px;
-    --sui-font-size-small: 13px;
-    --sui-font-size-x-small: 11px;
-    --sui-font-weight-normal: 400;
-    --sui-font-weight-bold: 700;
-    --sui-font-family-monospace: "Noto Sans Mono", ui-monospace, monospace;
-    --sui-font-size-monospace: 0.9em;
-    --sui-line-height-default: 1.2;
-    --sui-line-height-compact: 1.4;
-    --sui-line-height-comfortable: 1.6;
-    --sui-word-spacing-normal: 1px;
-    --sui-heading-margin: 0;
-    --sui-heading-font-family: var(--sui-font-family-default);
-    --sui-heading-font-weight: 600;
-    --sui-heading-line-height: var(--sui-line-height-default);
-    --sui-paragraph-margin: 1.75em;
-    // Menu
-    --sui-menuitem-font-size: 14px;
-    // Controls
-    --sui-control-small-border-width: 1px;
-    --sui-control-small-border-radius: calc(var(--sui-control-small-height) / 8);
-    --sui-control-small-padding: 0 calc((var(--sui-control-small-height) / 5));
-    --sui-control-small-height: 24px;
-    --sui-control-medium-border-width: 1px;
-    --sui-control-medium-border-radius: calc(var(--sui-control-medium-height) / 8);
-    --sui-control-medium-padding: 0 calc((var(--sui-control-medium-height) / 4));
-    --sui-control-medium-height: 32px;
-    --sui-control-large-border-width: 1px;
-    --sui-control-large-border-radius: calc(var(--sui-control-large-height) / 8);
-    --sui-control-large-padding: 0 calc((var(--sui-control-large-height) / 3));
-    --sui-control-large-height: 40px;
-    --sui-control-border-color: hsl(var(--sui-border-color-2-hsl));
-    --sui-control-foreground-color: var(--sui-primary-foreground-color);
-    --sui-control-background-color: hsl(var(--sui-background-color-4-hsl));
-    --sui-control-font-family: var(--sui-font-family-default);
-    --sui-control-font-size: var(--sui-font-size-default);
-    --sui-control-line-height: var(--sui-line-height-compact);
-    // Button
-    --sui-button-small-border-radius: var(--sui-control-small-border-radius);
-    --sui-button-small-padding: var(--sui-control-small-padding);
-    --sui-button-small-height: var(--sui-control-small-height);
-    --sui-button-medium-border-radius: var(--sui-control-medium-border-radius);
-    --sui-button-medium-padding: var(--sui-control-medium-padding);
-    --sui-button-medium-height: var(--sui-control-medium-height);
-    --sui-button-large-border-radius: var(--sui-control-large-border-radius);
-    --sui-button-large-padding: var(--sui-control-large-padding);
-    --sui-button-large-height: var(--sui-control-large-height);
-    --sui-button-border-color: var(--sui-control-border-color);
-    --sui-button-background-color: var(--sui-control-background-color);
-    // Checkbox, radio button, switch
-    --sui-checkbox-border-radius: var(--sui-control-medium-border-radius);
-    --sui-checkbox-height: 20px;
-    --sui-checkbox-border-color: hsl(var(--sui-border-color-1-hsl));
-    --sui-checkbox-background-color: var(--sui-control-background-color);
-    // Read-only choice controls draw their checked or selected state in a neutral colour instead
-    // of the accent, so they don’t look editable while keeping full contrast
-    --sui-readonly-accent-color: var(--sui-tertiary-foreground-color);
-    --sui-readonly-accent-color-inverted: var(--sui-primary-background-color);
-    // Option & menu item
-    --sui-option-border-radius: var(--sui-control-medium-border-radius);
-    --sui-option-padding: calc((var(--sui-control-medium-height) / 6))
-      calc((var(--sui-control-medium-height) / 5));
-    --sui-option-height: var(--sui-control-medium-height);
-    // Listbox
-    --sui-listbox-border-radius: var(--sui-control-medium-border-radius);
-    --sui-listbox-border-color: var(--sui-control-border-color);
-    --sui-listbox-foreground-color: var(--sui-control-foreground-color);
-    --sui-listbox-background-color: hsl(var(--sui-background-color-1-hsl));
-    // Tree
-    --sui-tree-border-radius: var(--sui-control-medium-border-radius);
-    --sui-tree-border-color: var(--sui-control-border-color);
-    --sui-tree-foreground-color: var(--sui-control-foreground-color);
-    --sui-tree-background-color: hsl(var(--sui-background-color-1-hsl));
-    --sui-tree-item-border-radius: var(--sui-control-medium-border-radius);
-    --sui-tree-item-padding: var(--sui-option-padding);
-    --sui-tree-item-height: var(--sui-control-medium-height);
-    --sui-tree-item-indent: 16px;
-    // Textbox: singleline & multiline text fields
-    --sui-textbox-border-radius: var(--sui-control-medium-border-radius);
-    --sui-textbox-height: var(--sui-control-medium-height);
-    --sui-textbox-border-color: var(--sui-control-border-color);
-    --sui-textbox-foreground-color: var(--sui-control-foreground-color);
-    --sui-textbox-background-color: hsl(var(--sui-background-color-1-hsl));
-    --sui-textbox-font-family: var(--sui-font-family-default);
-    --sui-textbox-font-size: var(--sui-font-size-default);
-    --sui-textbox-singleline-padding: 0 8px;
-    --sui-textbox-singleline-min-width: 240px;
-    --sui-textbox-singleline-line-height: var(--sui-line-height-compact);
-    --sui-textbox-multiline-padding: 16px;
-    --sui-textbox-multiline-min-width: 480px;
-    --sui-textbox-multiline-line-height: var(--sui-line-height-comfortable);
-    // Tab
-    --sui-tab-height: var(--sui-control-medium-height);
-    --sui-tab-small-height: var(--sui-control-small-height);
-    --sui-tab-medium-height: var(--sui-control-medium-height);
-    --sui-tab-large-height: var(--sui-control-large-height);
-    // Toolbar
-    --sui-primary-toolbar-size: 56px;
-    --sui-secondary-toolbar-size: 48px;
-    --sui-bottom-navigation-height: var(--sui-primary-toolbar-size);
-    // table
-    --sui-primary-row-height: 56px;
-    --sui-secondary-row-height: 40px;
-
-    // Make controls larger on touch devices, e.g. mobile & tablet
-    @media (pointer: coarse) {
-      --sui-menuitem-height: 40px;
-      --sui-control-small-height: 32px;
-      --sui-control-medium-height: 40px;
-      --sui-control-large-height: 48px;
-      --sui-checkbox-height: 24px;
-      --sui-secondary-row-height: 48px;
-    }
-
-    @media (prefers-reduced-transparency) {
-      --sui-primary-background-color-translucent: hsl(var(--sui-background-color-2-hsl));
-      --sui-secondary-background-color-translucent: hsl(var(--sui-background-color-3-hsl));
-      --sui-tertiary-background-color-translucent: hsl(var(--sui-background-color-4-hsl));
+    // Follow the system appearance setting when the `data-theme` attribute is not set (yet)
+    &:not([data-theme]) {
+      color-scheme: light dark;
     }
 
     &[data-theme="light"] {
-      @include light-theme;
+      color-scheme: light;
     }
 
     &[data-theme="dark"] {
-      @include dark-theme;
+      color-scheme: dark;
     }
+  }
+}
 
-    // Follow the system appearance setting when the `data-theme` attribute is not set (yet)
-    &:not([data-theme]) {
-      @media (prefers-color-scheme: light) {
-        @include light-theme;
+@layer sui.tokens {
+  :global {
+    :root,
+    :host {
+      // The two colours the others are derived from
+      --sui-color-accent: light-dark(hsl(210 80% 40%), hsl(210 100% 40%));
+      --sui-color-neutral: light-dark(hsl(210 5% 50%), hsl(210 10% 50%));
+      // Text
+      --sui-color-text-strong: #{neutral(5, 95)};
+      --sui-color-text: #{neutral(25, 75)};
+      --sui-color-text-secondary: #{neutral(35, 65)};
+      --sui-color-text-tertiary: #{neutral(45, 55)};
+      --sui-color-text-disabled: #{neutral(65, 35)};
+      // Background
+      --sui-color-background-content: #{neutral(100, 8)};
+      --sui-color-background: #{neutral(98, 10)};
+      --sui-color-background-secondary: #{neutral(95, 13)};
+      --sui-color-background-tertiary: #{neutral(92, 16)};
+      --sui-color-background-active: #{neutral(84, 26)};
+      --sui-color-background-selected: color-mix(
+        in srgb,
+        var(--sui-color-background-active) 75%,
+        transparent
+      );
+      --sui-color-background-hover: color-mix(
+        in srgb,
+        var(--sui-color-background-active) 35%,
+        transparent
+      );
+      --sui-color-background-disabled: var(--sui-color-background-tertiary);
+      --sui-color-background-code: var(--sui-color-background-secondary);
+      --sui-color-background-secondary-translucent: color-mix(
+        in srgb,
+        var(--sui-color-background-secondary) 80%,
+        transparent
+      );
+      // Borders
+      --sui-color-border-strong: #{neutral(60, 40)};
+      --sui-color-border: #{neutral(72, 24)};
+      --sui-color-border-secondary: #{neutral(80, 20)};
+      // Accents. `on-accent` is for text and icons on the accent colour. `accent-text` and
+      // `accent-border` are for text and for boundaries and indicators on the page background, where
+      // the accent colour itself may be too light or dark to be seen
+      --sui-color-accent-hover: hsl(
+        from #{label-safe("var(--sui-color-accent)", "hover")} h s calc(l + 5)
+      );
+      --sui-color-accent-active: hsl(
+        from #{label-safe("var(--sui-color-accent)", "active")} h s calc(l - 5)
+      );
+      --sui-color-accent-translucent: hsl(from var(--sui-color-accent) h min(s, 80) 50 / 60%);
+      --sui-color-accent-translucent-light: hsl(from var(--sui-color-accent) h min(s, 80) 50 / 40%);
+      --sui-color-on-accent: #{on-color("var(--sui-color-accent)")};
+      // Contrast of 4.5:1 for text (WCAG 1.4.3) and 3:1 for boundaries (WCAG 1.4.11)
+      @include accent-variants((0.144, 0.28), (0.24, 0.149), 60);
+      // Read-only choice controls draw their checked or selected state in a neutral colour instead
+      // of the accent, so they don’t look editable while keeping full contrast
+      --sui-color-readonly-accent: var(--sui-color-text-tertiary);
+      --sui-color-on-readonly-accent: var(--sui-color-background);
+
+      // Alerts
+      @each $status, $hue in $status-hues {
+        --sui-color-#{$status}-text: light-dark(hsl(#{$hue} 85% 25%), hsl(#{$hue} 85% 75%));
+        --sui-color-#{$status}-background: light-dark(hsl(#{$hue} 65% 90%), hsl(#{$hue} 40% 10%));
+        --sui-color-#{$status}-border: light-dark(hsl(#{$hue} 48% 68%), hsl(#{$hue} 48% 38%));
       }
 
-      @media (prefers-color-scheme: dark) {
-        @include dark-theme;
+      // Darker than the other alert borders, as it also marks invalid controls (3:1, WCAG 1.4.11)
+      --sui-color-error-border: light-dark(hsl(0 48% 60%), hsl(0 48% 38%));
+      // Disabled controls: how far they fade (they also lose their colour)
+      --sui-opacity-disabled: 0.35;
+      // Dialog & drawer outline; none by default, drawn by the high-contrast theme
+      --sui-modal-border-width: 0;
+      // Focus ring. Opaque, so that it reaches 3:1 against the page (WCAG 1.4.11); the offset keeps a
+      // sliver of page background between the ring and a control filled with the accent colour
+      --sui-focus-ring-width: 2px;
+      --sui-focus-ring-color: var(--sui-color-accent-text);
+      --sui-focus-ring-offset: 1px;
+      // Shadows
+      --sui-popup-shadow-color: rgb(0 0 0 / 40%);
+      --sui-popup-backdrop-color: rgb(0 0 0 / 40%);
+      // Typography
+      --sui-font-family-body: "Source Sans 3", system-ui, sans-serif;
+      --sui-font-size-3xl: 25px;
+      --sui-font-size-2xl: 21px;
+      --sui-font-size-xl: 19px;
+      --sui-font-size-lg: 17px;
+      --sui-font-size-md: 15px;
+      --sui-font-size-sm: 13px;
+      --sui-font-size-xs: 11px;
+      --sui-font-weight-normal: 400;
+      --sui-font-weight-bold: 700;
+      --sui-font-family-monospace: "Noto Sans Mono", ui-monospace, monospace;
+      --sui-font-size-monospace: 0.9em;
+      --sui-line-height-tight: 1.2;
+      --sui-line-height-normal: 1.4;
+      --sui-line-height-relaxed: 1.6;
+      --sui-word-spacing-normal: 1px;
+      --sui-heading-margin: 0;
+      --sui-font-family-heading: var(--sui-font-family-body);
+      --sui-heading-font-weight: 600;
+      --sui-heading-line-height: var(--sui-line-height-tight);
+      --sui-paragraph-margin: 1.75em;
+      // Menu
+      --sui-menu-item-font-size: 14px;
+      // Corners. The small and large radii follow the medium one, so that setting it is enough
+      --sui-border-radius-md: 4px;
+      --sui-border-radius-sm: calc(var(--sui-border-radius-md) * 0.75);
+      --sui-border-radius-lg: calc(var(--sui-border-radius-md) * 1.25);
+      // Controls
+      --sui-control-sm-border-radius: var(--sui-border-radius-sm);
+      --sui-control-sm-padding: 0 calc((var(--sui-control-sm-height) / 5));
+      --sui-control-sm-height: 24px;
+      --sui-control-md-border-width: 1px;
+      --sui-control-md-border-radius: var(--sui-border-radius-md);
+      --sui-control-md-padding: 0 calc((var(--sui-control-md-height) / 4));
+      --sui-control-md-height: 32px;
+      --sui-control-lg-border-radius: var(--sui-border-radius-lg);
+      --sui-control-lg-padding: 0 calc((var(--sui-control-lg-height) / 3));
+      --sui-control-lg-height: 40px;
+      --sui-control-border-color: var(--sui-color-border);
+      --sui-control-color: var(--sui-color-text);
+      --sui-control-background-color: var(--sui-color-background-tertiary);
+      --sui-control-font-family: var(--sui-font-family-body);
+      --sui-control-font-size: var(--sui-font-size-md);
+      --sui-control-line-height: var(--sui-line-height-normal);
+      // Button
+      --sui-button-sm-border-radius: var(--sui-control-sm-border-radius);
+      --sui-button-sm-padding: var(--sui-control-sm-padding);
+      --sui-button-sm-height: var(--sui-control-sm-height);
+      --sui-button-md-border-radius: var(--sui-control-md-border-radius);
+      --sui-button-md-padding: var(--sui-control-md-padding);
+      --sui-button-md-height: var(--sui-control-md-height);
+      --sui-button-lg-border-radius: var(--sui-control-lg-border-radius);
+      --sui-button-lg-padding: var(--sui-control-lg-padding);
+      --sui-button-lg-height: var(--sui-control-lg-height);
+      --sui-button-border-color: var(--sui-control-border-color);
+      --sui-button-background-color: var(--sui-control-background-color);
+      // Checkbox, radio button, switch
+      // Limited, so that a large radius doesn’t make a checkbox look like a radio button
+      --sui-checkbox-border-radius: min(
+        var(--sui-control-md-border-radius),
+        calc(var(--sui-checkbox-height) / 4)
+      );
+      --sui-checkbox-height: 20px;
+      --sui-checkbox-border-color: var(--sui-color-border-strong);
+      --sui-checkbox-background-color: var(--sui-control-background-color);
+      // Option & menu item
+      --sui-option-border-radius: var(--sui-control-md-border-radius);
+      --sui-option-padding: calc((var(--sui-control-md-height) / 6))
+        calc((var(--sui-control-md-height) / 5));
+      --sui-option-height: var(--sui-control-md-height);
+      // Listbox
+      --sui-listbox-border-radius: var(--sui-control-md-border-radius);
+      --sui-listbox-border-color: var(--sui-control-border-color);
+      --sui-listbox-color: var(--sui-control-color);
+      --sui-listbox-background-color: var(--sui-color-background-content);
+      // Tree
+      --sui-tree-border-radius: var(--sui-control-md-border-radius);
+      --sui-tree-border-color: var(--sui-control-border-color);
+      --sui-tree-color: var(--sui-control-color);
+      --sui-tree-background-color: var(--sui-color-background-content);
+      --sui-tree-item-border-radius: var(--sui-control-md-border-radius);
+      --sui-tree-item-padding: var(--sui-option-padding);
+      --sui-tree-item-height: var(--sui-control-md-height);
+      --sui-tree-item-indent: 16px;
+      // Textbox: singleline & multiline text fields
+      --sui-textbox-border-radius: var(--sui-control-md-border-radius);
+      --sui-textbox-height: var(--sui-control-md-height);
+      --sui-textbox-border-color: var(--sui-control-border-color);
+      --sui-textbox-color: var(--sui-control-color);
+      --sui-textbox-background-color: var(--sui-color-background-content);
+      --sui-textbox-font-family: var(--sui-font-family-body);
+      --sui-textbox-font-size: var(--sui-font-size-md);
+      --sui-textbox-singleline-padding: 0 8px;
+      --sui-textbox-singleline-min-width: 240px;
+      --sui-textbox-singleline-line-height: var(--sui-line-height-normal);
+      --sui-textbox-multiline-padding: 16px;
+      --sui-textbox-multiline-min-width: 480px;
+      --sui-textbox-multiline-line-height: var(--sui-line-height-relaxed);
+      // Tab
+      --sui-tab-height: var(--sui-control-md-height);
+      // Toolbar
+      --sui-toolbar-primary-size: 56px;
+      --sui-toolbar-secondary-size: 48px;
+      --sui-bottom-navigation-height: var(--sui-toolbar-primary-size);
+      // Table row
+      --sui-row-primary-height: 56px;
+      --sui-row-secondary-height: 40px;
+
+      // Make controls larger on touch devices, e.g. mobile & tablet
+      @media (pointer: coarse) {
+        --sui-border-radius-md: 5px;
+        --sui-menu-item-height: 40px;
+        --sui-control-sm-height: 32px;
+        --sui-control-md-height: 40px;
+        --sui-control-lg-height: 48px;
+        --sui-checkbox-height: 24px;
+        --sui-row-secondary-height: 48px;
       }
-    }
 
-    // High contrast is a second dimension on top of the light/dark theme, and is resolved the same
-    // way: `data-contrast="more"` turns it on, any other value keeps the standard palette, and
-    // without the attribute the system setting decides. The selectors here are more specific than
-    // the theme blocks above, so these overrides win whichever way the theme was picked.
-    &[data-contrast="more"] {
-      @include high-contrast-themes;
-    }
+      @media (prefers-reduced-transparency) {
+        --sui-color-background-secondary-translucent: var(--sui-color-background-secondary);
+      }
 
-    &:not([data-contrast]) {
-      @media (prefers-contrast: more) {
-        @include high-contrast-themes;
+      // High contrast is a second dimension on top of the light/dark theme, and is resolved the same
+      // way: `data-contrast="more"` turns it on, any other value keeps the standard palette, and
+      // without the attribute the system setting decides.
+      &[data-contrast="more"] {
+        @include high-contrast;
+      }
+
+      &:not([data-contrast]) {
+        @media (prefers-contrast: more) {
+          @include high-contrast;
+        }
       }
     }
   }

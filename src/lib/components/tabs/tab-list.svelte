@@ -121,55 +121,53 @@
     position: relative;
     display: flex;
     align-items: center;
+    gap: 8px;
     margin: var(--sui-tab-list-margin, var(--sui-focus-ring-width));
-    border-color: var(--sui-tab-list-border-color, var(--sui-control-border-color));
+    border-color: var(--sui-control-border-color);
     border-radius: var(--sui-tab-list-border-radius, 0);
     background-color: var(--sui-tab-list-background-color, transparent);
 
     &[aria-orientation='horizontal'] {
-      gap: var(--sui-horizontal-tab-list-gap, var(--sui-tab-list-gap, 8px));
-      margin-block: var(--sui-horizontal-tab-list-margin-block, 0 32px);
-      margin-inline: var(--sui-horizontal-tab-list-margin-inline, 0);
-      border-block-width: var(--sui-horizontal-tab-list-border-block-width, 0 1px);
-      border-inline-width: var(--sui-horizontal-tab-list-border-inline-width, 0 0);
-      padding: var(--sui-horizontal-tab-list-padding, var(--sui-tab-list-padding, 0 16px));
+      margin-block: 0 32px;
+      margin-inline: 0;
+      border-block-width: 0 1px;
+      border-inline-width: 0 0;
+      padding: var(--sui-tab-list-padding, 0 16px);
 
       :global {
         button {
-          width: var(--sui-horizontal-tab-width, var(--sui-tab-width, auto));
-          height: var(--sui-horizontal-tab-height, var(--sui-tab-height, 100%));
-          justify-content: var(--sui-horizontal-tab-justify-content, center);
+          width: var(--sui-tab-width, auto);
+          height: var(--sui-tab-height);
+          justify-content: center;
         }
       }
 
       .indicator {
-        border-block-width: var(--sui-horizontal-tab-list-indicator-border-block-width, 0 2px);
-        border-inline-width: var(--sui-horizontal-tab-list-indicator-border-inline-width, 0 0);
+        border-block-width: 0 2px;
+        border-inline-width: 0 0;
       }
     }
 
     &[aria-orientation='vertical'] {
-      gap: var(--sui-vertical-tab-list-gap, var(--sui-tab-list-gap, 8px));
       flex-direction: column;
-      margin-block: var(--sui-vertical-tab-list-margin-block, 0);
-      margin-inline: var(--sui-vertical-tab-list-margin-inline, 0 32px);
-      border-block-width: var(--sui-vertical-tab-list-border-block-width, 0 0);
-      border-inline-width: var(--sui-vertical-tab-list-border-inline-width, 0 1px);
-      padding: var(--sui-vertical-tab-list-padding, var(--sui-tab-list-padding, 8px 0));
-      width: var(--sui-vertical-tab-list-width, auto);
+      margin-block: 0;
+      margin-inline: 0 32px;
+      border-block-width: 0 0;
+      border-inline-width: 0 1px;
+      padding: var(--sui-tab-list-padding, 8px 0);
 
       :global {
         button {
-          justify-content: var(--sui-vertical-tab-justify-content, flex-start);
+          justify-content: flex-start;
           padding-inline-end: 32px;
-          width: var(--sui-vertical-tab-width, var(--sui-tab-width, 100%));
-          height: var(--sui-vertical-tab-height, var(--sui-tab-height, auto));
+          width: var(--sui-tab-width, 100%);
+          height: var(--sui-tab-height);
         }
       }
 
       .indicator {
-        border-block-width: var(--sui-vertical-tab-list-indicator-border-block-width, 0 0);
-        border-inline-width: var(--sui-vertical-tab-list-indicator-border-inline-width, 0 2px);
+        border-block-width: 0 0;
+        border-inline-width: 0 2px;
       }
     }
 
@@ -179,13 +177,10 @@
         z-index: 1;
         border-color: transparent;
         margin: 0 !important;
-        border-radius: var(--sui-tab-border-radius, 0);
-        font-family: var(--sui-tab-font-family, var(--sui-control-font-family, inherit));
-        font-size: var(--sui-tab-font-size, var(--sui-control-font-size, inherit));
-        font-weight: var(
-          --sui-tab-font-weight,
-          var(--sui-control-font-weight, var(--sui-font-weight-normal, normal))
-        );
+        border-radius: 0;
+        font-family: var(--sui-control-font-family);
+        font-size: var(--sui-control-font-size);
+        font-weight: var(--sui-tab-font-weight, var(--sui-font-weight-normal));
       }
     }
   }
@@ -199,10 +194,10 @@
     z-index: 0;
     inset: auto;
     border-radius: var(--sui-tab-list-indicator-border-radius, 0);
-    border-color: var(--sui-tab-list-indicator-border-color, var(--sui-primary-accent-color-light));
+    border-color: var(--sui-color-accent-border);
     background-color: var(--sui-tab-list-indicator-background-color, transparent);
     box-shadow: var(--sui-tab-list-indicator-box-shadow, none);
     pointer-events: none;
-    transition: var(--sui-tab-list-indicator-transition, all 200ms);
+    transition: all 200ms;
   }
 </style>

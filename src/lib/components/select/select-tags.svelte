@@ -313,8 +313,8 @@
       margin: var(--sui-focus-ring-width);
       padding: 0;
       padding-inline-start: 8px;
-      border-radius: var(--sui-control-medium-border-radius);
-      background-color: var(--sui-secondary-background-color);
+      border-radius: var(--sui-control-md-border-radius);
+      background-color: var(--sui-color-background-secondary);
       cursor: grab;
       outline: none;
 
@@ -336,7 +336,7 @@
         margin-inline-start: -1px;
         border-radius: 1px;
         width: 4px;
-        background-color: var(--sui-primary-accent-color);
+        background-color: var(--sui-color-accent-border);
         pointer-events: none;
       }
 
@@ -362,7 +362,7 @@
         }
 
         .icon {
-          font-size: var(--sui-font-size-large);
+          font-size: var(--sui-font-size-lg);
         }
       }
     }

@@ -158,8 +158,8 @@
       min-width: 0;
       white-space: nowrap;
       text-overflow: ellipsis;
-      color: var(--sui-secondary-foreground-color);
-      font-size: var(--sui-font-size-small);
+      color: var(--sui-color-text-secondary);
+      font-size: var(--sui-font-size-sm);
     }
   }
 </style>

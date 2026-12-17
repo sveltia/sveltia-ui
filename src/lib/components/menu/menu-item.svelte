@@ -187,35 +187,32 @@
     :global {
       button {
         display: flex;
-        gap: var(--sui-menuitem-gap, 4px);
-        align-items: var(--sui-menuitem-align-items, center);
-        border-radius: var(--sui-menuitem-border-radius, var(--sui-option-border-radius, 4px));
+        gap: var(--sui-menu-item-gap, 4px);
+        align-items: var(--sui-menu-item-align-items, center);
+        border-radius: var(--sui-menu-item-border-radius, var(--sui-option-border-radius));
         margin: 0 !important;
-        padding: var(--sui-menuitem-padding, 0 16px);
+        padding: var(--sui-menu-item-padding, 0 16px);
         width: 100%;
-        min-width: var(--sui-menuitem-min-width, 160px);
-        height: var(--sui-menuitem-height, var(--sui-option-height));
-        color: var(--sui-menuitem-foreground-color, var(--sui-control-foreground-color, inherit));
-        background-color: var(--sui-menuitem-background-color, transparent);
-        font-size: var(--sui-menuitem-font-size, var(--sui-option-font-size));
-        font-weight: var(
-          --sui-menuitem-font-weight,
-          var(--sui-option-font-weight, var(--sui-font-weight-normal, normal))
-        );
+        min-width: var(--sui-menu-item-min-width, 160px);
+        height: var(--sui-menu-item-height, var(--sui-option-height));
+        color: var(--sui-control-color);
+        background-color: var(--sui-menu-item-background-color, transparent);
+        font-size: var(--sui-menu-item-font-size);
+        font-weight: var(--sui-menu-item-font-weight, var(--sui-font-weight-normal));
 
         &[aria-checked='true'] {
           .icon {
-            color: var(--sui-primary-accent-color-text);
+            color: var(--sui-color-accent-text);
           }
         }
 
         &:hover {
-          color: var(--sui-highlight-foreground-color);
-          background-color: var(--sui-hover-background-color);
+          color: var(--sui-color-text-strong);
+          background-color: var(--sui-color-background-hover);
         }
 
         &:active {
-          background-color: var(--sui-active-background-color);
+          background-color: var(--sui-color-background-active);
         }
       }
     }

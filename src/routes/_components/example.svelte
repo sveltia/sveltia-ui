@@ -34,12 +34,12 @@
     border-inline-end-width: 1px;
     border-inline-start-width: 8px;
     border-style: solid;
-    border-color: var(--sui-info-border-color);
-    background-color: var(--sui-info-background-color);
-    border-radius: var(--sui-control-medium-border-radius);
+    border-color: var(--sui-color-info-border);
+    background-color: var(--sui-color-info-background);
+    border-radius: var(--sui-control-md-border-radius);
 
     [role='caption'] {
-      color: var(--sui-info-foreground-color);
+      color: var(--sui-color-info-text);
     }
 
     .body {

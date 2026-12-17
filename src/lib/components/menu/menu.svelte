@@ -56,9 +56,9 @@
     flex-direction: column;
     margin: 0;
     border-width: var(--sui-menu-border-width, 1px);
-    border-style: var(--sui-menu-border-style, solid);
-    border-color: var(--sui-menu-border-color, var(--sui-secondary-border-color));
-    border-radius: var(--sui-menu-border-radius, 4px);
+    border-style: solid;
+    border-color: var(--sui-menu-border-color, var(--sui-color-border-secondary));
+    border-radius: var(--sui-menu-border-radius, var(--sui-border-radius-md));
     padding: var(--sui-menu-padding, 4px);
 
     :global {

@@ -280,10 +280,10 @@
     margin: 0;
     padding: 4px 8px;
     max-width: min(320px, calc(100vw - 12px));
-    font-family: var(--sui-font-family-default);
-    font-size: var(--sui-font-size-small);
-    font-weight: var(--sui-font-weight-normal, normal);
-    line-height: var(--sui-line-height-compact, 1.4);
+    font-family: var(--sui-font-family-body);
+    font-size: var(--sui-font-size-sm);
+    font-weight: var(--sui-font-weight-normal);
+    line-height: var(--sui-line-height-normal);
     text-align: center;
     overflow-wrap: anywhere;
     white-space: normal;
@@ -292,6 +292,6 @@
     @include mixins.popup-border(tooltip);
 
     // A lighter shadow than a popup’s, as a tooltip is small and close to its anchor
-    box-shadow: 0 2px 6px var(--sui-tooltip-shadow-color, hsl(var(--sui-shadow-color) / 20%));
+    box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
   }
 </style>

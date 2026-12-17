@@ -26,10 +26,10 @@
 
 <style lang="scss">
   .bottom-navigation {
-    height: var(--sui-bottom-navigation-height, var(--sui-primary-toolbar-size));
+    height: var(--sui-bottom-navigation-height);
     border-top-width: var(--sui-bottom-navigation-border-width, 1px);
-    border-top-style: var(--sui-bottom-navigation-border-style, solid);
-    border-top-color: var(--sui-bottom-navigation-border-color, var(--sui-secondary-border-color));
+    border-top-style: solid;
+    border-top-color: var(--sui-bottom-navigation-border-color, var(--sui-color-border-secondary));
 
     &:is([inert], [hidden]) {
       display: none;

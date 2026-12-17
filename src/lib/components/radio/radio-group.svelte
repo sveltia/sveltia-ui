@@ -51,13 +51,13 @@
       @include mixins.toggle-group-orientation;
 
       &[aria-invalid='true'] button {
-        border-color: var(--sui-error-border-color);
+        border-color: var(--sui-color-error-border);
 
         &[aria-checked='true'] {
-          border-color: var(--sui-error-border-color);
+          border-color: var(--sui-color-error-border);
 
           &::before {
-            background-color: var(--sui-error-border-color);
+            background-color: var(--sui-color-error-border);
           }
         }
       }

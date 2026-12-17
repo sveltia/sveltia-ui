@@ -56,8 +56,8 @@
     flex: 0 0 100%;
     grid-column: 1 / -1;
     margin-block-end: 4px;
-    color: var(--sui-secondary-foreground-color);
-    font-size: var(--sui-font-size-small);
-    font-weight: var(--sui-font-weight-bold, bold);
+    color: var(--sui-color-text-secondary);
+    font-size: var(--sui-font-size-sm);
+    font-weight: var(--sui-font-weight-bold);
   }
 </style>

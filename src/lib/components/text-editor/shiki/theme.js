@@ -8,7 +8,7 @@ import { getBackgroundUpdateTags } from '../background-update.js';
 
 /**
  * Shiki themes matching the app’s light and dark appearance. Only the per-token colours are used;
- * the code block’s own background comes from `--sui-code-background-color`.
+ * the code block’s own background comes from `--sui-color-background-code`.
  */
 export const CODE_THEME_LIGHT = 'github-light';
 export const CODE_THEME_DARK = 'github-dark';

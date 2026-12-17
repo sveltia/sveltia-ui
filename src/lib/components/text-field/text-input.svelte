@@ -186,7 +186,7 @@
     }
 
     &.monospace {
-      --sui-textbox-font-family: var(--sui-font-family-monospace, monospace);
+      --sui-textbox-font-family: var(--sui-font-family-monospace);
 
       // A placeholder is a hint in words, e.g. that a key is set elsewhere, rather than a value
       input::placeholder {
@@ -206,7 +206,7 @@
     &::first-line {
       font-family: var(--sui-textbox-font-family);
       font-size: var(--sui-textbox-font-size);
-      font-weight: var(--sui-textbox-font-weight, var(--sui-font-weight-normal, normal));
+      font-weight: var(--sui-textbox-font-weight, var(--sui-font-weight-normal));
     }
   }
 
@@ -249,18 +249,12 @@
 
   input::placeholder,
   .label {
-    color: var(--sui-textbox-placeholder-foreground-color, var(--sui-textbox-foreground-color));
+    color: var(--sui-textbox-placeholder-color, var(--sui-textbox-color));
     opacity: var(--sui-textbox-placeholder-opacity, 0.5);
-    font-family: var(--sui-textbox-placeholder-font-family, var(--sui-textbox-font-family));
-    font-size: var(--sui-textbox-placeholder-font-size, var(--sui-textbox-font-size));
-    line-height: var(
-      --sui-textbox-placeholder-singleline-line-height,
-      var(--sui-textbox-singleline-line-height)
-    );
-    font-weight: var(
-      --sui-textbox-placeholder-font-weight,
-      var(--sui-textbox-font-weight, var(--sui-font-weight-normal, normal))
-    );
+    font-family: var(--sui-textbox-font-family);
+    font-size: var(--sui-textbox-font-size);
+    line-height: var(--sui-textbox-singleline-line-height);
+    font-weight: var(--sui-textbox-font-weight, var(--sui-font-weight-normal));
     text-align: var(--sui-textbox-placeholder-text-align, var(--sui-textbox-text-align, start));
     text-indent: var(--sui-textbox-placeholder-text-indent, var(--sui-textbox-text-indent, 0));
     letter-spacing: var(

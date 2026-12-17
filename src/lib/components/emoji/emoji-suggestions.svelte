@@ -480,14 +480,14 @@
     cursor: default;
 
     &[aria-selected='true'] {
-      color: var(--sui-highlight-foreground-color);
-      background-color: var(--sui-hover-background-color);
+      color: var(--sui-color-text-strong);
+      background-color: var(--sui-color-background-hover);
     }
 
     .emoji {
       flex: none;
       width: 1.5em;
-      font-size: var(--sui-font-size-large);
+      font-size: var(--sui-font-size-lg);
       text-align: center;
     }
 

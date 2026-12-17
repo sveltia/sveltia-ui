@@ -144,12 +144,66 @@
 <style lang="scss">
   @use '../../styles/mixins';
 
+  // Colours of the filled variants
+  $variants: (
+    'primary': (
+      'border-color': var(--sui-color-accent),
+      'color': var(--sui-color-on-accent),
+      'background-color': var(--sui-color-accent),
+      'hover-color': var(--sui-color-accent-hover),
+      'active-color': var(--sui-color-accent-active),
+    ),
+    'secondary': (
+      'border-color': var(--sui-color-accent-border),
+      'color': var(--sui-color-accent-text),
+      'background-color': var(--sui-button-background-color),
+      'hover-color': var(--sui-color-background-hover),
+      'active-color': var(--sui-color-background-active),
+    ),
+    'tertiary': (
+      'border-color': var(--sui-button-border-color),
+      'color': var(--sui-color-text-strong),
+      'background-color': var(--sui-button-background-color),
+      'hover-color': var(--sui-color-background-hover),
+      'active-color': var(--sui-color-background-active),
+    ),
+  );
+
+  // The hover and active states of the given variant, whose text and background colours can be
+  // customized with CSS variables. `$hover-color` and `$active-color` are background colours.
+  @mixin variant-states($variant, $color, $hover-color, $active-color) {
+    $name: --sui-button-#{$variant};
+
+    &:is(:hover, :focus-visible, [aria-expanded='true']) {
+      color: var(#{$name}-color-hover, $color);
+      background-color: var(#{$name}-background-color-hover, $hover-color);
+    }
+
+    &:active {
+      color: var(#{$name}-color-active, $color);
+      background-color: var(#{$name}-background-color-active, $active-color);
+    }
+  }
+
+  // The given filled variant, which can be customized with CSS variables.
+  @mixin variant($variant, $border-color, $color, $background-color, $hover-color, $active-color) {
+    $name: --sui-button-#{$variant};
+    $color: var(#{$name}-color, #{$color});
+
+    border-width: var(#{$name}-border-width, 1px);
+    border-color: var(#{$name}-border-color, $border-color);
+    color: $color;
+    background-color: var(#{$name}-background-color, $background-color);
+    font-weight: var(#{$name}-font-weight, var(--sui-font-weight-normal));
+    @include variant-states($variant, $color, $hover-color, $active-color);
+  }
+
   button {
     flex: none;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    @include mixins.button-reset(var(--sui-control-foreground-color, inherit));
+    @include mixins.button-reset(var(--sui-control-color));
     transition: all 200ms;
 
     &[hidden] {
@@ -169,146 +223,31 @@
       }
     }
 
-    &.primary {
-      border-width: var(--sui-button-primary-border-width, 1px);
-      border-style: var(--sui-button-primary-border-style, solid);
-      border-color: var(--sui-button-primary-border-color, var(--sui-primary-accent-color));
-      color: var(--sui-button-primary-foreground-color, var(--sui-primary-accent-color-inverted));
-      background-color: var(--sui-button-primary-background-color, var(--sui-primary-accent-color));
-      font-weight: var(--sui-button-primary-font-weight, var(--sui-font-weight-normal, normal));
-
-      &:is(:hover, :focus-visible, [aria-expanded='true']) {
-        color: var(
-          --sui-button-primary-foreground-color-focus,
-          var(--sui-button-primary-foreground-color, var(--sui-primary-accent-color-inverted))
-        );
-        background-color: var(
-          --sui-button-primary-background-color-focus,
-          var(--sui-primary-accent-color-light)
-        );
-      }
-
-      &:active {
-        color: var(
-          --sui-button-primary-foreground-color-active,
-          var(--sui-button-primary-foreground-color, var(--sui-primary-accent-color-inverted))
-        );
-        background-color: var(
-          --sui-button-primary-background-color-active,
-          var(--sui-primary-accent-color-dark)
-        );
-      }
-    }
-
-    &.secondary {
-      border-width: var(--sui-button-secondary-border-width, 1px);
-      border-style: var(--sui-button-secondary-border-style, solid);
-      border-color: var(--sui-button-secondary-border-color, var(--sui-primary-accent-color));
-      color: var(--sui-button-secondary-foreground-color, var(--sui-primary-accent-color-text));
-      background-color: var(
-        --sui-button-secondary-background-color,
-        var(--sui-button-background-color)
-      );
-      font-weight: var(--sui-button-secondary-font-weight, var(--sui-font-weight-normal, normal));
-
-      &:is(:hover, :focus-visible, [aria-expanded='true']) {
-        color: var(
-          --sui-button-secondary-foreground-color-focus,
-          var(--sui-button-secondary-foreground-color, var(--sui-primary-accent-color-text))
-        );
-        background-color: var(
-          --sui-button-secondary-background-color-focus,
-          var(--sui-hover-background-color)
-        );
-      }
-
-      &:active {
-        color: var(
-          --sui-button-secondary-foreground-color-active,
-          var(--sui-button-secondary-foreground-color, var(--sui-primary-accent-color-text))
-        );
-        background-color: var(
-          --sui-button-secondary-background-color-active,
-          var(--sui-active-background-color)
-        );
-      }
-
-      &[aria-pressed='true'] {
-        color: var(--sui-button-secondary-foreground-color-pressed);
-        background-color: var(
-          --sui-button-secondary-background-color-pressed,
-          var(--sui-primary-accent-color)
-        );
-      }
-    }
-
-    &.tertiary {
-      border-width: var(--sui-button-tertiary-border-width, 1px);
-      border-style: var(--sui-button-tertiary-border-style, solid);
-      border-color: var(--sui-button-tertiary-border-color, var(--sui-button-border-color));
-      color: var(--sui-button-tertiary-foreground-color, var(--sui-highlight-foreground-color));
-      background-color: var(
-        --sui-button-tertiary-background-color,
-        var(--sui-button-background-color)
-      );
-      font-weight: var(--sui-button-tertiary-font-weight, var(--sui-font-weight-normal, normal));
-
-      &:is(:hover, :focus-visible, [aria-expanded='true']) {
-        color: var(
-          --sui-button-tertiary-foreground-color-focus,
-          var(--sui-button-tertiary-foreground-color, var(--sui-highlight-foreground-color))
-        );
-        background-color: var(
-          --sui-button-tertiary-background-color-focus,
-          var(--sui-hover-background-color)
-        );
-      }
-
-      &:active {
-        color: var(
-          --sui-button-tertiary-foreground-color-active,
-          var(--sui-button-tertiary-foreground-color, var(--sui-highlight-foreground-color))
-        );
-        background-color: var(
-          --sui-button-tertiary-background-color-active,
-          var(--sui-active-background-color)
-        );
-      }
-
-      &[aria-pressed='true'] {
-        color: var(--sui-button-tertiary-foreground-color-pressed);
-        background-color: var(
-          --sui-button-tertiary-background-color-pressed,
-          var(--sui-selected-background-color)
-        );
+    @each $variant, $values in $variants {
+      &.#{$variant} {
+        @include variant($variant, $values...);
       }
     }
 
     &.ghost {
-      font-weight: var(--sui-button-ghost-font-weight, var(--sui-font-weight-normal, normal));
+      font-weight: var(--sui-button-ghost-font-weight, var(--sui-font-weight-normal));
+      @include variant-states(
+        ghost,
+        inherit,
+        var(--sui-color-background-hover),
+        var(--sui-color-background-active)
+      );
+    }
 
-      &:is(:hover, :focus-visible, [aria-expanded='true']) {
-        color: var(--sui-button-ghost-foreground-color-focus);
-        background-color: var(
-          --sui-button-ghost-background-color-focus,
-          var(--sui-hover-background-color)
-        );
+    &[aria-pressed='true'] {
+      &.secondary {
+        color: var(--sui-color-on-accent);
+        background-color: var(--sui-color-accent);
       }
 
-      &:active {
-        color: var(--sui-button-ghost-foreground-color-active);
-        background-color: var(
-          --sui-button-ghost-background-color-active,
-          var(--sui-active-background-color)
-        );
-      }
-
-      &[aria-pressed='true'] {
-        color: var(--sui-button-ghost-foreground-color-pressed);
-        background-color: var(
-          --sui-button-ghost-background-color-pressed,
-          var(--sui-selected-background-color)
-        );
+      &:is(.tertiary, .ghost) {
+        color: inherit;
+        background-color: var(--sui-color-background-selected);
       }
     }
 
@@ -316,7 +255,7 @@
       margin: 0;
       padding: 0 !important;
       height: auto !important;
-      color: var(--sui-button-link-foreground-color, var(--sui-primary-accent-color-text));
+      color: var(--sui-color-accent-text);
 
       &:hover .label {
         outline: none !important;
@@ -325,8 +264,8 @@
 
       .label {
         padding: 0;
-        line-height: var(--sui-line-height-compact);
-        text-decoration: var(--sui-button-link-text-decoration, none);
+        line-height: var(--sui-line-height-normal);
+        text-decoration: none;
         text-underline-offset: 2px;
         white-space: normal;
 
@@ -337,35 +276,35 @@
     }
 
     &.small {
-      border-radius: var(--sui-button-small-border-radius);
-      padding: var(--sui-button-small-padding);
-      height: var(--sui-button-small-height);
-      font-size: var(--sui-button-small-font-size, var(--sui-font-size-small));
+      border-radius: var(--sui-button-sm-border-radius);
+      padding: var(--sui-button-sm-padding);
+      height: var(--sui-button-sm-height);
+      font-size: var(--sui-font-size-sm);
 
       :global {
         .icon {
-          font-size: var(--sui-font-size-large);
+          font-size: var(--sui-font-size-lg);
         }
       }
     }
 
     &.medium {
-      border-radius: var(--sui-button-medium-border-radius);
-      padding: var(--sui-button-medium-padding);
-      height: var(--sui-button-medium-height);
-      font-size: var(--sui-button-medium-font-size, var(--sui-font-size-default));
+      border-radius: var(--sui-button-md-border-radius);
+      padding: var(--sui-button-md-padding);
+      height: var(--sui-button-md-height);
+      font-size: var(--sui-font-size-md);
     }
 
     &.large {
-      border-radius: var(--sui-button-large-border-radius);
-      padding: var(--sui-button-large-padding);
-      height: var(--sui-button-large-height);
-      font-size: var(--sui-button-large-font-size, var(--sui-font-size-large));
+      border-radius: var(--sui-button-lg-border-radius);
+      padding: var(--sui-button-lg-padding);
+      height: var(--sui-button-lg-height);
+      font-size: var(--sui-button-lg-font-size, var(--sui-font-size-lg));
     }
 
     &.pill {
       border-radius: 80px;
-      padding: var(--sui-button-medium-pill-padding, 0 12px);
+      padding: 0 12px;
     }
 
     &.flex:not([hidden]) {
@@ -383,7 +322,7 @@
     }
 
     &.danger {
-      background-color: var(--sui-error-background-color);
+      background-color: var(--sui-color-error-background);
     }
 
     .label {

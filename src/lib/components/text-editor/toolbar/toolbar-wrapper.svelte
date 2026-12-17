@@ -76,7 +76,7 @@
         padding: 0 4px;
         height: auto;
         min-height: 40px;
-        background-color: var(--sui-tertiary-background-color);
+        background-color: var(--sui-color-background-tertiary);
 
         // Keep the background opaque, so the content scrolled under the sticky toolbar doesn’t show
         // through; the buttons are dimmed with their `inert` container instead, whose filter the
@@ -85,7 +85,7 @@
           filter: none;
 
           & > [inert] {
-            filter: grayscale(1) opacity(var(--sui-disabled-opacity, 0.35));
+            filter: grayscale(1) opacity(var(--sui-opacity-disabled));
           }
         }
       }

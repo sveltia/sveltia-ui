@@ -12,27 +12,27 @@
   <h3>Background</h3>
   <Example>
     <div role="none" class="color-samples">
-      <span role="none" class="sample" style:background-color="var(--sui-primary-background-color)">
+      <span role="none" class="sample" style:background-color="var(--sui-color-background)">
         Primary
       </span>
       <span
         role="none"
         class="sample"
-        style:background-color="var(--sui-secondary-background-color)"
+        style:background-color="var(--sui-color-background-secondary)"
       >
         Secondary
       </span>
       <span
         role="none"
         class="sample"
-        style:background-color="var(--sui-tertiary-background-color)"
+        style:background-color="var(--sui-color-background-tertiary)"
       >
         tertiary
       </span>
       <span
         role="none"
         class="sample"
-        style:background-color="var(--sui-disabled-background-color)"
+        style:background-color="var(--sui-color-background-disabled)"
       >
         Disabled
       </span>
@@ -43,17 +43,34 @@
   <h3>Foreground</h3>
   <Example>
     <div role="none" class="color-samples">
-      <span role="none" class="sample" style:color="var(--sui-primary-foreground-color)">
-        Primary
-      </span>
-      <span role="none" class="sample" style:color="var(--sui-secondary-foreground-color)">
+      <span role="none" class="sample" style:color="var(--sui-color-text)"> Primary </span>
+      <span role="none" class="sample" style:color="var(--sui-color-text-secondary)">
         Secondary
       </span>
-      <span role="none" class="sample" style:color="var(--sui-tertiary-foreground-color)">
+      <span role="none" class="sample" style:color="var(--sui-color-text-tertiary)">
         Tertiary
       </span>
-      <span role="none" class="sample" style:color="var(--sui-disabled-foreground-color)">
+      <span role="none" class="sample" style:color="var(--sui-color-text-disabled)">
         Disabled
+      </span>
+    </div>
+  </Example>
+</section>
+<section>
+  <h3>Accent</h3>
+  <Example>
+    <div role="none" class="color-samples">
+      <span
+        role="none"
+        class="sample"
+        style:color="var(--sui-color-on-accent)"
+        style:background-color="var(--sui-color-accent)"
+      >
+        Accent
+      </span>
+      <span role="none" class="sample" style:color="var(--sui-color-accent-text)">Text</span>
+      <span role="none" class="sample" style:border-color="var(--sui-color-accent-border)">
+        Border
       </span>
     </div>
   </Example>
@@ -65,41 +82,51 @@
       <span
         role="none"
         class="sample"
-        style:border-color="var(--sui-error-border-color)"
-        style:color="var(--sui-error-foreground-color)"
-        style:background-color="var(--sui-error-background-color)"
+        style:border-color="var(--sui-color-error-border)"
+        style:color="var(--sui-color-error-text)"
+        style:background-color="var(--sui-color-error-background)"
       >
         Error / Danger
       </span>
       <span
         role="none"
         class="sample"
-        style:border-color="var(--sui-warning-border-color)"
-        style:color="var(--sui-warning-foreground-color)"
-        style:background-color="var(--sui-warning-background-color)"
+        style:border-color="var(--sui-color-warning-border)"
+        style:color="var(--sui-color-warning-text)"
+        style:background-color="var(--sui-color-warning-background)"
       >
         Warning
       </span>
       <span
         role="none"
         class="sample"
-        style:border-color="var(--sui-info-border-color)"
-        style:color="var(--sui-info-foreground-color)"
-        style:background-color="var(--sui-info-background-color)"
+        style:border-color="var(--sui-color-info-border)"
+        style:color="var(--sui-color-info-text)"
+        style:background-color="var(--sui-color-info-background)"
       >
         Info
       </span>
       <span
         role="none"
         class="sample"
-        style:border-color="var(--sui-success-border-color)"
-        style:color="var(--sui-success-foreground-color)"
-        style:background-color="var(--sui-success-background-color)"
+        style:border-color="var(--sui-color-success-border)"
+        style:color="var(--sui-color-success-text)"
+        style:background-color="var(--sui-color-success-background)"
       >
         Success
       </span>
     </div>
   </Example>
+</section>
+
+<section>
+  <h3>Customization</h3>
+  <p>
+    Override <code>--sui-color-accent</code> and <code>--sui-color-neutral</code> on the
+    <code>:root</code> element to change the accent colour and the shade of grey. The other colours
+    are derived from them, with enough contrast kept for text and boundaries. Use
+    <code>light-dark()</code> to have a different colour for each theme.
+  </p>
 </section>
 
 <section>
@@ -124,7 +151,7 @@
   .color-samples {
     display: flex;
     gap: 8px;
-    background-color: var(--sui-content-background-color);
+    background-color: var(--sui-color-background-content);
     padding: 8px;
 
     .sample {
@@ -132,7 +159,7 @@
       justify-content: center;
       align-items: center;
       border-width: 1px;
-      border-color: var(--sui-secondary-border-color);
+      border-color: var(--sui-color-border-secondary);
       border-radius: 8px;
       min-width: 160px;
       min-height: 48px;

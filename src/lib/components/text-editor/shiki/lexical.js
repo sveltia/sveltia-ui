@@ -151,7 +151,7 @@ const mapTokensToLexicalStructure = (tokens, diff) => {
  * Tokenize a code node’s content into Lexical nodes.
  *
  * Unlike upstream, the theme’s background and foreground colours are not copied onto the code node.
- * The block’s own colours come from `--sui-code-background-color` so that plain and highlighted
+ * The block’s own colours come from `--sui-color-background-code` so that plain and highlighted
  * blocks look alike and follow the app’s theme rather than Shiki’s; only the per-token colours are
  * taken from the theme.
  * @param {CodeNode} codeNode Code node to tokenize.

@@ -129,7 +129,7 @@
     min-width: 0;
     height: var(--sui-textbox-height);
     // Show the AM/PM marker in uppercase, whatever the locale’s default case is
-    text-transform: var(--sui-date-time-input-text-transform, uppercase);
+    text-transform: uppercase;
     font-variant-numeric: tabular-nums;
 
     @include mixins.textbox($text-formatting: false);

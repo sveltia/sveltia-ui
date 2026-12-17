@@ -367,7 +367,7 @@
     &.touch {
       position: static;
       border-width: 0 !important;
-      border-radius: 4px !important;
+      border-radius: var(--sui-border-radius-md) !important;
       padding: 8px;
       min-width: 320px !important;
       max-width: calc(100dvw - 32px) !important;

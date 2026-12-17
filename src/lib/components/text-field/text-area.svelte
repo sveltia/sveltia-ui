@@ -226,7 +226,7 @@
 
     // `:read-only` also matches the clone `<div>`
     &:is(:disabled, :read-only):not(.clone) {
-      background-color: var(--sui-disabled-background-color);
+      background-color: var(--sui-color-background-disabled);
     }
   }
 
@@ -257,7 +257,7 @@
   .highlighted {
     textarea {
       z-index: 1;
-      caret-color: var(--sui-textbox-foreground-color);
+      caret-color: var(--sui-textbox-color);
 
       // Override the base styles, including the focused and disabled ones
       color: transparent !important;
@@ -268,7 +268,7 @@
       }
 
       &::placeholder {
-        color: var(--sui-textbox-placeholder-foreground-color, var(--sui-textbox-foreground-color));
+        color: var(--sui-textbox-placeholder-color, var(--sui-textbox-color));
         opacity: var(--sui-textbox-placeholder-opacity, 1);
       }
     }
@@ -299,7 +299,7 @@
     }
 
     &:focus-within .clone {
-      color: var(--sui-textbox-foreground-color-focus, var(--sui-textbox-foreground-color));
+      color: var(--sui-textbox-color);
       background-color: var(
         --sui-textbox-background-color-focus,
         var(--sui-textbox-background-color)
@@ -307,7 +307,7 @@
     }
 
     &:is(.disabled, .readonly) .clone {
-      background-color: var(--sui-disabled-background-color);
+      background-color: var(--sui-color-background-disabled);
     }
   }
 

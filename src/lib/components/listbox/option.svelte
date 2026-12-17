@@ -203,12 +203,12 @@
         min-height: var(--sui-option-height);
 
         &:active {
-          background-color: var(--sui-active-background-color);
+          background-color: var(--sui-color-background-active);
         }
 
         &[aria-selected='true'] {
           .icon.check {
-            color: var(--sui-primary-accent-color-text);
+            color: var(--sui-color-accent-text);
           }
         }
 
@@ -222,8 +222,8 @@
       }
 
       :is(.focused, button:hover) {
-        color: var(--sui-highlight-foreground-color);
-        background-color: var(--sui-hover-background-color);
+        color: var(--sui-color-text-strong);
+        background-color: var(--sui-color-background-hover);
       }
 
       .icon.check {
@@ -250,12 +250,12 @@
         cursor: default;
 
         &:not(.focused):is(:hover, :active) {
-          color: var(--sui-control-foreground-color);
+          color: var(--sui-control-color);
           background-color: transparent;
         }
 
         &[aria-selected='true'] .icon.check {
-          color: var(--sui-readonly-accent-color);
+          color: var(--sui-color-readonly-accent);
         }
       }
     }

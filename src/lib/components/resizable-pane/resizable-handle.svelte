@@ -279,10 +279,10 @@
     &:hover,
     &.dragging {
       z-index: 1;
-      background-color: var(--sui-primary-accent-color-translucent-light);
+      background-color: var(--sui-color-accent-translucent-light);
 
       .handle-bar {
-        background-color: var(--sui-primary-accent-color);
+        background-color: var(--sui-color-accent-border);
       }
     }
 
@@ -340,7 +340,7 @@
 
     .handle-bar {
       border-radius: 1px;
-      background-color: hsl(var(--sui-border-color-1-hsl));
+      background-color: var(--sui-color-border-strong);
       transition: background-color 200ms;
     }
   }

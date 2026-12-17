@@ -109,7 +109,7 @@
   .font-loader {
     position: absolute;
     inset-inline-start: -99999px;
-    font-family: var(--sui-font-family-default);
+    font-family: var(--sui-font-family-body);
   }
 
   .app-shell {
@@ -118,11 +118,11 @@
     overflow: hidden;
     width: 100%;
     height: 100%;
-    color: var(--sui-primary-foreground-color);
-    background-color: var(--sui-primary-background-color);
-    font-family: var(--sui-font-family-default);
-    font-size: var(--sui-font-size-default);
-    font-weight: var(--sui-font-weight-normal, normal);
+    color: var(--sui-color-text);
+    background-color: var(--sui-color-background);
+    font-family: var(--sui-font-family-body);
+    font-size: var(--sui-font-size-md);
+    font-weight: var(--sui-font-weight-normal);
     word-spacing: var(--sui-word-spacing-normal);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

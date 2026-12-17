@@ -112,12 +112,12 @@
     flex-direction: column;
     margin: var(--sui-focus-ring-width);
     border-width: var(--sui-listbox-border-width, 1px);
-    border-style: var(--sui-listbox-border-style, solid);
-    border-color: var(--sui-listbox-border-color, var(--sui-secondary-border-color));
-    border-radius: var(--sui-listbox-border-radius, 4px);
+    border-style: solid;
+    border-color: var(--sui-listbox-border-color);
+    border-radius: var(--sui-listbox-border-radius);
     padding: var(--sui-listbox-padding, 4px);
-    min-width: var(--sui-listbox-min-width, calc(var(--sui-option-height) * 5));
-    color: var(--sui-listbox-foreground-color);
+    min-width: calc(var(--sui-option-height) * 5);
+    color: var(--sui-listbox-color);
     background-color: var(--sui-listbox-background-color);
     font-family: var(--sui-control-font-family);
     font-size: var(--sui-control-font-size);
@@ -131,7 +131,7 @@
     }
 
     &[aria-invalid='true'] {
-      border-color: var(--sui-error-border-color);
+      border-color: var(--sui-color-error-border);
     }
 
     &.tabs {
@@ -151,10 +151,10 @@
           padding: 0 12px;
           border-start-end-radius: 0;
           border-end-end-radius: 0;
-          height: var(--sui-tab-medium-height);
+          height: var(--sui-tab-height);
 
           &[aria-selected='true'] {
-            border-color: var(--sui-primary-accent-color-light);
+            border-color: var(--sui-color-accent-border);
           }
 
           .icon {
@@ -164,7 +164,7 @@
       }
 
       &[aria-readonly='true'] :global(.option button[aria-selected='true']) {
-        border-color: var(--sui-readonly-accent-color);
+        border-color: var(--sui-color-readonly-accent);
       }
     }
 

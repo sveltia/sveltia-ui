@@ -57,7 +57,7 @@
 
 <style lang="scss">
   [role='toolbar'] {
-    --toolbar-size: var(--sui-secondary-toolbar-size);
+    --toolbar-size: var(--sui-toolbar-secondary-size);
     flex: none !important;
     display: flex;
     align-items: center;
@@ -65,7 +65,7 @@
     background-color: var(--toolbar-background-color, transparent);
 
     &.primary {
-      --toolbar-size: var(--sui-primary-toolbar-size);
+      --toolbar-size: var(--sui-toolbar-primary-size);
     }
 
     &.secondary {
@@ -97,7 +97,12 @@
 
     :global {
       button[role='button']:is([aria-pressed='true'], [aria-checked='true']) {
-        background-color: var(--sui-selected-background-color);
+        background-color: var(--sui-color-background-selected);
+
+        // The text colour of these is for the accent colour, which the background above replaces
+        &:is(.primary, .secondary) {
+          color: inherit;
+        }
       }
 
       h2 {
@@ -108,15 +113,15 @@
         margin: 0;
         padding-inline-end: 12px;
         min-width: 0;
-        font-size: var(--sui-font-size-x-large);
+        font-size: var(--sui-font-size-xl);
 
         &:first-child {
           padding-inline-start: 12px;
         }
 
         span:not(.sui.truncated-text) {
-          font-size: var(--sui-font-size-small);
-          font-weight: var(--sui-font-weight-normal, normal);
+          font-size: var(--sui-font-size-sm);
+          font-weight: var(--sui-font-weight-normal);
           opacity: 0.8;
         }
       }

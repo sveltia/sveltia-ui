@@ -599,8 +599,8 @@
       padding-inline-end: var(--sui-textbox-height);
       width: 100%;
       height: var(--sui-textbox-height);
-      color: var(--sui-control-foreground-color);
-      background-color: var(--sui-disabled-background-color);
+      color: var(--sui-control-color);
+      background-color: var(--sui-color-background-disabled);
       font-family: var(--sui-control-font-family);
       font-size: var(--sui-control-font-size);
       line-height: var(--sui-control-line-height);
@@ -614,7 +614,7 @@
       }
 
       &:is(:hover, :focus) {
-        background-color: var(--sui-hover-background-color);
+        background-color: var(--sui-color-background-hover);
       }
 
       // Pointing at or clicking a read-only combobox gives no feedback, as it can’t be opened. The
@@ -623,12 +623,12 @@
         cursor: default;
 
         &:is(:hover, :focus):not(:focus-visible) {
-          background-color: var(--sui-disabled-background-color);
+          background-color: var(--sui-color-background-disabled);
         }
       }
 
       &[aria-invalid='true'] {
-        border-color: var(--sui-error-border-color);
+        border-color: var(--sui-color-error-border);
       }
 
       .label {
@@ -638,7 +638,7 @@
 
     :global {
       .icon {
-        font-size: var(--sui-font-size-xx-large);
+        font-size: var(--sui-font-size-2xl);
         opacity: 0.5;
       }
 
@@ -693,7 +693,7 @@
       align-items: center;
       padding: var(--sui-option-padding);
       height: var(--sui-option-height);
-      color: var(--sui-tertiary-foreground-color);
+      color: var(--sui-color-text-tertiary);
     }
   }
 </style>

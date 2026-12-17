@@ -43,7 +43,7 @@
 <style lang="scss">
   .divider {
     flex: none;
-    background-color: var(--sui-secondary-border-color);
+    background-color: var(--sui-color-border-secondary);
 
     &[aria-orientation='horizontal'] {
       margin: 8px 0;

@@ -86,7 +86,7 @@
         gap: $gap;
         margin: var(--sui-#{$variant}-header-margin, 0 16px);
         border-width: var(--sui-#{$variant}-header-border-width, 0 0 1px);
-        border-color: var(--sui-#{$variant}-header-border-color, var(--sui-secondary-border-color));
+        border-color: var(--sui-color-border-secondary);
         padding: var(--sui-#{$variant}-header-padding, 16px 8px);
         height: var(--sui-#{$variant}-header-height, 32px);
 
@@ -101,7 +101,7 @@
     }
 
     .title {
-      font-size: var(--sui-font-size-large);
+      font-size: var(--sui-font-size-lg);
       font-weight: var(--sui-font-weight-bold);
     }
   }
