@@ -8,6 +8,44 @@
 const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, summary, [tabindex]';
 
 /**
+ * Selector for the elements that can hold focus, along with the embedded and editable content that
+ * takes focus without a `tabindex` attribute.
+ */
+const FOCUSABLE_CONTENT_SELECTOR = [
+  FOCUSABLE_SELECTOR,
+  'iframe',
+  'audio[controls]',
+  'video[controls]',
+  '[contenteditable]:not([contenteditable="false"])',
+].join(', ');
+
+/**
+ * Check whether the given element contains anything that can be reached with the Tab key. An
+ * `inert` ancestor of the container is disregarded: it says nothing about the content, as with a
+ * dialog that’s `inert` until it’s open.
+ * @internal
+ * @param {HTMLElement} container Container element.
+ * @returns {boolean} Result.
+ */
+export const hasTabStop = (container) => {
+  const candidates = [...container.querySelectorAll(FOCUSABLE_CONTENT_SELECTOR)];
+
+  return candidates.some((candidate) => {
+    const element = /** @type {HTMLElement} */ (candidate);
+    const inertElement = element.closest('[inert]');
+
+    return (
+      // Not every browser reports a `tabIndex` of 0 for editable content, so the property is only
+      // relied on when the attribute is there
+      !(element.hasAttribute('tabindex') && element.tabIndex < 0) &&
+      !element.matches(':disabled, [aria-disabled="true"]') &&
+      !(inertElement && inertElement !== container && container.contains(inertElement)) &&
+      element.checkVisibility({ visibilityProperty: true })
+    );
+  });
+};
+
+/**
  * Move focus to the tab stop next to the given element in document order. Positive `tabindex`
  * values, which reorder the sequence, are not accounted for; they’re discouraged and absent from
  * this library.

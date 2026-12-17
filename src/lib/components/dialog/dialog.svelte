@@ -22,6 +22,7 @@
   import { onDestroy } from 'svelte';
   import { getModalLabelAttrs } from '../../services/label.js';
   import { startPointerDrag } from '../../services/pointer-drag.js';
+  import { createScrollRegion } from '../../services/scroll-region.svelte.js';
   import Button from '../button/button.svelte';
   import Spacer from '../divider/spacer.svelte';
   import Modal from '../util/modal.svelte';
@@ -80,6 +81,12 @@
   const labelAttrs = $derived(
     getModalLabelAttrs({ id, title, ariaLabelledby, hasCustomHeader: !!header }),
   );
+
+  /**
+   * The body, which is made focusable when it can’t be scrolled with the keyboard otherwise.
+   */
+  const scrollRegion = createScrollRegion(() => labelAttrs);
+
   /**
    * A reference to the modal component.
    * @type {Modal | undefined}
@@ -306,8 +313,12 @@
         onpointerdown={movable ? onHeaderPointerDown : undefined}
       />
     {/if}
-    <div role="none" id="{id}-body" class="body selectable-text">
-      {@render children?.()}
+    <div {...scrollRegion.attrs} class="body selectable-text">
+      <!-- The description of the dialog is kept apart from the scrollable area, whose name would
+      otherwise be taken for the description -->
+      <div role="none" id="{id}-body" class="description">
+        {@render children?.()}
+      </div>
     </div>
     {#if showOk || showCancel || footer || footerExtra}
       <div role="none" class="footer">
@@ -402,7 +413,8 @@
   }
 
   .body {
-    overflow: auto;
+    @include modal.scroll-region;
+
     // Padding rather than margin: glyphs drawn taller than the compact line height, as Source Sans
     // 3 does, overflow the content box, which Chrome turns into a scrollbar unless the padding
     // takes the excess
@@ -413,5 +425,10 @@
     @media (width < 768px) {
       padding: var(--sui-dialog-body-padding, 16px);
     }
+  }
+
+  // Leave the layout of the content to the body
+  .description {
+    display: contents;
   }
 </style>

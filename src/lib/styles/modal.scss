@@ -16,3 +16,13 @@
   backdrop-filter: blur(16px);
   transition-property: transform;
 }
+
+// The scrollable area of a dialog or drawer, which can have the focus while there’s nothing else to
+// focus in it. The content around it clips whatever is drawn outside, so the focus ring goes inside
+@mixin scroll-region {
+  overflow: auto;
+
+  &:focus-visible {
+    outline-offset: calc(var(--sui-focus-ring-width) * -1);
+  }
+}

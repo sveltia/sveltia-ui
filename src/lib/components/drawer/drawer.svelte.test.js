@@ -2,6 +2,7 @@ import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { getDialog, waitForOpen } from '../../test-utils/dialog.js';
+import { testScrollRegion } from '../../test-utils/scroll-region.js';
 import { html, text } from '../../test-utils/snippets.js';
 import { getUserSelect } from '../../test-utils/styles.js';
 import Drawer from './drawer.svelte';
@@ -443,4 +444,6 @@ describe('Drawer', () => {
     expect(getUserSelect(/** @type {Element} */ (dialog.querySelector('.main p')))).toBe('text');
     expect(getUserSelect(/** @type {Element} */ (dialog.querySelector('.title')))).toBe('none');
   });
+
+  testScrollRegion(Drawer, '.main');
 });

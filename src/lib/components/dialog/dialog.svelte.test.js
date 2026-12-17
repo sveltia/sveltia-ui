@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import { getDialog, waitForOpen } from '../../test-utils/dialog.js';
+import { testScrollRegion } from '../../test-utils/scroll-region.js';
 import { html, text } from '../../test-utils/snippets.js';
 import { getUserSelect } from '../../test-utils/styles.js';
 import Dialog from './dialog.svelte';
@@ -26,7 +27,7 @@ describe('Dialog', () => {
     // The built-in title element names the dialog; `aria-label` would only shadow it
     expect(dialog.hasAttribute('aria-label')).toBe(false);
     expect(dialog.getAttribute('aria-labelledby')).toBe(title.id);
-    expect(dialog.getAttribute('aria-describedby')).toBe(body.id);
+    expect(dialog.getAttribute('aria-describedby')).toBe(body.firstElementChild?.id);
     expect(title.textContent?.trim()).toBe('Confirm');
     expect(body.textContent).toContain('Are you sure?');
     expect(dialog.querySelector('.content')?.classList.contains('medium')).toBe(true);
@@ -702,4 +703,60 @@ describe('Dialog', () => {
     await userEvent.tripleClick(/** @type {HTMLElement} */ (dialog.querySelector('.title')));
     expect(getSelection()?.toString()).toBe('');
   });
+
+  describe('with text to scroll', () => {
+    const children = html('<p style="height: 2000px">Text</p>');
+
+    /**
+     * Wait until the body has been made focusable.
+     */
+    const waitForFocusableBody = async () => {
+      await vi.waitFor(() => {
+        expect(getDialog()?.querySelector('.body')?.getAttribute('tabindex')).toBe('0');
+      });
+    };
+
+    it('is still described by the text rather than the name of the body', async () => {
+      // With a custom header, the body is named with `aria-label`, which would take the place of
+      // the text if the dialog were described by the body itself
+      await render(Dialog, {
+        open: true,
+        title: 'Terms',
+        header: html('<h2>Custom</h2>'),
+        children,
+      });
+      await waitForOpen();
+      await waitForFocusableBody();
+      expect(getDialog()?.querySelector('.body')?.getAttribute('aria-label')).toBe('Terms');
+      await expect.element(getDialog()).toHaveAccessibleDescription('Text');
+    });
+
+    it('keeps the initial focus on the primary button', async () => {
+      await render(Dialog, { open: true, title: 'Terms', children });
+      await waitForOpen();
+      await waitForFocusableBody();
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(getDialog()?.querySelector('button.primary'));
+      });
+    });
+
+    it('keeps the initial focus on the dialog when there is no button', async () => {
+      await render(Dialog, {
+        open: true,
+        title: 'Terms',
+        showOk: false,
+        showCancel: false,
+        children,
+      });
+      await waitForOpen();
+      await waitForFocusableBody();
+      // Give the dialog’s own focus management a chance to run as well
+      await new Promise((resolve) => {
+        setTimeout(resolve, 100);
+      });
+      expect(document.activeElement).toBe(getDialog());
+    });
+  });
+
+  testScrollRegion(Dialog, '.body');
 });

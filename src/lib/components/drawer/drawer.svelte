@@ -8,6 +8,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { getModalLabelAttrs } from '../../services/label.js';
   import { startPointerDrag } from '../../services/pointer-drag.js';
+  import { createScrollRegion } from '../../services/scroll-region.svelte.js';
   import ModalCloseButton from '../dialog/modal-close-button.svelte';
   import ModalHeader from '../dialog/modal-header.svelte';
   import Modal from '../util/modal.svelte';
@@ -233,6 +234,11 @@
   const labelAttrs = $derived(
     getModalLabelAttrs({ id, title, ariaLabelledby, hasCustomHeader: !!header }),
   );
+
+  /**
+   * The main area, which is made focusable when it can’t be scrolled with the keyboard otherwise.
+   */
+  const scrollRegion = createScrollRegion(() => labelAttrs);
 </script>
 
 <Modal bind:this={modal} {...restProps} bind:open {id} class="drawer" {...labelAttrs} showBackdrop>
@@ -272,7 +278,7 @@
         {closeIcon}
       />
     {/if}
-    <div role="none" class="main selectable-text">
+    <div {...scrollRegion.attrs} class="main selectable-text">
       {@render children?.()}
     </div>
     {#if footer}
@@ -532,8 +538,9 @@
   }
 
   .main {
+    @include modal.scroll-region;
+
     flex: auto;
-    overflow: auto;
     padding: var(--sui-drawer-main-padding, 24px);
     white-space: normal;
   }
