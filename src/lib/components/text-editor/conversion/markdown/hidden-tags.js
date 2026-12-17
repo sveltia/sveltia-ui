@@ -1,0 +1,187 @@
+/**
+ * Hiding the tags in links and code spans over lines, which the editor can’t read, as Lexical reads
+ * Markdown line by line. They become text, and the tags in them would become real ones. The same
+ * goes for MDX expressions and backticks in links.
+ */
+
+import { LESS_THAN_PLACEHOLDER } from '../placeholder-chars.js';
+import {
+  endsParagraph,
+  interruptsParagraph,
+  TABLE_DELIMITER_ROW_REGEX,
+  TABLE_ROW_LINE_REGEX,
+} from './block-structure.js';
+import { mapOutsideCodeBlocks } from './code-blocks.js';
+import { findCodeSpans, mapCodeSpans } from './code-spans.js';
+import { getBlockquoteLevel, groupParagraphLines, isInSameBlockquote } from './formatting.js';
+import { HIDDEN_CHARS } from './placeholders.js';
+import { LIST_MARKER, MARKER_END, UNESCAPED_LOOKBEHIND } from './syntax.js';
+
+/**
+ * Whitespace with up to one line break. Each part can only match one way, so a long run of spaces
+ * doesn’t take quadratic time.
+ */
+const LINK_SPACE = String.raw`[ \t]*(?:\n[ \t]*)?`;
+
+/**
+ * Regular expression to match the destination and the title of a link, either of which can be
+ * missing, up to the closing parenthesis. They’re in a paragraph, without any blank line.
+ * @see https://spec.commonmark.org/0.31.2/#links
+ */
+const LINK_RESOURCE_REGEX = new RegExp(
+  [
+    String.raw`(?<=${UNESCAPED_LOOKBEHIND}\]\()${LINK_SPACE}(?!\s)(?:<[^<>\n]*>|[^\s<]\S*?)?`,
+    String.raw`(?:(?=\s)${LINK_SPACE}`,
+    String.raw`(?:"(?:[^"\\]|\\[^])*"|'(?:[^'\\]|\\[^])*'|\((?:[^()\\]|\\[^])*\)))?`,
+    String.raw`(?=${LINK_SPACE}\))`,
+  ].join(''),
+  'g',
+);
+
+/**
+ * Regular expression to match the first line of an indented code block.
+ * @see https://spec.commonmark.org/0.31.2/#indented-code-blocks
+ */
+const INDENTED_CODE_REGEX = /^(?: {4}|\t)/;
+/**
+ * Regular expression to match the first line of a list item.
+ */
+const LIST_ITEM_REGEX = new RegExp(`^ {0,3}${LIST_MARKER}${MARKER_END}`);
+
+/**
+ * Count the cells of a table row, split by the pipes that aren’t escaped.
+ * @param {string} row Row.
+ * @returns {number} Count.
+ * @see https://github.github.com/gfm/#tables-extension-
+ */
+const countCells = (row) =>
+  row
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
+    .split(/(?<!\\)\|/).length;
+
+/**
+ * Apply a function to the paragraphs in a Markdown string, without the markers of the
+ * blockquote they’re in. Other blocks over lines, like a list item, count as well. A line that
+ * starts with a pipe is only a table row after a delimiter row.
+ * @param {string} value Markdown string.
+ * @param {(paragraph: string) => string} callback Function that returns a processed paragraph. It
+ * must keep the line breaks.
+ * @returns {string} Processed Markdown string.
+ */
+const mapParagraphs = (value, callback) =>
+  mapOutsideCodeBlocks(value, (part) => {
+    let isInTable = false;
+
+    /**
+     * Check if a line continues the paragraph before it.
+     * @param {number} index Index of the line.
+     * @param {object} context Context.
+     * @param {string[]} context.contents Lines without their blockquote markers.
+     * @param {string[]} context.prefixes Blockquote markers of each line.
+     * @param {number} context.level Blockquote level of the paragraph.
+     * @returns {boolean} Result.
+     */
+    const canContinue = (index, { contents, prefixes, level }) => {
+      const content = contents[index];
+      const isSameQuote = isInSameBlockquote(level, prefixes[index]);
+
+      // A delimiter row comes right after the header row. A row is in the same blockquote, not a
+      // lazy continuation line
+      isInTable =
+        isSameQuote &&
+        getBlockquoteLevel(prefixes[index]) === level &&
+        ((TABLE_DELIMITER_ROW_REGEX.test(content) &&
+          contents[index - 1].includes('|') &&
+          countCells(content) === countCells(contents[index - 1])) ||
+          (isInTable && !!content.trim()));
+
+      return (
+        isSameQuote &&
+        !isInTable &&
+        !endsParagraph(contents[index - 1]) &&
+        (!interruptsParagraph(content) || TABLE_ROW_LINE_REGEX.test(content))
+      );
+    };
+
+    const grouped = groupParagraphLines(part.split('\n'), canContinue);
+    // Whether the last block that isn’t blank is in a list item, where an indented block is text
+    let isInListItem = false;
+
+    return grouped.paragraphs
+      .flatMap((indexes) => {
+        const paragraph = indexes.map((index) => grouped.contents[index]);
+        const [first] = paragraph;
+
+        if (INDENTED_CODE_REGEX.test(first)) {
+          // A block that starts with an indented line is code, which is kept as is
+          return isInListItem ? callback(paragraph.join('\n')).split('\n') : paragraph;
+        }
+
+        // A line in a list item after the first one is indented as well
+        if (first.trim()) {
+          isInListItem = LIST_ITEM_REGEX.test(first) || (isInListItem && /^[ \t]/.test(first));
+        }
+
+        return callback(paragraph.join('\n')).split('\n');
+      })
+      .map((content, index) => `${grouped.prefixes[index]}${content}`)
+      .join('\n');
+  });
+
+/**
+ * Hide the tags in a piece of Markdown with a placeholder if it’s over lines.
+ * @param {string} markdown Markdown.
+ * @returns {string} Processed Markdown.
+ */
+const hideTags = (markdown) =>
+  markdown.includes('\n') ? markdown.replaceAll('<', LESS_THAN_PLACEHOLDER) : markdown;
+
+/**
+ * Hide the characters in the destination or the title of a link that Lexical or the MDX import
+ * would read as other syntax: a `<` and a `{`, which would start a tag or an expression, and a
+ * backtick, which Lexical would pair with another one as a code span, while CommonMark reads the
+ * link first. That’s needed where the link is over lines, which Lexical can’t import, or has a
+ * backtick. All of them are hidden then, as the text may not be a link after all, like `` a](`<b>`)
+ * ``, where the code span would otherwise go. The link imported by Lexical gets them back.
+ * @param {string} resource Destination and title.
+ * @returns {string} Processed destination and title.
+ */
+const hideLinkSyntax = (resource) =>
+  /[\n`]/.test(resource)
+    ? HIDDEN_CHARS.reduce(
+        (result, [char, placeholder]) => result.replaceAll(char, placeholder),
+        resource,
+      )
+    : resource;
+
+/**
+ * Hide the tags and other syntax in the destination and the title of links; see
+ * {@link hideLinkSyntax}.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ */
+export const hideTagsInLinks = (value) =>
+  value.includes('](') && (/`/.test(value) || (/[<{]/.test(value) && value.includes('\n')))
+    ? mapParagraphs(value, (paragraph) => {
+        const codeSpans = paragraph.includes('`') ? findCodeSpans(paragraph) : [];
+
+        // A `](` in a code span, like `` `a[0](` ``, doesn’t start a link
+        return paragraph.replace(LINK_RESOURCE_REGEX, (resource, offset) =>
+          codeSpans.some(({ start, end }) => start < offset - 2 && offset <= end)
+            ? resource
+            : hideLinkSyntax(resource),
+        );
+      })
+    : value;
+
+/**
+ * Hide the tags in the code spans that are still over lines after `splitMultilineFormatting()`.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ */
+export const hideTagsInCodeSpans = (value) =>
+  value.includes('<') && /`[^`]*\n/.test(value)
+    ? mapParagraphs(value, (paragraph) => mapCodeSpans(paragraph, { inside: hideTags }))
+    : value;

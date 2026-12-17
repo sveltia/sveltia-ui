@@ -5,6 +5,7 @@ import {
 } from 'lexical';
 
 import { WHITESPACE_CODE_PLACEHOLDER } from '../placeholder-chars.js';
+import { getComponentFormat, getComponentTextView } from './component-format.js';
 
 /**
  * @import { TextMatchTransformer } from '@lexical/markdown';
@@ -20,22 +21,33 @@ const isWhitespaceCode = (node) =>
   isTextNode(node) && node.hasFormat('code') && /^\s+$/.test(node.getTextContent());
 
 /**
- * Get a view of the given node that Lexical can export with the formats of inline code made only
- * of whitespace, like the bold in `` **` `** ``. Lexical takes a node with only whitespace as
- * having no format, as it can’t put the syntax of a format around whitespace, but code is exported
- * with its backticks, around which the syntax can go. So the views of its siblings, and the view
- * itself, give a placeholder as the text of such code, which Lexical reads to tell if the syntax
- * goes on past a sibling. Lexical tells that for the node itself from the text it’s given, so the
+ * Check if the given node is an inline editor component exported with a format.
+ * @param {LexicalNode | null} node Node.
+ * @returns {boolean} Result.
+ */
+const isFormattedComponent = (node) => !!node && !isTextNode(node) && !!getComponentFormat(node);
+
+/**
+ * Get a view of the given node that Lexical can export with the formats of inline code made only of
+ * whitespace, like the bold in `` **` `** ``. Lexical takes a node with only whitespace as having
+ * no format, as it can’t put the syntax of a format around whitespace, but code is exported with
+ * its backticks, around which the syntax can go. So the views of its siblings, and the view itself,
+ * give a placeholder as the text of such code, which Lexical reads to tell if the syntax goes on
+ * past a sibling. Lexical tells that for the node itself from the text it’s given, so the
  * placeholder has to be given as the text of such code too. Other methods are those of the node.
+ * The same goes for a sibling that is an editor component with a format; see
+ * `getComponentTextView()`.
  * @param {TextNode} node Text node.
  * @returns {TextNode} View of the node, or the node itself if neither it nor its siblings are such
- * code.
+ * code or component.
  */
 export const getFormatExportNode = (node) => {
   const previous = node.getPreviousSibling();
   const next = node.getNextSibling();
 
-  if (![node, previous, next].some(isWhitespaceCode)) {
+  if (
+    ![node, previous, next].some((item) => isWhitespaceCode(item) || isFormattedComponent(item))
+  ) {
     return node;
   }
 
@@ -46,8 +58,12 @@ export const getFormatExportNode = (node) => {
    * @param {T} target Node.
    * @returns {T} View or the node itself.
    */
-  const getView = (target) =>
-    isWhitespaceCode(target)
+  const getView = (target) => {
+    if (target && isFormattedComponent(target)) {
+      return /** @type {any} */ (getComponentTextView(target));
+    }
+
+    return isWhitespaceCode(target)
       ? Object.create(target, {
           getTextContent: {
             /**
@@ -58,6 +74,7 @@ export const getFormatExportNode = (node) => {
           },
         })
       : target;
+  };
 
   return Object.create(getView(node), {
     getPreviousSibling: {
@@ -159,7 +176,10 @@ export const WHITESPACE_INLINE_CODE = {
       return null;
     }
 
-    const content = node.getTextContent();
+    const text = node.getTextContent();
+    // A line break can only come from a character reference, which isn’t read in code. It’s the
+    // same as a space in a code span, while a blank line would end the span
+    const content = text.replace(/[\n\r]/g, ' ');
     const exportNode = getFormatExportNode(node);
     const [before, after] = isWhitespaceCode(node) ? getParagraphLineBreaks(node) : ['', ''];
 
@@ -171,7 +191,7 @@ export const WHITESPACE_INLINE_CODE = {
       /\s$/.test(content) &&
       !(content.startsWith(' ') && content.endsWith(' ') && /[^ ]/.test(content));
 
-    if (!hasExtraPadding && exportNode === node && !before && !after) {
+    if (content === text && !hasExtraPadding && exportNode === node && !before && !after) {
       return null;
     }
 

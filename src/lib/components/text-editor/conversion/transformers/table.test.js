@@ -501,7 +501,7 @@ describe('TABLE transformer', () => {
     };
 
     // This creates the main row with 2 cells, collecting the previous sibling with 2 cells
-    TABLE.replace(/** @type {any} */ (parentNode), [], ['| alpha | beta |'], true);
+    TABLE.replace(/** @type {any} */ (parentNode), [], ['| alpha | beta |'], false);
 
     expect(previousSibling.remove).toHaveBeenCalled();
     expect(parentNode.replace).toHaveBeenCalled();

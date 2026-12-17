@@ -11,10 +11,10 @@ describe('addImportPlaceholders', () => {
    */
   const mark = (value) =>
     addImportPlaceholders(value)
-      .replaceAll('\uE002', '<E>')
-      .replaceAll('\uE005', '<T>')
-      .replaceAll('\uE006', '<S>')
-      .replaceAll('\uE007', '<H>');
+      .replaceAll('\uFDD2', '<E>')
+      .replaceAll('\uFDD5', '<T>')
+      .replaceAll('\uFDD6', '<S>')
+      .replaceAll('\uFDD7', '<H>');
 
   it('should mark an escaped backslash at the end of a line', () => {
     expect(mark('a\\\\\nb')).toBe('a\\\\<E>\nb');
@@ -48,6 +48,10 @@ describe('addImportPlaceholders', () => {
   it('should mark the lines of an HTML block and the tabs in it', () => {
     expect(mark('<div>\n\t*a*\n</div>\n\n*b*')).toBe('<H><div>\n<H><T>*a*\n<H></div>\n\n*b*');
     expect(mark('Text\n<DIV class="x">\nmore')).toBe('Text\n<H><DIV class="x">\n<H>more');
+  });
+
+  it('should not add a line after an HTML block that ends with a code block', () => {
+    expect(mark('<!--\n```\n*a*\n```\n-->')).toBe('<H><!--\n```\n*a*\n```\n-->');
   });
 
   it('should end an HTML block of a raw text element, a comment and the like at its end', () => {

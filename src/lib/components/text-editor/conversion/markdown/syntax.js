@@ -187,6 +187,20 @@ export const AUTOLINK_REGEX = new RegExp(
 );
 
 /**
+ * Regular expression source to match the label of a link reference definition or a footnote
+ * definition, like `[foo]:` in `[foo]: https://example.com` or `[^1]:` in `[^1]: Note`.
+ * @see https://spec.commonmark.org/0.31.2/#link-reference-definitions
+ */
+export const DEFINITION_LABEL = String.raw`\[(?:[^\\[\]]|\\.)+\]:`;
+
+/**
+ * Regular expression source to match the destination of a link reference definition, which is
+ * either in angle brackets, on a single line, or has no whitespace.
+ * @see https://spec.commonmark.org/0.31.2/#link-destination
+ */
+export const DEFINITION_DESTINATION = String.raw`(?:<[^<>\n]*>|[^\s<]\S*)`;
+
+/**
  * Regular expression to match a footnote reference, like `[^1]`, which isn’t escaped. Footnotes
  * aren’t supported, but they’re read by GitHub and many other renderers.
  * @see https://github.github.com/gfm/

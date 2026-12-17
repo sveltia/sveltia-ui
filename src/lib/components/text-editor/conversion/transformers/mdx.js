@@ -144,12 +144,26 @@ export class MdxNode extends TextNode {
 }
 
 /**
- * Create a node for a piece of MDX syntax.
- * @param {string} source Source.
+ * Create a node for a piece of MDX syntax, like a tag, an expression or a block of `import` and
+ * `export` statements. The node is exported as the given source, though the lines can be joined or
+ * indented to fit in the block it’s in. Call this within an update of a rich text editor with the
+ * `mdx` format. The node is inline, so it goes in a paragraph or another block. Statements need a
+ * paragraph of their own at the top level.
+ * @param {string} source Source of the syntax, which isn’t checked; see `findMdxIssue()`.
  * @returns {MdxNode} Node.
+ * @example
+ * $getRoot().append($createParagraphNode().append($createMdxNode("import A from './a.js'")));
  */
 export const $createMdxNode = (source) =>
   setState(new MdxNode(source).setMode('token'), rawSyntaxState, source);
+
+/**
+ * Check if the given node is a piece of MDX syntax in a rich text editor with the `mdx` format. Its
+ * text content is the source of the syntax.
+ * @param {LexicalNode | null | undefined} node Node.
+ * @returns {node is MdxNode} Result.
+ */
+export const $isMdxNode = (node) => node instanceof MdxNode;
 
 /**
  * Import-only transformer that creates a node for each piece of MDX syntax replaced with
@@ -199,7 +213,7 @@ export const MDX_TABLE_CELL = {
    * @returns {string | null} Encoded source with its format, or `null` for any other node.
    */
   export: (node, _exportChildren, exportFormat) =>
-    node instanceof MdxNode ? exportFormat(node, encodeMdx(node.getTextContent())) : null,
+    $isMdxNode(node) ? exportFormat(node, encodeMdx(node.getTextContent())) : null,
   // Never used to import Markdown or as a shortcut
   regExp: /(?!)/,
   type: 'text-match',

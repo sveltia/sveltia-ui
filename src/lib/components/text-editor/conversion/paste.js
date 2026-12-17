@@ -20,6 +20,7 @@ import { mergeUnregisters } from '../utils.js';
 /**
  * @import { LexicalEditor, LexicalNode } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
+ * @import { PreparedMarkdown } from './import.js';
  */
 
 /**
@@ -31,7 +32,7 @@ import { mergeUnregisters } from '../utils.js';
  * @returns {Promise<void>} Nothing.
  */
 export const pasteMarkdown = async (editor, value, enabledTransformers) => {
-  /** @type {{ markdown: string, languages: string[] } | undefined} */
+  /** @type {PreparedMarkdown | undefined} */
   let prepared;
 
   try {
@@ -40,11 +41,9 @@ export const pasteMarkdown = async (editor, value, enabledTransformers) => {
     // The Markdown has MDX syntax that can’t be read, so it’s pasted as text below
   }
 
-  const { markdown, languages } = prepared ?? { markdown: '', languages: [] };
-
   // Preload the highlighter like the import does, but carry on without it if it fails to load: the
   // code is highlighted once it’s available, if ever
-  await Promise.allSettled(languages.map((lang) => loadCodeHighlighter(lang)));
+  await Promise.allSettled((prepared?.languages ?? []).map((lang) => loadCodeHighlighter(lang)));
 
   if (!editor.isEditable()) {
     return;
@@ -64,7 +63,7 @@ export const pasteMarkdown = async (editor, value, enabledTransformers) => {
       let nodes;
 
       try {
-        nodes = prepared ? $importMarkdown(markdown, enabledTransformers) : undefined;
+        nodes = prepared ? $importMarkdown(prepared, enabledTransformers) : undefined;
       } catch (ex) {
         // The browser paste has been canceled, so paste the text as is rather than nothing
         // eslint-disable-next-line no-console

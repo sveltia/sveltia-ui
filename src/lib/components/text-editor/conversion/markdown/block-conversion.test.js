@@ -5,6 +5,7 @@ import {
   convertSetextHeadings,
   convertTildeFences,
   padBlankBlockquoteLines,
+  restoreTildeFences,
   trimBlankBlockquoteLines,
 } from './block-conversion.js';
 
@@ -132,6 +133,33 @@ describe('convertTildeFences', () => {
 
   it('should not close a code block with a shorter or a different fence', () => {
     expect(convertTildeFences('~~~~\n~~~\n```\n~~~~')).toBe('````\n~~~\n```\n````');
+  });
+});
+
+describe('restoreTildeFences', () => {
+  /**
+   * Convert the tilde fences in the given Markdown and restore them.
+   * @param {string} value Markdown.
+   * @returns {string} Markdown.
+   */
+  const restore = (value) => restoreTildeFences(convertTildeFences(value).split('\n')).join('\n');
+
+  it('should restore a fence with a backtick after it', () => {
+    ['~~~js `a`\nb\n~~~\nc', 'a\n  ~~~js `\n```\n  ~~~', '~~~~js `a`\n~~~\n~~~~'].forEach(
+      (value) => {
+        expect(restore(value)).toBe(value);
+      },
+    );
+
+    expect(restore('~~~~js `a`\nb\n~~~~')).toBe('~~~js `a`\nb\n~~~');
+    expect(restore('~~~js `a`\nb')).toBe('~~~js `a`\nb');
+  });
+
+  it('should leave other lines alone', () => {
+    const lines = ['```js', 'a', '```'];
+
+    expect(restoreTildeFences(lines)).toBe(lines);
+    expect(restoreTildeFences([`a${INFO_BACKTICK}`])).toEqual(['a`']);
   });
 });
 

@@ -8,8 +8,11 @@ import {
   CODE_TAB_PLACEHOLDER,
   ESCAPED_BACKSLASH_PLACEHOLDER,
   HTML_BLOCK_PLACEHOLDER,
+  BACKTICK_PLACEHOLDER,
+  BRACE_PLACEHOLDER,
+  LESS_THAN_PLACEHOLDER,
 } from '../placeholder-chars.js';
-import { findHtmlBlockLines } from './block-structure.js';
+import { findHtmlBlockLines, findLinkDefinitionLines } from './block-structure.js';
 import { mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
 import { unmaskMdx } from './mdx/mask.js';
@@ -111,7 +114,8 @@ const markCodeSpanWhitespace = (line) => {
 
 /**
  * Mark the lines of the HTML blocks in a part of a Markdown string with a placeholder at the start,
- * so they’re imported as raw HTML, without the Markdown syntax being read; see `RAW_HTML`. Their
+ * so they’re imported as raw HTML, without the Markdown syntax being read; see `RAW_HTML`. So are
+ * the link reference definitions, which an escape or a decoded character would change. Their
  * tabs, and those in the inline HTML of the other lines, are replaced with a placeholder, as
  * Lexical would otherwise split the raw HTML into separate nodes around a tab node.
  * @param {string} part Part of a Markdown string outside fenced code blocks.
@@ -122,10 +126,11 @@ const markCodeSpanWhitespace = (line) => {
 const markHtml = (part) => {
   const lines = part.split('\n');
   const htmlBlockLines = findHtmlBlockLines(lines);
+  const definitionLines = findLinkDefinitionLines(lines);
 
   return lines
     .map((line, index) => {
-      if (htmlBlockLines[index]) {
+      if (htmlBlockLines[index] || definitionLines[index]) {
         return `${HTML_BLOCK_PLACEHOLDER}${line.replaceAll('\t', CODE_TAB_PLACEHOLDER)}`;
       }
 
@@ -148,9 +153,39 @@ const markHtml = (part) => {
  */
 export const addImportPlaceholders = (value) =>
   mapLinesOutsideCodeBlocks(
-    value.includes('<') ? mapOutsideCodeBlocks(value, markHtml) : value,
+    /<|\]:/.test(value) ? mapOutsideCodeBlocks(value, markHtml) : value,
     (line) => markCodeSpanWhitespace(markLineEndBackslashes(line)),
   );
+
+/**
+ * Hidden characters and their placeholders; see `hideTagsInLinks()` and `hideTagsInCodeSpans()`.
+ * @type {[string, string][]}
+ */
+export const HIDDEN_CHARS = [
+  ['<', LESS_THAN_PLACEHOLDER],
+  ['{', BRACE_PLACEHOLDER],
+  ['`', BACKTICK_PLACEHOLDER],
+];
+
+/**
+ * Regular expression to match any of the {@link HIDDEN_CHARS} placeholders.
+ */
+export const HIDDEN_CHAR_PLACEHOLDER_REGEX = new RegExp(
+  `[${LESS_THAN_PLACEHOLDER}${BRACE_PLACEHOLDER}${BACKTICK_PLACEHOLDER}]`,
+);
+
+/**
+ * Global version of `HIDDEN_CHAR_PLACEHOLDER_REGEX`.
+ */
+const GLOBAL_HIDDEN_CHAR_PLACEHOLDER_REGEX = new RegExp(HIDDEN_CHAR_PLACEHOLDER_REGEX, 'g');
+
+/**
+ * Hidden characters by their placeholders.
+ * @type {Record<string, string>}
+ */
+const HIDDEN_CHAR_MAP = Object.fromEntries(
+  HIDDEN_CHARS.map(([char, placeholder]) => [placeholder, char]),
+);
 
 /**
  * Remove the placeholders added by `addImportPlaceholders()` from imported text, and restore the
@@ -162,5 +197,6 @@ export const removeImportPlaceholders = (text) =>
   unmaskMdx(text)
     .replaceAll(ESCAPED_BACKSLASH_PLACEHOLDER, '')
     .replaceAll(HTML_BLOCK_PLACEHOLDER, '')
+    .replace(GLOBAL_HIDDEN_CHAR_PLACEHOLDER_REGEX, (placeholder) => HIDDEN_CHAR_MAP[placeholder])
     .replaceAll(CODE_TAB_PLACEHOLDER, '\t')
     .replaceAll(CODE_SPACE_PLACEHOLDER, ' ');

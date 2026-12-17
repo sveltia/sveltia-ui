@@ -18,7 +18,15 @@ import { $toggleLink as toggleLink } from '@lexical/link';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
-import { createDocuments, createRandom, getCode, isValidMdx, pick } from '#lib/test-utils/mdx.js';
+import { createComponent } from '#lib/test-utils/mdx-component.js';
+import {
+  createDocuments,
+  createRandom,
+  getCode,
+  getTree,
+  isValidMdx,
+  pick,
+} from '#lib/test-utils/mdx.js';
 import { convertMarkdownToLexical } from './import.js';
 import { findMdxIssue } from './markdown/mdx/issues.js';
 import { findMdxTokens } from './markdown/mdx/tokens.js';
@@ -37,7 +45,9 @@ import { exportMarkdown } from './update.js';
  * failure lists the shortest documents first; add the cause to `mdx.test.js` once it’s found.
  * An edit can still break the syntax within a nested block the editor has as text, like a list in a
  * blockquote, so the markers of such a block are left alone; see {@link $getTextNodes}. With other
- * seeds, some edits are still expected to fail, mostly in the lines of such a block.
+ * seeds, some edits are still expected to fail, mostly in the lines of such a block. So is one
+ * document in tens of thousands, where an element starts some lines after an indented list without
+ * a blank line.
  */
 // With this seed, the tests fail if any of the main fixes is removed, which not every seed does
 const SEED = Number(process.env.MDX_TEST_SEED ?? 10);
@@ -71,11 +81,13 @@ const getSyntax = (markdown) =>
 /**
  * Open the given document in a new editor, change it, and export the content.
  * @param {string} input MDX.
- * @param {() => void} [edit] Function to change the content.
+ * @param {object} [options] Options.
+ * @param {() => void} [options.edit] Function to change the content.
+ * @param {any[]} [options.components] Editor components.
  * @returns {Promise<string>} MDX.
  */
-const convert = async (input, edit) => {
-  const { editor, enabledTransformers } = createEditor({ format: 'mdx' });
+const convert = async (input, { edit, components = [] } = {}) => {
+  const { editor, enabledTransformers } = createEditor({ format: 'mdx', components });
 
   await convertMarkdownToLexical(editor, input, enabledTransformers);
 
@@ -303,19 +315,87 @@ describe('MDX with random documents', () => {
     disposeEditors();
   });
 
-  it('keeps documents valid, with all their syntax and code', { timeout: 600000 }, async () => {
+  it.each([
+    ['', []],
+    [
+      ' within inline components',
+      [
+        createComponent('a', /(<A\b(?:[^/>]|\/(?!>))*\/>)/, {
+          around: ['', ''],
+        }),
+      ],
+    ],
+  ])(
+    'keeps documents valid, with all their syntax and code%s',
+    { timeout: 600000 },
+    async (_label, components) => {
+      /** @type {Failure[]} */
+      const failures = [];
+
+      await createDocuments(createRandom(SEED), COUNT).reduce(async (previous, input) => {
+        await previous;
+
+        const output = await convert(input, { components });
+
+        if (
+          !isValidMdx(output) ||
+          getSyntax(output).join() !== getSyntax(input).join() ||
+          getCode(output).join('\n\n') !== getCode(input).join('\n\n')
+        ) {
+          failures.push({ input, output });
+        }
+      }, Promise.resolve());
+
+      expectNoFailures(failures);
+    },
+  );
+
+  it('gives the source of their content to components', { timeout: 600000 }, async () => {
+    const random = createRandom(SEED);
+    const documents = createDocuments(random, COUNT);
+    const statements = /^(?:import|export)\b/;
     /** @type {Failure[]} */
     const failures = [];
 
-    await createDocuments(createRandom(SEED), COUNT).reduce(async (previous, input) => {
+    await documents.reduce(async (previous, content, index) => {
       await previous;
 
-      const output = await convert(input);
+      /** @type {string[]} */
+      const contents = [];
 
+      const components = [
+        createComponent('callout', /^<Callout>\n\n(.*?)\n\n<\/Callout>$/ms, {
+          inline: false,
+          /**
+           * Write the component the way a CMS does, and keep its content.
+           * @param {string[]} captures Captured strings.
+           * @returns {string} Markdown.
+           */
+          getMarkdown: ([source]) => {
+            contents.push(source);
+
+            return `<Callout>\n\n${source}\n\n</Callout>`;
+          },
+        }),
+      ];
+
+      // Also put it after another document, where the lines of the content are further down
+      const input = [
+        ...(random() < 0.5 ? [documents[(index + 1) % COUNT]] : []),
+        `<Callout>\n\n${content}\n\n</Callout>`,
+      ].join('\n\n');
+
+      // The content of an element can’t have statements
+      if (statements.test(content) || !isValidMdx(input)) {
+        return;
+      }
+
+      const output = await convert(input, { components });
+
+      // The content has to be valid on its own, as a document before it can still have other issues
       if (
-        !isValidMdx(output) ||
-        getSyntax(output).join() !== getSyntax(input).join() ||
-        getCode(output).join('\n\n') !== getCode(input).join('\n\n')
+        !contents.length ||
+        contents.some((source) => !isValidMdx(source) || getTree(source) !== getTree(content))
       ) {
         failures.push({ input, output });
       }
@@ -335,8 +415,13 @@ describe('MDX with random documents', () => {
 
       let edit = '';
 
-      const output = await convert(input, () => {
-        edit = $typeText(random);
+      const output = await convert(input, {
+        /**
+         * Type text.
+         */
+        edit: () => {
+          edit = $typeText(random);
+        },
       });
 
       if (!isValidMdx(output)) {
@@ -357,14 +442,19 @@ describe('MDX with random documents', () => {
 
       const edit = pick(random, Object.keys(PARAGRAPH_EDITS));
 
-      const output = await convert(input, () => {
-        const paragraphs = getRoot()
-          .getChildren()
-          .filter((node) => isParagraphNode(node));
+      const output = await convert(input, {
+        /**
+         * Change a paragraph.
+         */
+        edit: () => {
+          const paragraphs = getRoot()
+            .getChildren()
+            .filter((node) => isParagraphNode(node));
 
-        if (paragraphs.length) {
-          PARAGRAPH_EDITS[edit](pick(random, paragraphs));
-        }
+          if (paragraphs.length) {
+            PARAGRAPH_EDITS[edit](pick(random, paragraphs));
+          }
+        },
       });
 
       if (!isValidMdx(output)) {

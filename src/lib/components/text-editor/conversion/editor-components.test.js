@@ -50,13 +50,13 @@ describe('removePlaceholdersFromMatch', () => {
       )
     );
 
-    const match = '\uE007<aside>“_a_”</aside>'.match(transformer.importRegExp);
+    const match = '\uFDD7<aside>“_a_”</aside>'.match(transformer.importRegExp);
 
     expect(match?.index).toBe(1);
     expect(match?.[0]).toBe('<aside>“_a_”</aside>');
     expect('<i>'.match(transformer.importRegExp)).toBeNull();
     // Lexical calls `exec()` for a pattern that only looks ahead
-    expect(transformer.importRegExp.exec('<aside>a</aside>')?.index).toBe(1);
+    expect(transformer.importRegExp.exec('\uFDD7<aside>a</aside>')?.index).toBe(1);
     expect(transformer.importRegExp.exec('<i>')).toBeNull();
     expect(transformer.importRegExp.source).toBe('^<aside>(?<text>.*)<\\/aside>$');
 
@@ -92,7 +92,7 @@ describe('removePlaceholdersFromMatch', () => {
 
     expect('hi @bob'.match(transformer.importRegExp)?.[0]).toBe('@bob');
     expect(transformer.importRegExp.exec('hi @bob')?.[0]).toBe('@bob');
-    expect(transformer.importRegExp.exec('hi @bob')?.index).toBe(4);
+    expect(transformer.importRegExp.exec('\uFDD7hi @bob')?.index).toBe(4);
   });
 
   it('gives a multiline component the lines without the placeholders', () => {
@@ -104,7 +104,7 @@ describe('removePlaceholdersFromMatch', () => {
       )
     );
 
-    transformer.handleImportAfterStartMatch({ lines: ['\uE007<aside>', 'a\t'], startLineIndex: 0 });
+    transformer.handleImportAfterStartMatch({ lines: ['\uFDD7<aside>', 'a\t'], startLineIndex: 0 });
     expect(handleImportAfterStartMatch).toHaveBeenCalledWith({
       lines: ['<aside>', 'a\t'],
       startLineIndex: 0,
@@ -120,13 +120,13 @@ describe('removePlaceholdersFromMatch', () => {
       )
     );
 
-    const match = '\uE007<video src="a\uE005b">x'.match(transformer.regExp);
+    const match = '\uFDD7<video src="a\uFDD5b">x'.match(transformer.regExp);
 
     // Lexical removes the match from the start of the line by its length
-    expect(match?.[0]).toBe('\uE007<video src="a\uE005b">');
+    expect(match?.[0]).toBe('\uFDD7<video src="a\uFDD5b">');
     expect(match?.index).toBe(0);
     expect('<video src="c">'.match(transformer.regExp)?.[0]).toBe('<video src="c">');
-    expect('a\uE007<video src="c">'.match(transformer.regExp)).toBeNull();
+    expect('a\uFDD7<video src="c">'.match(transformer.regExp)).toBeNull();
 
     const children = [{ type: 'text' }];
 
@@ -149,12 +149,12 @@ describe('removePlaceholdersFromMatch', () => {
       )
     );
 
-    expect('\uE007<aside>'.match(transformer.regExpStart)?.[0]).toBe('\uE007<aside>');
-    expect('\uE007</aside>'.match(transformer.regExpEnd.regExp)?.[0]).toBe('\uE007</aside>');
+    expect('\uFDD7<aside>'.match(transformer.regExpStart)?.[0]).toBe('\uFDD7<aside>');
+    expect('\uFDD7</aside>'.match(transformer.regExpEnd.regExp)?.[0]).toBe('\uFDD7</aside>');
     expect('ab</aside>'.match(transformer.regExpEnd.regExp)?.index).toBe(2);
     expect(transformer.regExpEnd.optional).toBe(true);
 
-    transformer.replace('root', null, null, null, ['a\uE005b', '\uE007c'], true);
+    transformer.replace('root', null, null, null, ['a\uFDD5b', '\uFDD7c'], true);
     expect(replace).toHaveBeenCalledWith('root', null, null, null, ['a\tb', 'c'], true);
 
     const plainEnd = /** @type {any} */ (
@@ -163,7 +163,26 @@ describe('removePlaceholdersFromMatch', () => {
       )
     );
 
-    expect('\uE007ab'.match(plainEnd.regExpEnd)?.index).toBe(2);
+    expect('\uFDD7ab'.match(plainEnd.regExpEnd)?.index).toBe(2);
+  });
+
+  it('restores the backticks after a tilde fence in the match and the lines', () => {
+    const replace = vi.fn();
+
+    const transformer = /** @type {any} */ (
+      removePlaceholdersFromMatch(
+        /** @type {any} */ ({ type: 'multiline-element', regExpStart: /^```js (.*)$/, replace }),
+      )
+    );
+
+    const startMatch = '```js \uFDD1a\uFDD1'.match(transformer.regExpStart);
+
+    transformer.replace('root', null, startMatch, null, ['```js \uFDD1', 'b', '```'], true);
+
+    const [, , match, , lines] = replace.mock.calls[0];
+
+    expect([...match]).toEqual(['```js `a`', '`a`']);
+    expect(lines).toEqual(['~~~js `', 'b', '~~~']);
   });
 
   it('leaves a transformer without an import alone', () => {

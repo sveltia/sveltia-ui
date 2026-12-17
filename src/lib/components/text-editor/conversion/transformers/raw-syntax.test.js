@@ -34,7 +34,9 @@ describe('RAW_SYNTAX', () => {
     expect(match('> a')).toBe('>');
     expect(match('  ## a')).toBe('  ##');
     expect(match('1) a')).toBe('1)');
-    expect(match('```js')).toBe('```');
+    expect(match('```js')).toBe('```js');
+    expect(match('[a]: b c')).toBe('[a]:');
+    expect(match('[^a]: b')).toBe('[^a]:');
     expect(match('~~~')).toBe('~~~');
     expect(match('---')).toBe('---');
     expect(match('* * *')).toBe('* * *');
@@ -70,10 +72,10 @@ describe('RAW_HTML', () => {
   });
 
   it('matches a line of an HTML block', () => {
-    expect(matchHtml('\uE007a *b* <c>')).toBe('a *b* <c>');
+    expect(matchHtml('\uFDD7a *b* <c>')).toBe('a *b* <c>');
     // The placeholder is included before a formatting marker, so the line isn’t read as formatting
-    expect(matchHtml('\uE007*a* <b>')).toBe('\uE007*a* <b>');
-    expect(matchHtml('*a* \uE007<b>')).toBe('<b>');
+    expect(matchHtml('\uFDD7*a* <b>')).toBe('\uFDD7*a* <b>');
+    expect(matchHtml('*a* \uFDD7<b>')).toBe('<b>');
   });
 
   it('matches an autolink', () => {
@@ -103,7 +105,7 @@ describe('RAW_HTML', () => {
       '<img src="/_a.png" alt=\'b\' data-x=y_z hidden />',
     );
     expect(matchHtml('a </span > b')).toBe('</span >');
-    expect(matchHtml('a <i\uE005title="x"> b')).toBe('<i\uE005title="x">');
+    expect(matchHtml('a <i\uFDD5title="x"> b')).toBe('<i\uFDD5title="x">');
     expect(matchHtml('<!-- a_b --> <!--> <!--->')).toBe('<!-- a_b -->');
     expect(matchHtml('<!--> a')).toBe('<!-->');
     expect(matchHtml('<?php echo 1; ?>')).toBe('<?php echo 1; ?>');

@@ -3,6 +3,7 @@ import { LINK as LEXICAL_LINK } from '@lexical/markdown';
 import { $isLineBreakNode as isLineBreakNode, $isTextNode as isTextNode } from 'lexical';
 
 import { WHITESPACE_OR_PUNCTUATION_REGEX } from '../markdown/syntax.js';
+import { neutralizePlaceholderReferences } from '../placeholder-chars.js';
 
 /**
  * @import { TextMatchTransformer } from '@lexical/markdown';
@@ -166,5 +167,28 @@ export const LINK = {
     return markdown && delimiters
       ? `${delimiters}${markdown}${[...delimiters].reverse().join('')}`
       : (markdown ?? null);
+  },
+  /**
+   * Import a link.
+   * @param {TextNode} node Text node with the matched text.
+   * @param {RegExpMatchArray} match Match, with the URL and the title.
+   * @returns {void | TextNode} Text node Lexical goes on with, if any.
+   */
+  replace: (node, match) => {
+    const [text, linkText, ...destination] = match;
+
+    return LEXICAL_LINK.replace?.(
+      node,
+      /** @type {RegExpMatchArray} */ (
+        Object.assign(
+          [
+            text,
+            linkText,
+            ...destination.map((part) => part && neutralizePlaceholderReferences(part)),
+          ],
+          { index: match.index, input: match.input },
+        )
+      ),
+    );
   },
 };

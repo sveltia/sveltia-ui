@@ -7,6 +7,8 @@ import { sleep } from '@sveltia/utils/misc';
 import { DISABLED_MARKDOWN_TAGS } from '../constants.js';
 import { exportHtml } from './html/index.js';
 import { trimBlankBlockquoteLines } from './markdown/index.js';
+import { removeMaskKey } from './markdown/mdx/mask.js';
+import { withExportCache } from './transformers/export-cache.js';
 import { getSyntaxEscape } from './transformers/mdx-escape.js';
 import { getSelectionTypes } from '../editing/selection.js';
 import { mergeUnregisters } from '../utils.js';
@@ -42,7 +44,7 @@ export const exportMarkdown = (enabledTransformers, node) => {
   ];
 
   return trimBlankBlockquoteLines(
-    convertToMarkdownString(transformers, node)
+    removeMaskKey(withExportCache(() => convertToMarkdownString(transformers, node)))
       // Remove the line breaks left by empty paragraphs at the end, which have no content. One
       // may be added just by clicking below a block decorator; see `$moveCaretIntoBlock()`
       .replace(/\n+$/, ''),

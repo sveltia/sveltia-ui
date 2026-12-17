@@ -1,13 +1,17 @@
 /**
- * Placeholder characters used while converting Markdown, from the Unicode Private Use Area, which
- * a document is unlikely to contain. Each one has its own code point, so a new placeholder takes
- * the next one that is free.
+ * Placeholder characters used while converting Markdown. They’re Unicode code points that are
+ * reserved for internal use like this, so a document has no reason to contain them, unlike those in
+ * the Private Use Areas, which icon fonts use. A document can still have them, for example to make
+ * the import turn text into raw HTML, so they’re removed from it first with
+ * {@link neutralizePlaceholders}. Each placeholder has its own code point, so a new one takes the
+ * next one that is free, up to U+FDEF.
+ * @see https://www.unicode.org/faq/private_use.html
  */
 
 /**
  * Placeholder for the text of a raw syntax node, which Lexical doesn’t escape.
  */
-export const RAW_TEXT_PLACEHOLDER = '';
+export const RAW_TEXT_PLACEHOLDER = '\uFDD0';
 
 /**
  * Placeholder for a backtick in the info string of a code block fenced with tildes, which is
@@ -15,41 +19,101 @@ export const RAW_TEXT_PLACEHOLDER = '';
  * `convertTildeFences()`. Unlike that of a tilde fence, the info string of a backtick fence can’t
  * contain a backtick.
  */
-export const INFO_BACKTICK = '';
+export const INFO_BACKTICK = '\uFDD1';
 
 /**
  * Placeholder put after an escaped backslash at the end of a line; see `addImportPlaceholders()`.
  */
-export const ESCAPED_BACKSLASH_PLACEHOLDER = '';
+export const ESCAPED_BACKSLASH_PLACEHOLDER = '\uFDD2';
 
 /**
  * Placeholder given as the text of inline code made only of whitespace when it’s exported, so
  * Lexical exports its formats; see `getFormatExportNode()`.
  */
-export const WHITESPACE_CODE_PLACEHOLDER = '';
+export const WHITESPACE_CODE_PLACEHOLDER = '\uFDD4';
 
 /**
  * Placeholder put in place of a tab in a code span; see `addImportPlaceholders()`.
  */
-export const CODE_TAB_PLACEHOLDER = '';
+export const CODE_TAB_PLACEHOLDER = '\uFDD5';
 
 /**
  * Placeholder put in place of a space in a code span made only of spaces; see
  * `addImportPlaceholders()`.
  */
-export const CODE_SPACE_PLACEHOLDER = '';
+export const CODE_SPACE_PLACEHOLDER = '\uFDD6';
 
 /**
  * Placeholder put at the start of a line of an HTML block; see `addImportPlaceholders()`.
  */
-export const HTML_BLOCK_PLACEHOLDER = '';
+export const HTML_BLOCK_PLACEHOLDER = '\uFDD7';
 
 /**
  * Placeholder put before the encoded source of MDX syntax; see `maskMdx()`.
  */
-export const MDX_START_PLACEHOLDER = '';
+export const MDX_START_PLACEHOLDER = '\uFDD8';
 
 /**
  * Placeholder put after the encoded source of MDX syntax; see `maskMdx()`.
  */
-export const MDX_END_PLACEHOLDER = '';
+export const MDX_END_PLACEHOLDER = '\uFDD9';
+
+/**
+ * Placeholder that stands for each character of MDX syntax while looking for issues; see
+ * `findMdxIssue()`.
+ */
+export const MDX_SYNTAX_PLACEHOLDER = '\uFDDA';
+
+/**
+ * Placeholder put in place of a `<` that isn’t the start of a tag, but would be read as one by
+ * Lexical; see `hideTagsInLinks()` and `hideTagsInCodeSpans()`.
+ */
+export const LESS_THAN_PLACEHOLDER = '\uFDDB';
+
+/**
+ * Placeholder put in place of a `{` in the destination or the title of a link, which would be read
+ * as an MDX expression; see `hideTagsInLinks()`.
+ */
+export const BRACE_PLACEHOLDER = '\uFDDC';
+
+/**
+ * Placeholder put in place of a backtick in the destination or the title of a link, which Lexical
+ * would pair with another one as a code span, while CommonMark reads the link first; see
+ * `hideTagsInLinks()`.
+ */
+export const BACKTICK_PLACEHOLDER = '\uFDDD';
+
+/**
+ * Regular expression to match any character that is, or can become, a placeholder.
+ */
+const PLACEHOLDER_REGEX = /[\uFDD0-\uFDEF]/g;
+
+/**
+ * Source of a regular expression to match a numeric character reference to any of the characters
+ * matched by {@link PLACEHOLDER_REGEX}, like `&#xFDD2;` or `&#64978;`.
+ */
+export const PLACEHOLDER_REFERENCE =
+  '&#(?:0*(?:6497[6-9]|649[89]\\d|6500[0-7])|[xX]0*[fF][dD][dDeE][\\da-fA-F]);';
+
+/**
+ * Global regular expression to match {@link PLACEHOLDER_REFERENCE}.
+ */
+const PLACEHOLDER_REFERENCE_REGEX = new RegExp(PLACEHOLDER_REFERENCE, 'g');
+
+/**
+ * Replace the references to placeholder characters in the URL or title of a link, which Lexical
+ * would decode to the characters. Those in text are kept as they are; see `RAW_HTML`.
+ * @param {string} value URL or title.
+ * @returns {string} Value without any such reference.
+ */
+export const neutralizePlaceholderReferences = (value) =>
+  value.replace(PLACEHOLDER_REFERENCE_REGEX, '\uFFFD');
+
+/**
+ * Replace the placeholder characters that are already in the given Markdown, before the import adds
+ * its own. Otherwise, it would take them for its own, and could create a tag from text. They can’t
+ * just be deleted, which would join the text around them, like `<` and `img`.
+ * @param {string} value Markdown.
+ * @returns {string} Markdown without any placeholder.
+ */
+export const neutralizePlaceholders = (value) => value.replace(PLACEHOLDER_REGEX, '\uFFFD');

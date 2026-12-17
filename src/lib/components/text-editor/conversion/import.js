@@ -23,11 +23,14 @@ import { MARKDOWN_IMPORT_OPTIONS } from './import-options.js';
 import { exportHtml, findUnsupportedNode, getCodeLanguage } from './html/index.js';
 import {
   convertBlockSyntax,
+  hideTagsInLinks,
   toLexicalMarkdown,
   removeImportPlaceholders,
 } from './markdown/index.js';
 import { findCodeBlocks, parseOpeningFence } from './markdown/code-blocks.js';
 import { maskMdx } from './markdown/mdx/mask.js';
+import { getSourceLines, withSourceLines } from './markdown/mdx/source-lines.js';
+import { neutralizePlaceholders } from './placeholder-chars.js';
 import { loadCodeHighlighter } from '../shiki/preload.js';
 import { CODE } from './transformers/code.js';
 import { hasMdxTransformer } from './transformers/mdx.js';
@@ -37,6 +40,16 @@ import { exportMarkdown } from './update.js';
 /**
  * @import { LexicalEditor, LexicalNode } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
+ * @import { SourceLine } from './markdown/mdx/source-lines.js';
+ */
+
+/**
+ * Markdown prepared for the import with {@link prepareMarkdown}.
+ * @typedef {object} PreparedMarkdown
+ * @property {string} markdown Normalized Markdown.
+ * @property {string[]} languages Programming languages used in the code blocks.
+ * @property {SourceLine[]} sourceLines Source of each line of {@link markdown} in MDX, for the
+ * editor components; see `withSourceLines()`. Empty for other Markdown.
  */
 
 /**
@@ -95,10 +108,11 @@ const getCodeBlockLanguages = (markdown) => {
 
 /**
  * Prepare Markdown for the import: convert the syntax Lexical doesn’t support to the one it does,
- * if the element is enabled, and list the programming languages used in the code blocks.
+ * if the element is enabled, and list the programming languages used in the code blocks. Any
+ * placeholder character the Markdown already has is replaced first.
  * @param {string} value Markdown.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
- * @returns {{ markdown: string, languages: string[] }} Normalized Markdown and the languages.
+ * @returns {PreparedMarkdown} Normalized Markdown and the languages.
  * @throws {Error} The Markdown has MDX syntax that can’t be read.
  */
 export const prepareMarkdown = (value, enabledTransformers) => {
@@ -113,15 +127,16 @@ export const prepareMarkdown = (value, enabledTransformers) => {
     (transformer) => 'regExp' in transformer && transformer.regExp === HEADING.regExp,
   );
 
-  const markdown = convertBlockSyntax(
-    // The MDX syntax is hidden from all the other steps
-    hasMdxTransformer(enabledTransformers) ? maskMdx(value) : value,
-    { hasCodeBlocks, hasHeadings },
-  );
+  const isMdx = hasMdxTransformer(enabledTransformers);
+  const safeValue = hideTagsInLinks(neutralizePlaceholders(value));
+  // The MDX syntax is hidden from all the other steps
+  const source = isMdx ? maskMdx(safeValue) : safeValue;
+  const markdown = convertBlockSyntax(source, { hasCodeBlocks, hasHeadings });
 
   return {
     markdown,
     languages: getCodeBlockLanguages(markdown),
+    sourceLines: isMdx ? getSourceLines(source, markdown) : [],
   };
 };
 
@@ -129,32 +144,37 @@ export const prepareMarkdown = (value, enabledTransformers) => {
  * Convert Markdown prepared with {@link prepareMarkdown} to Lexical nodes, either replacing the
  * content of the root or returning the nodes to be inserted somewhere. Called within an editor
  * update.
- * @param {string} markdown Markdown.
+ * @param {PreparedMarkdown} prepared Prepared Markdown.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
  * @param {object} [options] Options.
  * @param {boolean} [options.toRoot] Whether to replace the content of the root.
  * @returns {LexicalNode[]} Imported nodes.
  */
-export const $importMarkdown = (markdown, enabledTransformers, { toRoot = false } = {}) => {
+export const $importMarkdown = (
+  { markdown, sourceLines },
+  enabledTransformers,
+  { toRoot = false } = {},
+) => {
   const { markdown: preparedValue, hasPlaceholders } = toLexicalMarkdown(markdown);
-  /** @type {LexicalNode[]} */
-  let nodes;
 
-  if (toRoot) {
+  const nodes = withSourceLines(sourceLines, () => {
+    if (!toRoot) {
+      return generateNodesFromMarkdownString(
+        preparedValue,
+        enabledTransformers,
+        MARKDOWN_IMPORT_OPTIONS,
+      );
+    }
+
     convertFromMarkdownString(
       preparedValue,
       enabledTransformers,
       undefined,
       MARKDOWN_IMPORT_OPTIONS,
     );
-    nodes = getRoot().getChildren();
-  } else {
-    nodes = generateNodesFromMarkdownString(
-      preparedValue,
-      enabledTransformers,
-      MARKDOWN_IMPORT_OPTIONS,
-    );
-  }
+
+    return getRoot().getChildren();
+  });
 
   // The text of raw HTML and raw syntax is restored as well. The lines of an HTML block have a
   // placeholder. Other raw syntax, like an autolink or a definition label, only differs from its
@@ -254,15 +274,15 @@ const importValue = async (editor, { languages, $import, $export, formatName }) 
  * @throws {Error} Failed to convert the value to Lexical nodes.
  */
 export const convertMarkdownToLexical = async (editor, value, enabledTransformers) => {
-  const { markdown, languages } = prepareMarkdown(value, enabledTransformers);
+  const prepared = prepareMarkdown(value, enabledTransformers);
 
   return importValue(editor, {
-    languages,
+    languages: prepared.languages,
     /**
      * Import the Markdown.
      */
     $import: () => {
-      $importMarkdown(markdown, enabledTransformers, { toRoot: true });
+      $importMarkdown(prepared, enabledTransformers, { toRoot: true });
     },
     /**
      * Export the content as Markdown.

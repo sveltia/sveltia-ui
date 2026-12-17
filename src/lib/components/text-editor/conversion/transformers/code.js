@@ -60,6 +60,30 @@ const hasClosingFence = (lines, index, fence) => {
 };
 
 /**
+ * Get a view of the given code block that can be exported, if its language would end the opening
+ * fence or the code block early: one with a line break or a backtick, which can only come from
+ * pasted HTML. The line break is replaced with a space, and the backtick with a placeholder, so the
+ * code block is exported with a tilde fence. Other methods are those of the node.
+ * @param {LexicalNode} node Node.
+ * @returns {LexicalNode} View of the node, or the node itself if it isn’t such a code block.
+ */
+const getExportNode = (node) => {
+  const language = isCodeNode(node) ? node.getLanguage() : undefined;
+
+  return language && /[\n\r`]/.test(language)
+    ? Object.create(node, {
+        getLanguage: {
+          /**
+           * Get the language on a single line.
+           * @returns {string} Language.
+           */
+          value: () => language.replace(/\s*[\n\r]\s*/g, ' ').replaceAll('`', INFO_BACKTICK),
+        },
+      })
+    : node;
+};
+
+/**
  * Code block transformer that, unlike Lexical’s, doesn’t take a line with a backtick after the
  * opening backtick fence for a code block. In CommonMark, the info string of a backtick fence
  * can’t contain a backtick, so such a line is a paragraph starting with inline code, like a code
@@ -69,7 +93,8 @@ const hasClosingFence = (lines, index, fence) => {
  * metadata after the language of a code block without a closing fence, like
  * ```` ```js title=x ````, which Lexical would add to the code. It keeps the blank lines at the end
  * of the code as well, which Lexical removes. Last, it exports a code block with a backtick in its
- * info string, imported from a tilde fence, with a tilde fence again. The rest is Lexical’s.
+ * info string, imported from a tilde fence, with a tilde fence again; see also
+ * {@link getExportNode}. The rest is Lexical’s.
  * @type {MultilineElementTransformer}
  * @see https://spec.commonmark.org/0.31.2/#fenced-code-blocks
  */
@@ -83,14 +108,15 @@ export const CODE = {
    * @returns {string | null} Markdown, or `null` if the node isn’t a code block.
    */
   export: (node, exportChildren) => {
-    const markdown = LEXICAL_CODE.export?.(node, exportChildren) ?? null;
+    const markdown = LEXICAL_CODE.export?.(getExportNode(node), exportChildren) ?? null;
     const [openingLine] = markdown?.split('\n', 1) ?? [];
 
     if (!markdown || !openingLine.includes(INFO_BACKTICK)) {
       return markdown;
     }
 
-    // Lexical makes the fence longer than any backtick run in the code; do the same with tildes
+    // Lexical makes the fence longer than any backtick run in the code; do the same with tildes.
+    // Those at the start of the language, which would be part of the fence, are left out below
     const code = markdown.slice(openingLine.length, markdown.lastIndexOf('\n'));
 
     const longestRun = Math.max(
@@ -100,7 +126,7 @@ export const CODE = {
 
     const fence = '~'.repeat(longestRun + 1);
 
-    return `${openingLine.replace(/^`+/, fence).replaceAll(INFO_BACKTICK, '`')}${code}\n${fence}`;
+    return `${openingLine.replace(/^`+~*/, fence).replaceAll(INFO_BACKTICK, '`')}${code}\n${fence}`;
   },
   /**
    * Import a code block, starting with the given opening fence.

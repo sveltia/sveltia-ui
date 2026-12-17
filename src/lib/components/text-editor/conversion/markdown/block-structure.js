@@ -6,6 +6,8 @@
 import {
   ATX_HEADING_MARKER,
   CODE_FENCE,
+  DEFINITION_DESTINATION,
+  DEFINITION_LABEL,
   HTML_TAG_SOURCE,
   LIST_MARKER,
   MARKER_END,
@@ -160,6 +162,31 @@ const NON_PARAGRAPH_LINE_REGEX = new RegExp(
 export const TABLE_ROW_LINE_REGEX = /^ {0,3}\|/;
 
 /**
+ * Regular expression to match a line the editor imports as a table row, capturing the cells. Unlike
+ * in GitHub Flavored Markdown, it needs a pipe at both ends and can’t be indented.
+ */
+export const TABLE_ROW_REGEX = /^(?:\|)(.+)(?:\|)\s?$/;
+
+/**
+ * Regular expression to match a link reference definition on a single line.
+ * @see https://spec.commonmark.org/0.31.2/#link-reference-definitions
+ */
+const LINK_DEFINITION_REGEX = new RegExp(
+  [
+    String.raw`^ {0,3}(?!\[\^)${DEFINITION_LABEL}[ \t]*${DEFINITION_DESTINATION}`,
+    String.raw`(?:[ \t]+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?[ \t]*$`,
+  ].join(''),
+);
+
+/**
+ * Regular expression to match the delimiter row of a table, like `| --- | :-: |`. It has a pipe, so
+ * a line like `--` isn’t one.
+ * @see https://github.github.com/gfm/#delimiter-row
+ */
+export const TABLE_DELIMITER_ROW_REGEX =
+  /^(?=.*\|) {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+
+/**
  * Regular expression to match a line that is a block on its own, so the line after it isn’t in a
  * paragraph: an ATX heading or a thematic break. A setext heading underline is one as well, but
  * only after a paragraph line.
@@ -192,6 +219,24 @@ export const isParagraphLine = (line) => !!line.trim() && !NON_PARAGRAPH_LINE_RE
  * @returns {boolean} Result.
  */
 export const endsParagraph = (line) => !line.trim() || SINGLE_LINE_BLOCK_REGEX.test(line);
+
+/**
+ * Find the link reference definitions among the given lines. One can’t interrupt a paragraph, where
+ * it’s text.
+ * @param {string[]} lines Lines of a part of a Markdown string outside fenced code blocks.
+ * @returns {boolean[]} Whether each line is a definition.
+ */
+export const findLinkDefinitionLines = (lines) => {
+  let canStart = true;
+
+  return lines.map((line) => {
+    const isDefinition = canStart && LINK_DEFINITION_REGEX.test(line);
+
+    canStart = isDefinition || endsParagraph(line);
+
+    return isDefinition;
+  });
+};
 
 /**
  * Check if the given line can’t continue the paragraph before it: a blank line, or a line that

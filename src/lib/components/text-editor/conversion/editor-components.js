@@ -7,8 +7,8 @@ import {
   $createParagraphNode as createParagraphNode,
   $getRoot as getRoot,
 } from 'lexical';
-import { removeImportPlaceholders } from './markdown/index.js';
-import { HTML_BLOCK_PLACEHOLDER } from './placeholder-chars.js';
+import { removeImportPlaceholders, restoreTildeFences } from './markdown/index.js';
+import { HTML_BLOCK_PLACEHOLDER, INFO_BACKTICK } from './placeholder-chars.js';
 import { exportValue } from './update.js';
 
 /**
@@ -86,7 +86,8 @@ const cleanMatch = (match) => {
    * @param {string | undefined} value Captured string.
    * @returns {string | undefined} Cleaned string.
    */
-  const clean = (value) => (value === undefined ? value : removeImportPlaceholders(value));
+  const clean = (value) =>
+    value === undefined ? value : removeImportPlaceholders(value).replaceAll(INFO_BACKTICK, '`');
 
   return /** @type {RegExpMatchArray} */ (
     Object.assign(match.map(clean), {
@@ -157,7 +158,7 @@ const cleanReplaceArg = (arg) => {
   }
 
   return arg.every((item) => typeof item === 'string')
-    ? arg.map((line) => removeImportPlaceholders(line))
+    ? restoreTildeFences(arg).map((line) => removeImportPlaceholders(line))
     : arg;
 };
 
@@ -193,7 +194,7 @@ export const removePlaceholdersFromMatch = (transformer) => {
     overrides.handleImportAfterStartMatch = (args) =>
       handleImportAfterStartMatch({
         ...args,
-        lines: args.lines.map((line) => removeImportPlaceholders(line)),
+        lines: restoreTildeFences(args.lines).map((line) => removeImportPlaceholders(line)),
       });
   }
 

@@ -1,53 +1,40 @@
 /**
- * Importing editor components from MDX, where a component can match the MDX syntax.
+ * Importing editor components from MDX, where a component can match the MDX syntax, and exporting
+ * them.
  */
 
 import { GLOBAL_MASKED_MDX_REGEX, unmaskMdx } from '../markdown/mdx/mask.js';
+import {
+  getImportedLines,
+  getOriginalLines,
+  isConvertedLine,
+  unmaskImportedLine,
+} from '../markdown/mdx/source-lines.js';
+import { isSingleLineSource } from '../markdown/mdx/source.js';
+import { CODE_TAB_PLACEHOLDER, INFO_BACKTICK } from '../placeholder-chars.js';
+import { $createMdxNode as createMdxNode } from './mdx.js';
+import { fitInlineSource } from './mdx-escape.js';
 
 /**
- * @import { Transformer } from '@lexical/markdown';
+ * @import {
+ * MultilineElementTransformer,
+ * TextMatchTransformer,
+ * Transformer,
+ * } from '@lexical/markdown';
+ * @import { LexicalNode } from 'lexical';
+ * @import { UnmaskedLines } from '../markdown/mdx/source-lines.js';
  */
 
 /**
- * Lines with the MDX syntax restored, where a line can have turned into several.
- * @typedef {object} UnmaskedLines
- * @property {string[]} lines Lines.
- * @property {number[]} starts Index in {@link lines} of the first line each original line has
- * turned into, followed by the number of {@link lines}.
+ * @typedef {NonNullable<MultilineElementTransformer['handleImportAfterStartMatch']>} LineImporter
  */
-
-/**
- * Unmasked lines, keyed by the array of lines Lexical passes to each transformer for every line.
- * @type {WeakMap<string[], UnmaskedLines>}
- */
-const unmaskedLinesCache = new WeakMap();
-
-/**
- * Restore the MDX syntax in the given lines.
- * @param {string[]} lines Lines.
- * @returns {UnmaskedLines} Unmasked lines.
- */
-const getUnmaskedLines = (lines) => {
-  let result = unmaskedLinesCache.get(lines);
-
-  if (!result) {
-    result = { lines: [], starts: [0] };
-
-    lines.forEach((line) => {
-      result?.lines.push(...unmaskMdx(line).split('\n'));
-      result?.starts.push(result.lines.length);
-    });
-
-    unmaskedLinesCache.set(lines, result);
-  }
-
-  return result;
-};
 
 /**
  * Match a regular expression against the given text with the MDX syntax restored. The index and the
  * matched string are those in the given text, so Lexical can split it, while the captured strings
- * have the restored syntax. A match that starts or ends within a piece of MDX syntax is skipped.
+ * have the restored syntax. It’s without the markers and the escapes of the block the text is in,
+ * which are added back on export. A match that starts or ends within a piece of MDX syntax is
+ * skipped.
  * @param {string} text Text.
  * @param {RegExp} regExp Regular expression without the `g` flag.
  * @returns {RegExpMatchArray | null} Match.
@@ -116,67 +103,162 @@ const matchUnmasked = (text, regExp) => {
 };
 
 /**
+ * Make the function that imports a component spanning lines get the lines with the MDX syntax
+ * restored.
+ * @param {LineImporter} importComponent Original function.
+ * @returns {LineImporter} Function.
+ */
+const createLineImporter = (importComponent) => {
+  /**
+   * Import the given lines.
+   * @param {Parameters<LineImporter>[0]} args Arguments.
+   * @param {UnmaskedLines} unmaskedLines Lines with the MDX syntax restored.
+   * @returns {ReturnType<LineImporter>} Result.
+   */
+  const importLines = (args, { lines, starts }) => {
+    const size = args.rootNode.getChildrenSize();
+
+    const result = importComponent({
+      ...args,
+      lines,
+      startLineIndex: starts[args.startLineIndex],
+    });
+
+    if (!result) {
+      return result;
+    }
+
+    const [imported, endLineIndex] = result;
+    const index = starts.indexOf(endLineIndex + 1);
+
+    if (index !== -1) {
+      return [imported, index - 1];
+    }
+
+    // The match ends within a piece of MDX syntax, so it’s not an instance of the component
+    args.rootNode.splice(size, args.rootNode.getChildrenSize() - size, []);
+
+    return null;
+  };
+
+  // Import the lines as they are in the Markdown. If the component doesn’t match them, and starts
+  // with a heading or a code block that has been converted, try the converted lines, as its pattern
+  // can be for a `#` heading or a backtick fence. A fence with backticks after it can only be
+  // written with tildes, so it’s left to `CODE`
+  return (args) => {
+    const { lines, startLineIndex } = args;
+    const result = importLines(args, getOriginalLines());
+
+    return result ||
+      !isConvertedLine(startLineIndex) ||
+      lines[startLineIndex].includes(INFO_BACKTICK)
+      ? result
+      : importLines(args, getImportedLines(lines));
+  };
+};
+
+/**
+ * Make the function that creates a component from the lines between its first and last ones get the
+ * lines with the MDX syntax restored. The lines are only given for an import.
+ * @param {MultilineElementTransformer['replace']} replace Original function.
+ * @returns {MultilineElementTransformer['replace']} Function.
+ */
+const createLineReplacer =
+  (replace) =>
+  (rootNode, children, startMatch, endMatch, lines, ...args) =>
+    replace(
+      rootNode,
+      children,
+      startMatch,
+      endMatch,
+      lines && lines.map(unmaskImportedLine),
+      ...args,
+    );
+
+/**
+ * Make a regular expression match the text with the MDX syntax restored; see {@link matchUnmasked}.
+ * @param {RegExp} regExp Regular expression without the `g` flag.
+ * @returns {RegExp} Regular expression.
+ */
+const createUnmaskedRegExp = (regExp) => {
+  /**
+   * Match the text.
+   * @param {string} text Text.
+   * @returns {RegExpMatchArray | null} Match.
+   */
+  const match = (text) => matchUnmasked(text, regExp);
+
+  // Lexical calls either of these; see `skipHtmlBlockPlaceholder()`
+  return Object.assign(new RegExp(regExp), { exec: match, [Symbol.match]: match });
+};
+
+/**
+ * Make the function that creates an inline component leave the source as MDX syntax if it’s in a
+ * heading but can’t be put on a single line, as it has a line comment, for example. The editor then
+ * moves the syntax out of the heading.
+ * @param {NonNullable<TextMatchTransformer['replace']>} replace Original function.
+ * @returns {NonNullable<TextMatchTransformer['replace']>} Function.
+ */
+const createInlineReplacer =
+  (replace) =>
+  (node, ...args) => {
+    const source = unmaskMdx(node.getTextContent());
+
+    if (node.getParent()?.getType() !== 'heading' || isSingleLineSource(source)) {
+      return replace(node, ...args);
+    }
+
+    node.replace(createMdxNode(source.replaceAll('\t', CODE_TAB_PLACEHOLDER)));
+
+    return undefined;
+  };
+
+/**
+ * Make the export function of an inline component fit the Markdown in the block the component is
+ * in, like MDX syntax.
+ * @param {(node: LexicalNode, ...args: any[]) => string | null} exportComponent Original function.
+ * @returns {(node: LexicalNode, ...args: any[]) => string | null} Function.
+ */
+const createFittedExport =
+  (exportComponent) =>
+  (node, ...args) => {
+    const markdown = exportComponent(node, ...args);
+
+    return markdown && fitInlineSource(node, markdown);
+  };
+
+/**
  * Make an editor component’s transformer match the Markdown with the MDX syntax replaced by
  * `maskMdx()` restored, so a component whose pattern has a JSX tag, for example, takes precedence
  * over the syntax. This works for a multiline element transformer with the
- * `handleImportAfterStartMatch` option and a text match transformer.
+ * `handleImportAfterStartMatch` option and a text match transformer. Any other multiline element
+ * transformer, which Lexical matches itself, can’t match the syntax, but gets its source within the
+ * lines. The import has to run within `withSourceLines()`.
  * @param {Transformer} transformer Transformer.
  * @returns {Transformer} Transformer.
  */
 export const matchMdxSource = (transformer) => {
-  /** @type {any} */
-  const { handleImportAfterStartMatch, importRegExp } = transformer;
-  /** @type {Record<string, any>} */
-  const overrides = {};
+  if (transformer.type === 'multiline-element') {
+    const { handleImportAfterStartMatch, replace } = transformer;
 
-  if (handleImportAfterStartMatch) {
-    /**
-     * Import the lines with the MDX syntax restored.
-     * @param {{ lines: string[], startLineIndex: number, rootNode: any }} args Arguments.
-     * @returns {[boolean, number] | null | undefined} Result.
-     */
-    overrides.handleImportAfterStartMatch = (args) => {
-      const { lines, starts } = getUnmaskedLines(args.lines);
-      const size = args.rootNode.getChildrenSize();
-
-      const result = handleImportAfterStartMatch({
-        ...args,
-        lines,
-        startLineIndex: starts[args.startLineIndex],
-      });
-
-      if (!result) {
-        return result;
-      }
-
-      const [imported, endLineIndex] = result;
-      const index = starts.indexOf(endLineIndex + 1);
-
-      if (index !== -1) {
-        return [imported, index - 1];
-      }
-
-      // The match ends within a piece of MDX syntax, so it’s not an instance of the component
-      args.rootNode.splice(size, args.rootNode.getChildrenSize() - size, []);
-
-      return null;
+    return {
+      ...transformer,
+      handleImportAfterStartMatch:
+        handleImportAfterStartMatch && createLineImporter(handleImportAfterStartMatch),
+      replace: createLineReplacer(replace),
     };
   }
 
-  if (importRegExp) {
-    /**
-     * Match the text with the MDX syntax restored.
-     * @param {string} text Text.
-     * @returns {RegExpMatchArray | null} Match.
-     */
-    const match = (text) => matchUnmasked(text, importRegExp);
+  if (transformer.type === 'text-match') {
+    const { export: exportComponent, importRegExp, replace } = transformer;
 
-    // Lexical calls either of these; see `skipHtmlBlockPlaceholder()`
-    overrides.importRegExp = Object.assign(new RegExp(importRegExp), {
-      exec: match,
-      [Symbol.match]: match,
-    });
+    return {
+      ...transformer,
+      export: exportComponent && createFittedExport(/** @type {any} */ (exportComponent)),
+      importRegExp: importRegExp && createUnmaskedRegExp(importRegExp),
+      replace: replace && createInlineReplacer(replace),
+    };
   }
 
-  return /** @type {Transformer} */ ({ ...transformer, ...overrides });
+  return transformer;
 };

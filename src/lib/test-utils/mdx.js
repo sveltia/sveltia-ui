@@ -50,6 +50,17 @@ export const getCode = (value) => {
 };
 
 /**
+ * Get the syntax tree of the given MDX, without what depends on the number of blank lines.
+ * @param {string} value Valid MDX.
+ * @returns {string} Tree as JSON.
+ */
+export const getTree = (value) =>
+  JSON.stringify(parser.parse(value), (key, item) =>
+    // Positions, whether a list has blank lines, and the parsed JavaScript
+    ['position', 'spread', 'data'].includes(key) ? undefined : item,
+  );
+
+/**
  * Create a random number generator that always returns the same numbers for the same seed.
  * @param {number} seed Seed.
  * @returns {Random} Generator.

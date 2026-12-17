@@ -1,9 +1,15 @@
-import { $getState as getState, $setState as setState, createState } from 'lexical';
+import {
+  $getState as getState,
+  $isTextNode as isTextNode,
+  $setState as setState,
+  createState,
+} from 'lexical';
 
 import {
   ATX_HEADING_MARKER,
   AUTOLINK_REGEX,
   CODE_FENCE,
+  DEFINITION_LABEL,
   FOOTNOTE_REFERENCE_REGEX,
   INLINE_HTML_REGEX,
   LIST_MARKER,
@@ -11,12 +17,14 @@ import {
   NAMED_CHARACTER_REFERENCE_REGEX,
   SETEXT_UNDERLINE,
   THEMATIC_BREAK,
+  UNESCAPED_LOOKBEHIND,
 } from '../markdown/syntax.js';
-import { HTML_BLOCK_PLACEHOLDER } from '../placeholder-chars.js';
+import { HTML_BLOCK_PLACEHOLDER, PLACEHOLDER_REFERENCE } from '../placeholder-chars.js';
+import { getNodesBeforeOnLine } from './line-nodes.js';
 
 /**
  * @import { TextMatchTransformer } from '@lexical/markdown';
- * @import { TextNode } from 'lexical';
+ * @import { LexicalNode, TextNode } from 'lexical';
  */
 
 /**
@@ -30,24 +38,18 @@ const BLOCK_SYNTAX = [
   `(?:${ATX_HEADING_MARKER}|${LIST_MARKER})${MARKER_END}`,
   // Setext heading underline
   SETEXT_UNDERLINE,
-  // Blockquote or code fence
-  `>|${CODE_FENCE}`,
+  // Blockquote, or code fence with its info string, in which no escapes can be added
+  `>|${CODE_FENCE}.*`,
 ].join('|');
 
-/**
- * Label of a link reference definition or a footnote definition, like `[foo]:` in
- * `[foo]: https://example.com` or `[^1]:` in `[^1]: Note`, which isn’t supported. The rest of the
- * line is left to the other transformers, so a paragraph that only starts like one keeps its
- * formatting.
- * @see https://spec.commonmark.org/0.31.2/#link-reference-definitions
- */
-const DEFINITION_SYNTAX = String.raw`\[(?:[^\\[\]]|\\.)+\]:`;
 /**
  * Regular expression to match the Markdown syntax that the editor imports as text, but that has to
  * be exported as is: the block syntax at the start of a line, which can’t be nested in a blockquote
  * or a list item, or isn’t supported, like the `)` ordered list delimiter or a definition.
+ * A definition is matched up to its label, so a paragraph that only starts like one keeps its
+ * formatting.
  */
-const RAW_SYNTAX_REGEX = new RegExp(`^ {0,3}(?:${BLOCK_SYNTAX}|${DEFINITION_SYNTAX})`);
+const RAW_SYNTAX_REGEX = new RegExp(`^ {0,3}(?:${BLOCK_SYNTAX}|${DEFINITION_LABEL})`);
 
 /**
  * State of a text node imported from the {@link RAW_SYNTAX_REGEX raw syntax}, holding the Markdown
@@ -61,6 +63,23 @@ export const rawSyntaxState = createState('suiRawSyntax', {
    */
   parse: (value) => (typeof value === 'string' ? value : ''),
 });
+
+/**
+ * Mark a text node as raw syntax, with its text as the Markdown. Lexical decodes the character
+ * references in the text, and would split the node at a tab, so a reference to one is replaced with
+ * a space until the text is restored from the Markdown; see `removePlaceholders()`.
+ * @param {TextNode} node Text node.
+ */
+const markRawSyntax = (node) => {
+  const markdown = node.getTextContent();
+  const text = markdown.replace(/&#(?:0*9|[xX]0*9);/g, ' ');
+
+  setState(node, rawSyntaxState, markdown);
+
+  if (text !== markdown) {
+    node.setTextContent(text);
+  }
+};
 
 /**
  * Get the Markdown a text node was imported from, if it’s raw syntax.
@@ -87,6 +106,25 @@ export const getRawSyntax = (node) => {
 };
 
 /**
+ * Check if the given text node is at the start of a line, where block syntax is read: there’s
+ * nothing before it on the line but other raw syntax, like the `>` in `> ~~~`, and whitespace.
+ * Lexical imports the text after a link or a tag, for example, on its own.
+ * @param {TextNode} node Text node.
+ * @returns {boolean} Result.
+ */
+const isAtLineStart = (node) => {
+  /**
+   * Check if the given sibling is text with nothing but raw syntax and whitespace.
+   * @param {LexicalNode} sibling Sibling.
+   * @returns {boolean} Result.
+   */
+  const isBlank = (sibling) =>
+    isTextNode(sibling) && /^\s*$/.test(sibling.getTextContent().replace(RAW_SYNTAX_REGEX, ''));
+
+  return getNodesBeforeOnLine(node, (sibling) => !isBlank(sibling)).every(isBlank);
+};
+
+/**
  * Import-only transformer that marks the text imported from the Markdown syntax the editor doesn’t
  * support, like a list in a blockquote, so it’s exported as is, while the same text typed by the
  * user, pasted as text, or imported from escaped Markdown, like `\- a`, is escaped; see
@@ -110,20 +148,37 @@ export const RAW_SYNTAX = {
    * @param {TextNode} node Text node with the matched text.
    */
   replace: (node) => {
-    setState(node, rawSyntaxState, node.getTextContent());
+    if (isAtLineStart(node)) {
+      markRawSyntax(node);
+    }
   },
   type: 'text-match',
 };
 
 /**
- * Regular expression to match raw HTML: a line of an HTML block after the placeholder that marks
- * it, inline HTML, like a tag, an autolink or a footnote reference, which would otherwise be
- * escaped on export as text that only looks like one. The placeholder is left out of the match, so
- * an editor component that matches the line after it, which comes first, still takes precedence;
- * see `removePlaceholdersFromMatch()` in `editor-components.js`. It’s included if the line starts
- * with a formatting marker, though: Lexical prefers formatting to a text match that covers the
- * same text, so a line like `*foo*` would otherwise be imported as italic. A component pattern
- * doesn’t start with one.
+ * Import-only transformer that marks a code span as raw syntax if inline code isn’t enabled. A tag
+ * in it would otherwise be taken for raw HTML, which it would become, as the backticks are escaped.
+ * @type {TextMatchTransformer}
+ * @see https://spec.commonmark.org/0.31.2/#code-spans
+ */
+export const RAW_CODE_SPAN = {
+  ...RAW_SYNTAX,
+  importRegExp: new RegExp(
+    `(?=\`)${UNESCAPED_LOOKBEHIND}(?<!${UNESCAPED_LOOKBEHIND}\`)(\`+)(?!\`)[^]*?(?<!\`)\\1(?!\`)`,
+  ),
+  replace: markRawSyntax,
+};
+
+/**
+ * Regular expression to match raw HTML: a line of an HTML block, or a link reference definition,
+ * after the placeholder that marks it, inline HTML, like a tag, an autolink or a footnote
+ * reference, which would otherwise be escaped on export as text that only looks like one. So is a
+ * reference to a placeholder character, which Lexical would otherwise decode, and the import then
+ * take for its own. The placeholder is left out of the match, so an editor component that matches
+ * the line after it, which comes first, still takes precedence; see `removePlaceholdersFromMatch()`
+ * in `editor-components.js`. It’s included if the line starts with a formatting marker, though:
+ * Lexical prefers formatting to a text match that covers the same text, so a line like `*foo*`
+ * would otherwise be imported as italic. A component pattern doesn’t start with one.
  */
 const RAW_HTML_REGEX = new RegExp(
   [
@@ -131,8 +186,10 @@ const RAW_HTML_REGEX = new RegExp(
     `(?<=^${HTML_BLOCK_PLACEHOLDER}).+`,
     INLINE_HTML_REGEX.source,
     AUTOLINK_REGEX.source,
-    FOOTNOTE_REFERENCE_REGEX.source,
+    // Along with a link destination, which makes it a link unless the footnote is defined
+    String.raw`${FOOTNOTE_REFERENCE_REGEX.source}(?:\([^\s()<>]*(?:[ \t]+"[^"\n]*")?\))?`,
     NAMED_CHARACTER_REFERENCE_REGEX.source,
+    `(?=&)${UNESCAPED_LOOKBEHIND}${PLACEHOLDER_REFERENCE}`,
   ].join('|'),
 );
 
@@ -158,6 +215,6 @@ export const RAW_HTML = {
   importRegExp: RAW_HTML_REGEX,
   // Never used as a shortcut
   regExp: /(?!)/,
-  replace: RAW_SYNTAX.replace,
+  replace: markRawSyntax,
   type: 'text-match',
 };

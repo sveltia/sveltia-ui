@@ -89,6 +89,10 @@ export { IMPORT_UPDATE_TAG } from './components/text-editor/constants.js';
 export { getLineIndents } from './components/text-editor/conversion/markdown/line-indents.js';
 export { findMdxIssue } from './components/text-editor/conversion/markdown/mdx/issues.js';
 export { findMdxTokens } from './components/text-editor/conversion/markdown/mdx/tokens.js';
+export {
+  $createMdxNode,
+  $isMdxNode,
+} from './components/text-editor/conversion/transformers/mdx.js';
 export { loadCodeHighlighter } from './components/text-editor/shiki/preload.js';
 export { setCodeHighlighterCacheEnabled } from './components/text-editor/shiki/cache.js';
 export {

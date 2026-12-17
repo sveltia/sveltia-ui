@@ -8,7 +8,6 @@ import {
   $createTextNode as createTextNode,
   $getRoot as getRoot,
   $isTextNode as isTextNode,
-  DecoratorNode,
 } from 'lexical';
 import {
   $createListItemNode as createListItemNode,
@@ -21,12 +20,18 @@ import {
 import { $toggleLink as toggleLink } from '@lexical/link';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { expectLinearTime } from '#lib/test-utils/complexity.js';
 import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
+import { createComponent } from '#lib/test-utils/mdx-component.js';
 import { getCode, isValidMdx } from '#lib/test-utils/mdx.js';
 import { convertMarkdownToLexical } from './import.js';
 import { pasteMarkdown } from './paste.js';
 import { exportMarkdown } from './update.js';
-import { $createMdxNode as createMdxNode, MdxNode } from './transformers/mdx.js';
+import {
+  $createMdxNode as createMdxNode,
+  $isMdxNode as isMdxNode,
+  MdxNode,
+} from './transformers/mdx.js';
 
 /**
  * @import { TextEditorConfig } from '#lib/typedefs.js';
@@ -74,122 +79,6 @@ const openEditor = async (markdown) => {
      * @returns {string} MDX.
      */
     getMarkdown: () => editor.read(() => exportMarkdown(enabledTransformers)),
-  };
-};
-
-/**
- * Create an editor component whose instances are matched with the given pattern.
- * @param {string} id Component ID.
- * @param {RegExp} pattern Pattern.
- * @param {boolean} [inline] Whether the component is inline.
- * @returns {any} Component.
- */
-const createComponent = (id, pattern, inline = true) => {
-  /**
-   * Node holding the matched string and the captured ones.
-   * @augments {DecoratorNode<null>}
-   */
-  class ComponentNode extends DecoratorNode {
-    /**
-     * Create a node.
-     * @param {string[]} [match] Matched string and captured ones.
-     * @param {string} [key] Node key.
-     */
-    constructor(match = [], key = undefined) {
-      super(key);
-      this.match = match;
-    }
-
-    /**
-     * Get the node type.
-     * @returns {string} Type.
-     */
-    static getType() {
-      return id;
-    }
-
-    /**
-     * Clone the given node.
-     * @param {ComponentNode} node Node.
-     * @returns {ComponentNode} New node.
-     */
-    static clone(node) {
-      return new ComponentNode(node.match, node.__key);
-    }
-
-    /**
-     * Whether the node is inline.
-     * @returns {boolean} Result.
-     */
-    isInline() {
-      return inline;
-    }
-
-    /**
-     * Create the DOM.
-     * @returns {HTMLElement} Element.
-     */
-    createDOM() {
-      return document.createElement('div');
-    }
-  }
-
-  /**
-   * Export a node with the captured strings.
-   * @param {any} node Node.
-   * @returns {string | null} Markdown.
-   */
-  const exportNode = (node) =>
-    node instanceof ComponentNode ? `[[${id}:${node.match.slice(1).join('|')}]]` : null;
-
-  return {
-    id,
-    node: ComponentNode,
-    transformer: inline
-      ? {
-          type: 'text-match',
-          dependencies: [ComponentNode],
-          regExp: pattern,
-          importRegExp: pattern,
-          export: exportNode,
-          /**
-           * Replace the text with a component.
-           * @param {any} node Text node.
-           * @param {RegExpMatchArray} match Match.
-           */
-          replace: (node, match) => {
-            node.replace(new ComponentNode([...match]));
-          },
-        }
-      : {
-          type: 'multiline-element',
-          dependencies: [ComponentNode],
-          regExpStart: /^./,
-          regExpEnd: { optional: true, regExp: /.$/ },
-          export: exportNode,
-          /**
-           * Nothing, as the node is created on import below.
-           * @returns {false} Always `false`.
-           */
-          replace: () => false,
-          /**
-           * Import a component spanning lines.
-           * @param {any} args Arguments.
-           * @returns {[boolean, number] | null} Result.
-           */
-          handleImportAfterStartMatch: ({ lines, rootNode, startLineIndex }) => {
-            const string = lines.slice(startLineIndex).join('\n');
-            const match = string.match(pattern);
-
-            if (!match || match.index) {
-              return null;
-            }
-
-            rootNode.append(new ComponentNode([...match]));
-
-            return [true, startLineIndex + match[0].split('\n').length - 1];
-          },
-        },
   };
 };
 
@@ -271,8 +160,27 @@ describe('MDX round trip', () => {
     await expect(roundTrip(markdown)).resolves.toBe(markdown);
   });
 
-  it('escapes the braces in a link reference definition, which doesn’t change it', async () => {
-    await expect(roundTrip('[a][b]\n\n[b]: /x{y "t"')).resolves.toBe('[a][b]\n\n[b]: /x\\{y "t"');
+  it('escapes asterisks between formatted tags', async () => {
+    await expect(roundTrip('- **<i>[a](/b)</i>****<i>[c](/d)</i>**')).resolves.toBe(
+      '- <i>**[a](/b)**</i>**\\*\\*\\*\\***<i>**[c](/d)**</i>',
+    );
+  });
+
+  it('keeps the spaces before code in a blockquote after an indented list', async () => {
+    await expect(roundTrip('  - a\n  > ~~~\n  > b\n  > ~~~')).resolves.toBe(
+      '- a\n > ~~~\n  > b\n  > ~~~',
+    );
+  });
+
+  it.each([
+    ['an indented line', '  | <A b="c\\|d" /> | e |\n  | --- | --- |'],
+    ['a line with a single pipe', '| <A b="c\\|d" />'],
+  ])('keeps an escaped pipe in %s, which isn’t imported as a table', async (_label, markdown) => {
+    await expect(roundTrip(markdown)).resolves.toBe(markdown);
+  });
+
+  it('keeps the braces in a link reference definition', async () => {
+    await expect(roundTrip('[a][b]\n\n[b]: /x{y "t"')).resolves.toBe('[a][b]\n\n[b]: /x{y "t"');
   });
 
   it.each([
@@ -543,7 +451,7 @@ describe('MDX editing', () => {
     update(() => {
       getRoot()
         .getAllTextNodes()
-        .filter((node) => node instanceof MdxNode)
+        .filter((node) => isMdxNode(node))
         .forEach((node) => {
           node.select(0, node.getTextContentSize());
           toggleLink('https://g.h');
@@ -623,7 +531,7 @@ describe('MDX editing', () => {
     update(() => {
       getRoot()
         .getAllTextNodes()
-        .forEach((node) => node instanceof MdxNode && node.toggleFormat('bold'));
+        .forEach((node) => isMdxNode(node) && node.toggleFormat('bold'));
     });
     expect(getMarkdown()).toBe('**{a( <b/> )}**\n\n- c\n\n  ```\n  d\n  ```');
   });
@@ -716,7 +624,7 @@ describe('MDX editing', () => {
     expect(getMarkdown()).toBe(`${joinedList}${joinedList}\n\n<D /> ${list}`);
   });
 
-  it('escapes a web address before a less-than sign', async () => {
+  it('uses a character reference for a less-than sign after a web address', async () => {
     const { update, getMarkdown } = await openEditor('a');
     const text = '<a href="https://b.c">d</a> www.e.f<g https://h.i < https://j.k';
 
@@ -724,7 +632,7 @@ describe('MDX editing', () => {
       getRoot().selectEnd().insertRawText(text);
     });
 
-    const markdown = 'a\\<a href="https\\://b.c">d\\</a> www\\.e.f\\<g https://h.i < https://j.k';
+    const markdown = 'a\\<a href="https://b.c">d&#60;/a> www.e.f&#60;g https://h.i < https://j.k';
 
     expect(getMarkdown()).toBe(markdown);
     expect(isValidMdx(markdown)).toBe(true);
@@ -919,7 +827,9 @@ describe('MDX components', () => {
 
   it('lets a block component match the syntax', async () => {
     const components = [
-      createComponent('note', /^<Note\s+type="(\w+)"\s*>\n([\s\S]*?)\n<\/Note>$/m, false),
+      createComponent('note', /^<Note\s+type="(\w+)"\s*>\n([\s\S]*?)\n<\/Note>$/m, {
+        inline: false,
+      }),
     ];
 
     await expect(
@@ -930,10 +840,367 @@ describe('MDX components', () => {
   });
 
   it('skips a block match that ends within the syntax', async () => {
-    const components = [createComponent('foo', /^<Foo$/m, false)];
+    const components = [createComponent('foo', /^<Foo$/m, { inline: false })];
 
     await expect(roundTrip('<Foo\n  a={b * c}\n/>', { components })).resolves.toBe(
       '<Foo\n  a={b * c}\n/>',
     );
+  });
+
+  describe('with Markdown content', () => {
+    const components = [
+      createComponent('callout', /^<Callout>\n\n(?<text>.*?)\n\n<\/Callout>$/ms, {
+        inline: false,
+        around: ['<Callout>\n\n', '\n\n</Callout>'],
+      }),
+    ];
+
+    it.each([
+      ['a code block in a blockquote', '> ```js\n> a\n> ```'],
+      ['a code block in nested quotes', '> > ```\n> > a\n> > ```'],
+      ['an expression over lines in a blockquote', '> {a\n>   + b}'],
+      ['a tag over lines in a blockquote', '> <A\n>   b="c" />'],
+      ['a tag over lines in nested quotes', '> > <A\n> >   b="c"\n> > />\n> > d'],
+      ['a template literal in a blockquote', '> {`a\n> b`}'],
+      ['a tag over lines in a list in a blockquote', '> - <A\n>     b="c" />\n> - d'],
+      ['a tag over lines in a blockquote in a list', '- > <A\n  >   b="c" />\n- d'],
+      ['a code block in a blockquote in a list', '- a\n\n  > ```\n  > b\n  > ```'],
+      ['a tag and a code block in a list', '- <A\n    b="c"\n  />\n- ```\n  d\n  ```'],
+      ['an expression with a pipe in a table', '| {a \\| b} |\n| --- |'],
+      ['an attribute with a pipe in a table', '| <A b="c\\|d" /> | {"\\n"} |\n| --- | --- |'],
+      ['an underlined heading with a tag over lines', 'a <A\n  b="c"\n/>\n---'],
+      ['an underlined heading with lines', 'a  \n{b}\nc\n===\n\n# d\n\ne\n---'],
+      ['a tilde code block with backticks', '~~~js `a`\nb\n---\n~~~'],
+      ['formatting over lines', '**a\nb** `c\nd`'],
+      ['blank lines in a blockquote', '> a\n>\n> {b}'],
+      ['tabs', '> {a\n>\t+ b}\n\n`c\td`'],
+    ])('gives the source of %s to a component', async (_label, text) => {
+      const markdown = `<Callout>\n\n${text}\n\n</Callout>`;
+
+      await expect(roundTrip(markdown, { components })).resolves.toBe(markdown);
+
+      // Everything before and after the component is still mapped to the right lines
+      await expect(
+        roundTrip(`a {b\n}\nc\n---\n\n> {d\n> }\n\n${markdown}\n\n${markdown}\n\ne\n===\n\nf`, {
+          components,
+        }),
+      ).resolves.toBe(`## a {b } c\n\n> {d\n> }\n\n${markdown}\n\n${markdown}\n\n# e\n\nf`);
+    });
+
+    it('skips a match that ends within an underlined heading', async () => {
+      await expect(
+        roundTrip('<B>\na </B>\n---', {
+          components: [createComponent('b', /^<B>\na <\/B>$/m, { inline: false })],
+        }),
+      ).resolves.toBe('<B>\n\n## a </B>');
+    });
+
+    it('gives the right lines after raw HTML that ends with a code block', async () => {
+      const callout = '<Callout>\n\n> {a\n> }\n\n</Callout>';
+
+      await expect(
+        roundTrip(`\`b\n<!-- c\`\n\`\`\`js\nd\n\`\`\`\ne\n${callout}\nf`, {
+          components: [
+            createComponent('callout', /^<Callout>\n\n(.*?)\n\n<\/Callout>$/ms, { inline: false }),
+          ],
+        }),
+      ).resolves.toContain('e\n\n[[callout:> {a\n> }]]\n\nf');
+    });
+
+    it('gives the source to a component matched by its first and last lines', async () => {
+      const component = createComponent('note', /(?!)/, {
+        inline: false,
+        around: [':::note', ':::'],
+      });
+
+      const { editor, enabledTransformers } = createEditor({
+        format: 'mdx',
+        components: [
+          {
+            ...component,
+            transformer: {
+              ...component.transformer,
+              handleImportAfterStartMatch: undefined,
+              regExpStart: /^:::note$/,
+              regExpEnd: /^:::$/,
+              /**
+               * Create a node.
+               * @param {any} rootNode Root node.
+               * @param {any} _children Children, unused.
+               * @param {any} _startMatch Match of the start, unused.
+               * @param {any} _endMatch Match of the end, unused.
+               * @param {string[]} lines Lines.
+               */
+              replace: (rootNode, _children, _startMatch, _endMatch, lines) => {
+                // eslint-disable-next-line new-cap
+                rootNode.append(new component.node(['', lines.join('\n')]));
+              },
+            },
+          },
+        ],
+      });
+
+      const markdown = ':::note\n> {a\n>   + b}\n\n| <A b="c\\|d" /> |\n| --- |\n:::';
+
+      await expect(convertMarkdownToLexical(editor, markdown, enabledTransformers)).resolves.toBe(
+        markdown,
+      );
+      // The heading has been converted
+      await expect(
+        convertMarkdownToLexical(editor, ':::note\n\na <A\n/>\n---\n:::', enabledTransformers),
+      ).resolves.toBe(':::note\n\n## a <A />\n:::');
+    });
+
+    describe('that starts with a converted line', () => {
+      const convertedComponents = [
+        createComponent('my-code', /^```js(.*?)\n```$/ms, { inline: false }),
+        createComponent('my-heading', /^## (.*?)$/m, { inline: false }),
+      ];
+
+      it.each([
+        ['a tilde code block', '~~~js\na\n~~~\n\nb', '[[my-code:\na]]\n\nb'],
+        ['an underlined heading', 'a {b\n}\n---\nc', '[[my-heading:a {b }]]\n\nc'],
+      ])('lets a component match %s', async (_label, markdown, result) => {
+        await expect(roundTrip(markdown, { components: convertedComponents })).resolves.toBe(
+          result,
+        );
+      });
+
+      it.each([
+        ['a code block in another language', '~~~css\na\n~~~', '```css\na\n```'],
+        ['a code block with backticks after the fence', '~~~js `a`\nb\n~~~', '~~~js `a`\nb\n~~~'],
+      ])('leaves %s alone', async (_label, markdown, result) => {
+        await expect(roundTrip(markdown, { components: convertedComponents })).resolves.toBe(
+          result,
+        );
+      });
+    });
+
+    it('gives a tilde code block with backticks to a component in Markdown', async () => {
+      const markdown = '<Callout>\n\n~~~js `a`\nb\n~~~\n\n</Callout>';
+
+      await expect(roundTrip(markdown, { format: 'markdown', components })).resolves.toBe(markdown);
+    });
+
+    it('gives the source to a pasted component', async () => {
+      const markdown = '<Callout>\n\n> {a\n> }\n\nb {c\n}\n---\n\n</Callout>';
+      const { editor, enabledTransformers } = createEditor({ format: 'mdx', components });
+
+      editor.update(
+        () => {
+          getRoot().append(createParagraphNode());
+          getRoot().selectEnd();
+        },
+        { discrete: true },
+      );
+
+      await pasteMarkdown(editor, markdown, enabledTransformers);
+      await Promise.resolve();
+      expect(editor.read(() => exportMarkdown(enabledTransformers)).trim()).toBe(markdown);
+    });
+  });
+
+  describe('with an inline component', () => {
+    const components = [
+      createComponent('icon', /(<Icon\b[^>]*\/>)/, {
+        around: ['', ''],
+      }),
+    ];
+
+    it.each([
+      ['a table', '| <Icon a="b\\|c" /> | <Icon d={e("\\n")} /> {f} |\n| --- | --- |'],
+      ['a blockquote', '> a <Icon\n>   b="c"\n> />\n> d'],
+      ['nested quotes', '> > a <Icon\n> >   b="c"\n> > />'],
+      ['a list', '- a <Icon\n    b="c"\n  />\n- d'],
+      ['a list in a blockquote', '> - a <Icon\n>     b="c" />'],
+      ['a blockquote in a list', '- > a <Icon\n  >   b="c" />'],
+    ])('keeps the component in %s', async (_label, markdown) => {
+      await expect(roundTrip(markdown, { components })).resolves.toBe(markdown);
+    });
+
+    it.each([
+      ['on its own', '**<Icon /> a** _<Icon />_ ~~<Icon />~~'],
+      ['next to formatted text', '**a <Icon /> b** **c<Icon />d**'],
+      ['several', '**_<Icon />_** **<Icon />**_<Icon />_'],
+      ['next to code', '**` `<Icon />** `a`**<Icon />**'],
+      ['over lines', '**_<Icon\n  a="b"\n/>_** c'],
+      ['in a table', '| **a <Icon b="c\\|d" />** |\n| --- |'],
+      ['in a link', '[**<Icon />** a](/b)'],
+    ])('keeps the format of the component %s', async (_label, markdown) => {
+      await expect(roundTrip(markdown, { components })).resolves.toBe(markdown);
+    });
+
+    it.each([
+      ['before it', 'a **<Icon />**', 'insertBefore', 'a x<Icon />'],
+      ['after it', '_<Icon />_ a', 'insertAfter', '<Icon />x a'],
+      ['after formatted text', '**a <Icon />** b', 'insertAfter', '**a** <Icon />x b'],
+      ['as punctuation', '**<Icon />** a', 'insertAfter', '**<Icon />**! a', '!'],
+    ])(
+      'only keeps the format next to typed text if it can be written there: %s',
+      async (_label, markdown, method, result, text = 'x') => {
+        const { editor, enabledTransformers } = createEditor({ format: 'mdx', components });
+
+        await convertMarkdownToLexical(editor, markdown, enabledTransformers);
+        editor.update(
+          () => {
+            const paragraph = /** @type {any} */ (getRoot().getFirstChild());
+
+            paragraph
+              .getChildren()
+              .find((/** @type {any} */ node) => !isTextNode(node))
+              [method](createTextNode(text));
+          },
+          { discrete: true },
+        );
+
+        expect(editor.read(() => exportMarkdown(enabledTransformers))).toBe(result);
+      },
+    );
+
+    it('takes text with a format Markdown has no syntax for as plain', async () => {
+      const { editor, enabledTransformers } = createEditor({ format: 'mdx', components });
+
+      await convertMarkdownToLexical(editor, 'a **<Icon />**', enabledTransformers);
+      editor.update(
+        () => {
+          getRoot().getAllTextNodes()[0].insertAfter(createTextNode('b').toggleFormat('highlight'));
+        },
+        { discrete: true },
+      );
+
+      expect(editor.read(() => exportMarkdown(enabledTransformers))).toBe('a b<Icon />');
+    });
+
+    it('exports many formatted components in linear time', () => {
+      const { editor, enabledTransformers } = createEditor({ format: 'mdx', components });
+      const [{ node: IconNode }] = components;
+
+      expectLinearTime(
+        (size) => size,
+        (size) => {
+          editor.update(
+            () => {
+              const paragraph = createParagraphNode();
+
+              getRoot().clear().append(paragraph);
+              paragraph.append(
+                ...Array.from({ length: size }, () => [
+                  createTextNode('a ').toggleFormat('bold'),
+                  new IconNode(['', '<Icon />']).updateFromJSON({ $: { suiFormat: 1 } }),
+                ]).flat(),
+              );
+              exportMarkdown(enabledTransformers);
+            },
+            { discrete: true },
+          );
+        },
+        100,
+      );
+
+      expect(editor.read(() => exportMarkdown(enabledTransformers))).toMatch(/^\*\*a <Icon \/>a /);
+    });
+
+    it.each([
+      ['x*a<Icon />*', 'x*a*<Icon />'],
+      ['*<Icon />a*x', '<Icon />*a*x'],
+      ['&#97;**「b」<Icon />**', '&#97;**「b」**<Icon />'],
+      ['x**a<Icon />**', 'x**a<Icon />**'],
+      ['**x**_<Icon />_', '**x**_<Icon />_'],
+    ])(
+      'doesn’t break the format of the text next to the component in %s',
+      async (markdown, result) => {
+        await expect(roundTrip(markdown, { components })).resolves.toBe(result);
+      },
+    );
+
+    it('doesn’t give the format to the node after a component that isn’t added', async () => {
+      const [component] = components;
+
+      const transformer = {
+        ...component.transformer,
+        /**
+         * Remove the text.
+         * @param {any} node Text node.
+         */
+        replace: (node) => {
+          node.remove();
+        },
+      };
+
+      await expect(
+        roundTrip('**<Icon />**[b](/c)', { components: [{ ...component, transformer }] }),
+      ).resolves.toBe('[b](/c)');
+    });
+
+    it('moves the component out of a heading if it can’t be put on a single line', async () => {
+      const source = '<Icon a={b // c\n\t} />';
+
+      await expect(roundTrip(`d ${source} e\n---`, { components })).resolves.toBe(
+        `${source}\n\n## d  e`,
+      );
+      await expect(roundTrip(`d ${source} e`, { components })).resolves.toBe(`d ${source} e`);
+    });
+
+    it('fits the component in the block it’s exported in', async () => {
+      await expect(roundTrip('a <Icon\n  b="c"\n/>\n---', { components })).resolves.toBe(
+        '## a <Icon b="c" />',
+      );
+      await expect(roundTrip('1. a\n   1. <Icon\n      b="c" />', { components })).resolves.toBe(
+        '1. a\n    1. <Icon\n       b="c" />',
+      );
+    });
+  });
+});
+
+describe('$createMdxNode()', () => {
+  it('creates a node that is exported as its source', () => {
+    const { editor, enabledTransformers } = createEditor({ format: 'mdx' });
+    const statements = "import A from './a.js'\nimport { b_c } from './*b*.js'";
+    const tag = '<A\n\tb={c * d}\n/>';
+
+    editor.update(
+      () => {
+        getRoot().append(
+          createParagraphNode().append(createMdxNode(statements)),
+          createParagraphNode().append(createMdxNode(tag)),
+        );
+      },
+      { discrete: true },
+    );
+
+    expect(editor.read(() => exportMarkdown(enabledTransformers))).toBe(`${statements}\n\n${tag}`);
+  });
+
+  it('creates the same node as the import', async () => {
+    const source = "import A from './a.js'";
+    const { editor, getMarkdown } = await openEditor(source);
+    const imported = editor.read(() => getRoot().getFirstDescendant()?.exportJSON());
+    let created;
+
+    editor.update(
+      () => {
+        created = createMdxNode(source).exportJSON();
+      },
+      { discrete: true },
+    );
+
+    expect(created).toEqual(imported);
+    expect(getMarkdown()).toBe(source);
+  });
+});
+
+describe('$isMdxNode()', () => {
+  it('tells MDX syntax from text', async () => {
+    const { editor } = await openEditor('a {b}');
+
+    editor.read(() => {
+      const [text, expression] = getRoot().getAllTextNodes();
+
+      expect(isMdxNode(text)).toBe(false);
+      expect(isMdxNode(expression)).toBe(true);
+      expect(isMdxNode(getRoot().getFirstChild())).toBe(false);
+      expect(isMdxNode(null)).toBe(false);
+      expect(isMdxNode(undefined)).toBe(false);
+    });
   });
 });

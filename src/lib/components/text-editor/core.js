@@ -17,8 +17,10 @@ import { getCodeTheme, observeCodeTheme } from './shiki/theme.js';
 import { CODE } from './conversion/transformers/code.js';
 import { HR } from './conversion/transformers/hr.js';
 import { MDX, MdxNode } from './conversion/transformers/mdx.js';
+import { keepComponentFormat } from './conversion/transformers/component-format.js';
+import { getFormatExportNode } from './conversion/transformers/inline-code.js';
 import { matchMdxSource } from './conversion/transformers/mdx-components.js';
-import { RAW_HTML, RAW_SYNTAX } from './conversion/transformers/raw-syntax.js';
+import { RAW_CODE_SPAN, RAW_HTML, RAW_SYNTAX } from './conversion/transformers/raw-syntax.js';
 import { $ensureParagraphAfterTable, $normalizeTableHeaders } from './editing/table.js';
 import { createTableTransformer } from './conversion/transformers/table.js';
 import { registerSingleLine } from './editing/single-line.js';
@@ -161,7 +163,8 @@ const getEnabledTransformers = ({
 
   const componentTransformers = components
     .map(({ transformer }) => removePlaceholdersFromMatch(transformer))
-    .map((transformer) => (isMdx ? matchMdxSource(transformer) : transformer));
+    .map((transformer) => (isMdx ? matchMdxSource(transformer) : transformer))
+    .map((transformer) => keepComponentFormat(transformer, getFormatExportNode));
 
   const mdxTransformers = isMdx ? [MDX] : [];
 
@@ -171,6 +174,7 @@ const getEnabledTransformers = ({
     // Raw HTML comes before the editor’s own syntax, so a line of an HTML block that starts like a
     // link, for example, is still raw HTML. Only an editor component takes precedence
     ...(isCodeEditor ? [] : [RAW_HTML]),
+    ...(isCodeEditor || enabledButtons.includes('code') ? [] : [RAW_CODE_SPAN]),
     ...pickForButtons(TRANSFORMER_MAP, enabledButtons),
     ...(isCodeEditor ? [CODE] : []),
     // Horizontal rules and tables are always supported in Markdown; see `createEditorExtension()`

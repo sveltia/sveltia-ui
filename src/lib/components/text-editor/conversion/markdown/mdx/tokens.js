@@ -258,7 +258,11 @@ export const createLinePrefixReader = (markdown) => {
         prefix = markdown.slice(lineStart, index);
       }
 
-      lineEnd = `${markdown}\n`.indexOf('\n', index);
+      lineEnd = markdown.indexOf('\n', index);
+
+      if (lineEnd === -1) {
+        lineEnd = markdown.length;
+      }
     }
 
     return prefix;

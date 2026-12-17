@@ -2,6 +2,7 @@
  * Finding the problems with the tags and other MDX syntax that make a site build fail.
  */
 
+import { MDX_SYNTAX_PLACEHOLDER } from '../../placeholder-chars.js';
 import { getLineIndents } from '../line-indents.js';
 import { LIST_MARKER, MARKER_END, PARAGRAPH_INTERRUPTER } from '../syntax.js';
 import { findMdxTokens } from './tokens.js';
@@ -30,10 +31,6 @@ const CONTAINER_MARKERS_REGEX = new RegExp(`^(?:[ \\t]*(?:>|${LIST_MARKER}${MARK
  * of another block.
  */
 const PARAGRAPH_END_REGEX = new RegExp(`\\n[ \\t>]*(?:\\n|${PARAGRAPH_INTERRUPTER})`);
-/**
- * Character that stands for each one of the MDX syntax; see {@link createSplitTagFinder}.
- */
-const SYNTAX_CHAR = '\uE000';
 
 /**
  * Get the markers of the quotes and list items the given line starts with.
@@ -111,7 +108,8 @@ const createSplitTagFinder = (value, tokens) => {
   // Hide the syntax, including its line breaks, as it can have lines that look like a block. The
   // indexes stay the same
   tokens.forEach(({ start, end }) => {
-    maskedValue += value.slice(maskedValue.length, start) + SYNTAX_CHAR.repeat(end - start);
+    maskedValue +=
+      value.slice(maskedValue.length, start) + MDX_SYNTAX_PLACEHOLDER.repeat(end - start);
   });
 
   // End the last line as well
@@ -139,7 +137,10 @@ const createSplitTagFinder = (value, tokens) => {
 
       textLines.set(
         lineStart,
-        !!line.slice(getContainerMarkers(line).length).replaceAll(SYNTAX_CHAR, '').trim(),
+        !!line
+          .slice(getContainerMarkers(line).length)
+          .replaceAll(MDX_SYNTAX_PLACEHOLDER, '')
+          .trim(),
       );
     }
 

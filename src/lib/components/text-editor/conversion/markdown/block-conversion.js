@@ -12,6 +12,7 @@ import {
   parseOpeningFence,
 } from './code-blocks.js';
 import { isMdxLine } from './mdx/mask.js';
+import { DEFINITION_DESTINATION, DEFINITION_LABEL } from './syntax.js';
 
 /**
  * @import { OpeningFence } from './code-blocks.js';
@@ -67,6 +68,49 @@ export const convertTildeFences = (value) => {
 };
 
 /**
+ * Turn the code blocks with a backtick in the info string back into ones using tildes, as they were
+ * before {@link convertTildeFences}, in the lines given to an editor component. The component would
+ * save the placeholder for the backtick otherwise.
+ * @param {string[]} lines Lines without MDX syntax replaced.
+ * @returns {string[]} Processed lines.
+ */
+export const restoreTildeFences = (lines) => {
+  if (!lines.some((line) => line.includes(INFO_BACKTICK))) {
+    return lines;
+  }
+
+  const result = [...lines];
+
+  findCodeBlocks(lines)
+    .filter(({ start }) => lines[start].includes(INFO_BACKTICK))
+    .forEach(({ start, end, closed }) => {
+      // The fence can be shorter than before, but has to be longer than any tilde fence in the code
+      const lengths = lines
+        .slice(start + 1, end + 1)
+        .map((line) => /** @type {RegExpMatchArray} */ (line.match(/^[ \t]*(~*)/))[1].length);
+
+      const fence = '~'.repeat(lengths.reduce((max, length) => Math.max(max, length), 2) + 1);
+
+      result[start] = lines[start].replace(/`+/, fence);
+
+      if (closed) {
+        result[end] = lines[end].replace(/`+/, fence);
+      }
+    });
+
+  return result.map((line) => line.replaceAll(INFO_BACKTICK, '`'));
+};
+
+/**
+ * Regular expression to match a paragraph that starts with a link reference definition or a
+ * footnote definition: the label and the destination are followed by a title or the end of a line.
+ * @see https://spec.commonmark.org/0.31.2/#link-reference-definitions
+ */
+const DEFINITION_START_REGEX = new RegExp(
+  String.raw`^ {0,3}${DEFINITION_LABEL}\s*${DEFINITION_DESTINATION}(?:[ \t]*(?:\n|$)|\s+["'(])`,
+);
+
+/**
  * Multiline version of `SETEXT_UNDERLINE_REGEX`, which matches at the start of any line.
  */
 const SETEXT_UNDERLINE_MULTILINE_REGEX = new RegExp(SETEXT_UNDERLINE_REGEX.source, 'm');
@@ -77,7 +121,8 @@ const SETEXT_UNDERLINE_MULTILINE_REGEX = new RegExp(SETEXT_UNDERLINE_REGEX.sourc
  * horizontal rule. Fenced code blocks are left untouched. To avoid misreading a horizontal rule,
  * only a paragraph that follows a blank line, an ATX heading, a line of MDX syntax or the start of
  * the document is converted; for example, the second `---` of a block like front matter, which
- * starts with a horizontal rule, is left as is.
+ * starts with a horizontal rule, is left as is. So is one that starts with a link reference
+ * definition, which isn’t part of the heading, if there’s any.
  * @param {string} value Markdown string to process.
  * @returns {string} Processed Markdown string.
  */
@@ -99,6 +144,7 @@ export const convertSetextHeadings = (value) => {
       if (
         !SETEXT_UNDERLINE_REGEX.test(line) ||
         start === lines.length ||
+        DEFINITION_START_REGEX.test(lines.slice(start).join('\n')) ||
         (previous !== undefined &&
           previous.trim() &&
           !ATX_HEADING_REGEX.test(previous) &&

@@ -110,7 +110,7 @@ const MULTILINE_FORMATTING_REGEXES = [
  * @param {string} prefix Prefix returned by {@link getBlockquotePrefix}.
  * @returns {number} Level, or `0` if the line isn’t in a blockquote.
  */
-const getBlockquoteLevel = (prefix) => prefix.split('>').length - 1;
+export const getBlockquoteLevel = (prefix) => prefix.split('>').length - 1;
 
 /**
  * @typedef {object} FormattedLine
@@ -164,7 +164,43 @@ const splitFormattedLines = (text) =>
  * @returns {boolean} Result.
  * @see https://spec.commonmark.org/0.31.2/#lazy-continuation-line
  */
-const isInSameBlockquote = (level, prefix) => !prefix || getBlockquoteLevel(prefix) === level;
+export const isInSameBlockquote = (level, prefix) =>
+  !prefix || getBlockquoteLevel(prefix) === level;
+
+/**
+ * @typedef {object} ParagraphLines
+ * @property {string[]} prefixes Blockquote prefix of each line; see {@link getBlockquotePrefix}.
+ * @property {string[]} contents Each line without its blockquote prefix.
+ * @property {number[][]} paragraphs Indexes of the lines of each paragraph, in order.
+ */
+
+/**
+ * Group the given lines into paragraphs, reading each line without its blockquote markers.
+ * @param {string[]} lines Lines.
+ * @param {(index: number, context: { contents: string[], prefixes: string[], level: number }) =>
+ * boolean} canContinue Function to check if the line at the given index, after the first one,
+ * continues the paragraph before it. It’s called for each line in order, and given the blockquote
+ * level of the first line of that paragraph.
+ * @returns {ParagraphLines} Lines and paragraphs.
+ */
+export const groupParagraphLines = (lines, canContinue) => {
+  const prefixes = lines.map(getBlockquotePrefix);
+  const contents = lines.map((line, index) => line.slice(prefixes[index].length));
+  /** @type {number[][]} */
+  const paragraphs = [];
+  let level = 0;
+
+  lines.forEach((_line, index) => {
+    if (index > 0 && canContinue(index, { contents, prefixes, level })) {
+      /** @type {number[]} */ (paragraphs.at(-1)).push(index);
+    } else {
+      paragraphs.push([index]);
+      level = getBlockquoteLevel(prefixes[index]);
+    }
+  });
+
+  return { prefixes, contents, paragraphs };
+};
 
 /**
  * Check if the text of formatting that spans line breaks has other formatting that spans line
@@ -323,40 +359,29 @@ const splitMultilineSpans = (part) => {
   const lines = part.split('\n');
   // An HTML block is raw HTML, which is kept as is, so each of its lines is left on its own
   const htmlBlockLines = part.includes('<') ? findHtmlBlockLines(lines) : [];
-  // The lines of a paragraph in a blockquote are read without the blockquote markers
-  const quotes = lines.map(getBlockquotePrefix);
-  const contents = lines.map((line, index) => line.slice(quotes[index].length));
-  /** @type {string[][]} */
-  const paragraphs = [];
-  let level = 0;
 
-  lines.forEach((line, index) => {
+  // The lines of a paragraph in a blockquote are read without the blockquote markers
+  const { paragraphs } = groupParagraphLines(lines, (index, { contents, prefixes, level }) => {
     const previous = contents[index - 1];
 
-    if (
-      index === 0 ||
+    return !(
       htmlBlockLines[index] ||
       htmlBlockLines[index - 1] ||
       endsParagraph(previous) ||
       interruptsParagraph(contents[index]) ||
-      !isInSameBlockquote(level, quotes[index]) ||
+      !isInSameBlockquote(level, prefixes[index]) ||
       // Lexical reads a table row as a line of its own, so a code span can’t continue after it
       TABLE_ROW_LINE_REGEX.test(previous)
-    ) {
-      paragraphs.push([line]);
-      level = getBlockquoteLevel(quotes[index]);
-    } else {
-      paragraphs[paragraphs.length - 1].push(line);
-    }
+    );
   });
 
   return paragraphs
-    .map((paragraphLines) => {
-      if (paragraphLines.length === 1) {
-        return paragraphLines[0];
+    .map((indexes) => {
+      if (indexes.length === 1) {
+        return lines[indexes[0]];
       }
 
-      const paragraph = paragraphLines.join('\n');
+      const paragraph = indexes.map((index) => lines[index]).join('\n');
 
       return splitMultilineLinks(
         mapCodeSpans(paragraph, {

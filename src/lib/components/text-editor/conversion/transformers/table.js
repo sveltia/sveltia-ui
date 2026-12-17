@@ -25,10 +25,11 @@ import {
 import { $isParagraphNode as isParagraphNode, $isTextNode as isTextNode } from 'lexical';
 
 import { MARKDOWN_IMPORT_OPTIONS } from '../import-options.js';
+import { TABLE_ROW_REGEX } from '../markdown/block-structure.js';
 import { mapCodeSpans } from '../markdown/code-spans.js';
 import { UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
 import { getSyntaxEscape } from './mdx-escape.js';
-import { unmaskMdxInTableCell } from '../markdown/mdx/mask.js';
+import { encodeMdx, unmaskMdxInTableCell } from '../markdown/mdx/mask.js';
 import { hasMdxTransformer, MDX_TABLE_CELL } from './mdx.js';
 import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { LINK } from './link.js';
@@ -39,7 +40,6 @@ import { RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
  * @import { ElementFormatType, ElementNode } from 'lexical';
  */
 
-const TABLE_ROW_REG_EXP = /^(?:\|)(.+)(?:\|)\s?$/;
 /**
  * Regular expression to match a delimiter row, like `| --- | :-: |`. Each cell needs a hyphen, so a
  * row of empty cells, like `|  |  |`, is an empty header row, not a delimiter row.
@@ -118,7 +118,7 @@ const createTableCell = (textContent, transformers) => {
  * @returns {TableCellNode[] | null}
  */
 export const mapToTableCells = (textContent, transformers) => {
-  const [, match] = textContent.match(TABLE_ROW_REG_EXP) ?? [];
+  const [, match] = textContent.match(TABLE_ROW_REGEX) ?? [];
 
   if (!match) {
     return null;
@@ -217,11 +217,13 @@ const $applyHeaderRow = (parentNode, textContent) => {
 
 /**
  * Take the table rows from the paragraphs right before the given one, removing those paragraphs.
+ * Only for rows typed by the user: an import has already turned the rows into a table, so such a
+ * paragraph is escaped text. The content of the cells is kept as text, as the paragraph no longer
+ * has the escapes of the Markdown it was imported from, if any, and the text could be a tag.
  * @param {ElementNode} parentNode Paragraph holding the current table row.
- * @param {Transformer[]} transformers Transformers to import the cell content with.
  * @returns {TableCellNode[][]} Cells of each row, in the document order.
  */
-const $takePrecedingRows = (parentNode, transformers) => {
+const $takePrecedingRows = (parentNode) => {
   /** @type {TableCellNode[][]} */
   const rows = [];
   let sibling = parentNode.getPreviousSibling();
@@ -241,7 +243,7 @@ const $takePrecedingRows = (parentNode, transformers) => {
       break;
     }
 
-    const cells = mapToTableCells(firstChild.getTextContent(), transformers);
+    const cells = mapToTableCells(firstChild.getTextContent(), []);
 
     if (!cells) {
       break;
@@ -340,6 +342,26 @@ const $insertImportedTable = (parentNode, rows, transformers, isImport) => {
 };
 
 /**
+ * Make the given transformer of an editor component export it encoded in a table cell, like the MDX
+ * syntax it can have, where a `\n` isn’t a line break; see `MDX_TABLE_CELL`.
+ * @param {TextMatchTransformer} transformer Transformer.
+ * @returns {TextMatchTransformer} Transformer.
+ */
+const encodeExport = (transformer) => ({
+  ...transformer,
+  /**
+   * Export a node.
+   * @param {Parameters<NonNullable<TextMatchTransformer['export']>>} args Arguments.
+   * @returns {string | null} Encoded Markdown, or `null` for any other node.
+   */
+  export: (...args) => {
+    const markdown = transformer.export?.(...args);
+
+    return markdown ? encodeMdx(markdown) : null;
+  },
+});
+
+/**
  * Create a table transformer. A cell can only have inline content, so it’s converted with the
  * standard Markdown transformers and the given text match transformers, like those of the inline
  * editor components, which come first to take priority, as they do for the rest of the document.
@@ -358,7 +380,9 @@ export const createTableTransformer = (cellTransformers = []) => {
 
   /** @type {Transformer[]} */
   const exportTransformers = [
-    ...(hasMdxTransformer(cellTransformers) ? [MDX_TABLE_CELL] : []),
+    ...(hasMdxTransformer(cellTransformers)
+      ? [MDX_TABLE_CELL, ...cellTransformers.map(encodeExport)]
+      : []),
     ...transformers,
     getSyntaxEscape(transformers),
   ];
@@ -375,7 +399,7 @@ export const createTableTransformer = (cellTransformers = []) => {
         .flatMap((row) => (isTableRowNode(row) ? exportTableRow(row, exportTransformers) : []))
         .join('\n');
     },
-    regExp: TABLE_ROW_REG_EXP,
+    regExp: TABLE_ROW_REGEX,
     replace: (parentNode, _children, [textContent], isImport) => {
       // Header row
       if (TABLE_ROW_DIVIDER_REG_EXP.test(textContent)) {
@@ -390,7 +414,7 @@ export const createTableTransformer = (cellTransformers = []) => {
         return;
       }
 
-      const rows = [...$takePrecedingRows(parentNode, transformers), matchCells];
+      const rows = [...(isImport ? [] : $takePrecedingRows(parentNode)), matchCells];
 
       $insertImportedTable(parentNode, rows, transformers, isImport);
     },

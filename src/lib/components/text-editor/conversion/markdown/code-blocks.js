@@ -225,7 +225,8 @@ export const parseOpeningFence = (line) => {
  * a regular expression can tell the start and the end of a line from those of the part.
  * @param {string} value Markdown string to process.
  * @param {(part: string) => string} callback Function that returns a processed part. It must keep
- * the line breaks at the start and the end of the part.
+ * the line breaks at the start and the end of the part. Anything it adds to the empty line before
+ * or after one, like a placeholder, is dropped.
  * @returns {string} Processed Markdown string.
  */
 export const mapOutsideCodeBlocks = (value, callback) => {
@@ -242,9 +243,12 @@ export const mapOutsideCodeBlocks = (value, callback) => {
     if (end > index) {
       const before = index > 0 ? '\n' : '';
       const after = end < lines.length ? '\n' : '';
-      const part = callback(`${before}${lines.slice(index, end).join('\n')}${after}`);
 
-      output.push(part.slice(before.length, part.length - after.length));
+      const partLines = callback(`${before}${lines.slice(index, end).join('\n')}${after}`).split(
+        '\n',
+      );
+
+      output.push(partLines.slice(before.length, partLines.length - after.length).join('\n'));
     }
   };
 

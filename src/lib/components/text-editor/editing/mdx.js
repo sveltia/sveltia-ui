@@ -21,7 +21,7 @@ import {
 } from 'lexical';
 
 import { isCodeBlockSource, isSingleLineSource } from '../conversion/markdown/mdx/source.js';
-import { MdxNode, runShortcut } from '../conversion/transformers/mdx.js';
+import { $isMdxNode as isMdxNode, MdxNode, runShortcut } from '../conversion/transformers/mdx.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
@@ -49,7 +49,7 @@ const $hasCounterpart = (node, isIncluded) => {
   let sibling = node[method]();
 
   while (sibling && isIncluded(sibling)) {
-    const kind = sibling instanceof MdxNode ? sibling.getTagKind() : undefined;
+    const kind = isMdxNode(sibling) ? sibling.getTagKind() : undefined;
 
     if (kind) {
       depth += (kind === 'open') === isOpening ? 1 : -1;
@@ -150,7 +150,7 @@ function $normalizeSiblingFormats(node) {
     while (isTextNode(sibling) && sibling.getFormat()) {
       // Get the next one first, as the run ends at a tag that loses its format
       const nextSibling = sibling[method]();
-      const kind = sibling instanceof MdxNode ? sibling.getTagKind() : undefined;
+      const kind = isMdxNode(sibling) ? sibling.getTagKind() : undefined;
 
       if (kind) {
         depth += kind === outerKind ? -1 : 1;

@@ -10,9 +10,11 @@ import {
 } from './block-conversion.js';
 import { withLineCache } from './code-blocks.js';
 import { splitMultilineFormatting } from './formatting.js';
-import { addImportPlaceholders } from './placeholders.js';
+import { hideTagsInCodeSpans } from './hidden-tags.js';
+import { addImportPlaceholders, HIDDEN_CHAR_PLACEHOLDER_REGEX } from './placeholders.js';
 
-export { trimBlankBlockquoteLines } from './block-conversion.js';
+export { restoreTildeFences, trimBlankBlockquoteLines } from './block-conversion.js';
+export { hideTagsInLinks } from './hidden-tags.js';
 export { removeImportPlaceholders } from './placeholders.js';
 
 /**
@@ -45,11 +47,12 @@ export const convertBlockSyntax = (value, { hasCodeBlocks, hasHeadings }) =>
  */
 export const toLexicalMarkdown = (value) =>
   withLineCache(() => {
-    const splitValue = splitMultilineFormatting(value);
+    const splitValue = hideTagsInCodeSpans(splitMultilineFormatting(value));
     const markedValue = addImportPlaceholders(splitValue);
 
     return {
       markdown: padBlankBlockquoteLines(markedValue),
-      hasPlaceholders: markedValue !== splitValue,
+      hasPlaceholders:
+        markedValue !== splitValue || HIDDEN_CHAR_PLACEHOLDER_REGEX.test(markedValue),
     };
   });
