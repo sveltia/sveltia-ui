@@ -1,7 +1,7 @@
 import { tick } from 'svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { getDialog, waitForOpen } from '../../test-utils/dialog.js';
 import { testScrollRegion } from '../../test-utils/scroll-region.js';
 import { html, text } from '../../test-utils/snippets.js';
@@ -729,6 +729,28 @@ describe('Dialog', () => {
       await waitForFocusableBody();
       expect(getDialog()?.querySelector('.body')?.getAttribute('aria-label')).toBe('Terms');
       await expect.element(getDialog()).toHaveAccessibleDescription('Text');
+    });
+
+    it.each([
+      [1024, 16, 24],
+      [400, 8, 16],
+    ])('keeps the buttons off the body at a width of %i pixels', async (width, gap, padding) => {
+      const { innerWidth, innerHeight } = window;
+
+      // Leave the other tests with the viewport they expect
+      onTestFinished(() => page.viewport(innerWidth, innerHeight));
+      await page.viewport(width, 600);
+      await render(Dialog, { open: true, title: 'Terms', children });
+      await waitForOpen();
+
+      const dialog = /** @type {HTMLDialogElement} */ (getDialog());
+      const body = /** @type {HTMLElement} */ (dialog.querySelector('.body'));
+      const footer = /** @type {HTMLElement} */ (dialog.querySelector('.footer'));
+
+      expect(getComputedStyle(footer).marginTop).toBe(`${gap}px`);
+      // Along with the padding of the body, the gap is as large as the space around the content
+      expect(gap + parseFloat(getComputedStyle(body).paddingBottom)).toBe(padding);
+      expect(getComputedStyle(body).paddingTop).toBe(`${padding}px`);
     });
 
     it('keeps the initial focus on the primary button', async () => {

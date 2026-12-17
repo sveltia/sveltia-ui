@@ -405,10 +405,12 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin: var(--sui-dialog-footer-margin, 0 24px 24px);
+    // The space at the top keeps the buttons off the body while its content is scrolled; the rest
+    // of the gap is the bottom padding of the body, which scrolls away with the content
+    margin: var(--sui-dialog-footer-margin, 16px 24px 24px);
 
     @media (width < 768px) {
-      margin: var(--sui-dialog-footer-margin, 0 16px 16px);
+      margin: var(--sui-dialog-footer-margin, 8px 16px 16px);
     }
   }
 
@@ -424,6 +426,14 @@
 
     @media (width < 768px) {
       padding: var(--sui-dialog-body-padding, 16px);
+    }
+
+    &:has(+ .footer) {
+      padding: var(--sui-dialog-body-padding, 24px 24px 8px);
+
+      @media (width < 768px) {
+        padding: var(--sui-dialog-body-padding, 16px 16px 8px);
+      }
     }
   }
 
