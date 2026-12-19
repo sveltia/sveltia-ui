@@ -239,6 +239,11 @@
  * attribute.
  * @property {any} [value] Selected option’s value.
  * @property {boolean} [editable] Whether to make the `combobox` editable.
+ * @property {'ghost'} [variant] The style variant of the non-editable combobox. `ghost` leaves out
+ * the border and background, and makes the widget as wide as the selected option, which suits a
+ * toolbar. Default: a box like a text field.
+ * @property {'small' | 'medium'} [size] The size of the non-editable combobox, which matches that
+ * of a button. Default: `medium`.
  * @property {PopupPosition} [position] Where to show the dropdown menu.
  * @property {number} [filterThreshold] Number of items to start showing the filter. Default: `5`.
  * Use `-1` to always hide the filter.

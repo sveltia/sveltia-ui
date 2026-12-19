@@ -67,6 +67,26 @@
 </section>
 
 <section>
+  <h3>Ghost and Small</h3>
+  <Example>
+    <div role="none">
+      <Select variant="ghost">
+        <Option label="Banana" selected />
+        <Option label="Mango" />
+      </Select>
+      <Select size="small">
+        <Option label="Banana" selected />
+        <Option label="Mango" />
+      </Select>
+      <Select variant="ghost" size="small">
+        <Option label="Banana" selected />
+        <Option label="Mango" />
+      </Select>
+    </div>
+  </Example>
+</section>
+
+<section>
   <h3>With Filter</h3>
   <Example>
     <div role="none">

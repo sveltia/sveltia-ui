@@ -103,3 +103,36 @@ it('takes its name from a plain `aria-label` attribute as well', async () => {
   await expect.element(screen.getByRole('combobox', { name: 'Role' })).toBeVisible();
   expect(screen.getByText('Role', { exact: true }).element().tagName).toBe('LABEL');
 });
+
+it('can be small, and as wide as the selected option without a border', async () => {
+  const screen = await render(ComboboxFixture, {
+    component: 'select',
+    initiallySelected: 'Banana',
+    variant: 'ghost',
+    size: 'small',
+  });
+
+  const wrapper = /** @type {HTMLElement} */ (screen.container.querySelector('.sui.combobox'));
+  const combobox = screen.getByRole('combobox', { name: 'Fruit' });
+
+  await expect.element(combobox).toHaveTextContent('Banana');
+  expect(wrapper.classList.contains('ghost')).toBe(true);
+  expect(wrapper.classList.contains('small')).toBe(true);
+  expect(wrapper.querySelector(':scope > button')?.classList.contains('small')).toBe(true);
+  expect(getComputedStyle(wrapper).minWidth).toBe('0px');
+  // They aren’t attributes of the widget
+  expect(combobox.element().hasAttribute('variant')).toBe(false);
+  expect(combobox.element().hasAttribute('size')).toBe(false);
+
+  await combobox.click();
+  await expect.element(screen.getByRole('option', { name: 'Cherry' })).toBeVisible();
+});
+
+it('leaves an editable combobox as it is', async () => {
+  const screen = await render(ComboboxFixture, { variant: 'ghost', size: 'small' });
+  const wrapper = /** @type {HTMLElement} */ (screen.container.querySelector('.sui.combobox'));
+
+  expect(wrapper.classList.contains('ghost')).toBe(false);
+  expect(wrapper.classList.contains('small')).toBe(false);
+  expect(wrapper.querySelector(':scope > button')?.classList.contains('medium')).toBe(true);
+});

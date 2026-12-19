@@ -50,6 +50,8 @@
     required = false,
     invalid = false,
     editable = true,
+    variant = undefined,
+    size = 'medium',
     position = 'bottom-left',
     filterThreshold = 5,
     autocomplete = 'list',
@@ -387,6 +389,8 @@
   role="none"
   class="sui combobox {className}"
   class:editable
+  class:ghost={!editable && variant === 'ghost'}
+  class:small={!editable && size === 'small'}
   class:readonly
   class:has-label-above={!!labelAbove}
   {hidden}
@@ -464,6 +468,7 @@
   {/if}
   <Button
     variant="ghost"
+    size={editable ? 'medium' : size}
     iconic
     {hidden}
     {disabled}
@@ -636,10 +641,39 @@
       }
     }
 
+    &.ghost {
+      min-width: var(--sui-combobox-min-width, 0);
+
+      div[role='combobox'] {
+        border-color: transparent;
+
+        &:not(:hover, :focus),
+        &[aria-readonly='true']:not(:focus-visible) {
+          background-color: transparent;
+        }
+
+        &[aria-invalid='true'] {
+          border-color: var(--sui-color-error-border);
+        }
+      }
+    }
+
+    &.small div[role='combobox'] {
+      border-radius: var(--sui-control-sm-border-radius);
+      padding-inline-start: calc(var(--sui-control-sm-height) / 4);
+      padding-inline-end: var(--sui-control-sm-height);
+      height: var(--sui-control-sm-height);
+      font-size: var(--sui-font-size-sm);
+    }
+
     :global {
       .icon {
         font-size: var(--sui-font-size-2xl);
         opacity: 0.5;
+      }
+
+      button.small .icon {
+        font-size: var(--sui-font-size-lg);
       }
 
       & > button {
