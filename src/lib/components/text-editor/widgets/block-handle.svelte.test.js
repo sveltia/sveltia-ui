@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
 import TextEditor from '../text-editor.svelte';
-import { createTestComponent } from '../../../test-utils/editor.js';
+import { createTestComponent, disableCodeHighlighter } from '../../../test-utils/editor.js';
 import { firePointer } from '../../../test-utils/pointer.js';
 
 const VALUE = 'Alpha\n\nBravo\n\nCharlie';
@@ -74,6 +74,12 @@ const drag = (button, clientY, end = 'pointerup') => {
 };
 
 describe('BlockHandle', () => {
+  // The highlighter is downloaded from a CDN, which can keep a code block from being imported for
+  // longer than a test waits
+  beforeAll(() => {
+    disableCodeHighlighter();
+  });
+
   it('shows the handle beside the block under the mouse pointer', async () => {
     const { root, handle } = await renderEditor();
 
