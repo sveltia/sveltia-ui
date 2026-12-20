@@ -313,7 +313,7 @@
         }}
       >
         {#snippet startIcon()}
-          <Icon name={editorStore.fullscreen ? 'close' : 'fullscreen'} />
+          <Icon name={editorStore.fullscreen ? 'fullscreen_exit' : 'fullscreen'} />
         {/snippet}
       </Button>
     {/if}
