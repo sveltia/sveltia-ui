@@ -188,3 +188,8 @@ text_editor:
   plain_text: プレーンテキスト
   # Switch for line wrapping
   wrap_long_lines: 長い行を折り返す
+  # Block handle button and menu aria-labels, and menu items
+  block_options: ブロックのオプション
+  show_block_options: ブロックのオプションを表示
+  move_up: 上に移動
+  move_down: 下に移動

@@ -188,3 +188,8 @@ text_editor:
   plain_text: Plain Text
   # Switch for line wrapping
   wrap_long_lines: Wrap Long Lines
+  # Block handle button and menu aria-labels, and menu items
+  block_options: Block Options
+  show_block_options: Show Block Options
+  move_up: Move Up
+  move_down: Move Down

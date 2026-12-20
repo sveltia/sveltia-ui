@@ -13,6 +13,7 @@
   import EmojiAutocomplete from './widgets/emoji-autocomplete.svelte';
   import FloatingLinkEditor from './widgets/floating-link-editor.svelte';
   import LexicalRoot from './lexical-root.svelte';
+  import BlockHandle from './widgets/block-handle.svelte';
   import TableCellMenuButton from './widgets/table-cell-menu-button.svelte';
   import { registerRawTextSelection, registerRawTextSingleLine } from './editing/raw-markdown.js';
   import { createSourceHighlighter } from './shiki/source-highlight.svelte.js';
@@ -160,6 +161,12 @@
     getEditorSetup(/** @type {NormalizedEditorConfig} */ (editorStore.config)),
   );
 
+  /**
+   * Whether top-level blocks can be moved with a handle, which there is a gutter for. A single-line
+   * or minimal editor is for short text, which it would only get in the way of.
+   */
+  const hasBlockHandle = $derived(multiline && !minimal);
+
   const usePlainText = $derived(!editorStore.useRichText && !hidden);
   /**
    * The `dir` attribute on the `<textarea>` of the plain text mode. The rich text mode keeps the
@@ -295,6 +302,7 @@
   class:flex
   class:single-line={!multiline}
   class:minimal
+  class:has-block-handle={hasBlockHandle}
   {hidden}
   style:--sui-text-editor-toolbar-height="{editorStore.toolbarHeight}px"
 >
@@ -328,6 +336,9 @@
   />
   {#if editorStore.config.useEmojiAutocomplete && editable}
     <EmojiAutocomplete />
+  {/if}
+  {#if hasBlockHandle && editable}
+    <BlockHandle />
   {/if}
   {#if setup.hasLink && editable}
     <FloatingLinkEditor />
@@ -367,6 +378,18 @@
           min-height: 0;
         }
       }
+    }
+
+    // Room for the block handle at the start of each line
+    &.has-block-handle > :global(.lexical-root) {
+      padding-inline-start: 32px;
+    }
+
+    // Keep a block moved with the keyboard out from under the sticky toolbar
+    &.has-block-handle > :global(.lexical-root > *) {
+      scroll-margin-top: calc(
+        var(--sui-text-editor-toolbar-top, 0px) + var(--sui-text-editor-toolbar-height, 0px)
+      );
     }
 
     &.minimal {

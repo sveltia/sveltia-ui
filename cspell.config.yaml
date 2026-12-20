@@ -54,6 +54,7 @@ words:
   - mport
   - nocheck
   - noto
+  - onclickcapture
   - oninputcapture
   - onkeydowncapture
   - onpointerrawupdate
