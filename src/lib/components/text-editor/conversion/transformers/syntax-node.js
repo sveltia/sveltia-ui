@@ -104,12 +104,6 @@ export class SyntaxNode extends TextNode {
     const element = super.createDOM(config, editor);
 
     element.classList.add('syntax-node');
-
-    // The class MDX had before, which apps can have styles or tests for
-    if (editor && editorSyntaxes.get(editor)?.name === 'mdx') {
-      element.classList.add('mdx');
-    }
-
     element.translate = false;
     element.spellcheck = false;
     // Code is always left-to-right
