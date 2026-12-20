@@ -26,5 +26,8 @@ describe('the deprecated MDX functions', () => {
     );
 
     expect(results).toEqual([true, true]);
+    expect(editor.getRootElement()?.querySelector('.syntax-node')?.classList.contains('mdx')).toBe(
+      true,
+    );
   });
 });
