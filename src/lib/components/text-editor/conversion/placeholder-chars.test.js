@@ -9,7 +9,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
-import { createComponent } from '#lib/test-utils/mdx-component.js';
+import { createComponent } from '#lib/test-utils/editor-component.js';
 import { convertMarkdownToLexical } from './import.js';
 import { pasteMarkdown } from './paste.js';
 import * as placeholders from './placeholder-chars.js';
@@ -20,14 +20,14 @@ const { neutralizePlaceholderReferences, neutralizePlaceholders, PLACEHOLDER_REF
 
 const {
   ESCAPED_BACKSLASH_PLACEHOLDER: BACKSLASH,
-  MDX_END_PLACEHOLDER: END,
-  MDX_START_PLACEHOLDER: START,
+  SYNTAX_END_PLACEHOLDER: END,
+  SYNTAX_START_PLACEHOLDER: START,
 } = chars;
 
 const TAG = '<details open ontoggle="alert(1)">';
 
 /**
- * The tag encoded the way `maskMdx()` does, as someone who knows the format could write it.
+ * The tag encoded the way `maskSyntax()` does, as someone who knows the format could write it.
  */
 const FORGED_TAG = `\u27E6${START}${[...TAG]
   .flatMap((char) => [...char.charCodeAt(0).toString(16).padStart(4, '0')])

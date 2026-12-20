@@ -18,7 +18,7 @@ import { $toggleLink as toggleLink } from '@lexical/link';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
-import { createComponent } from '#lib/test-utils/mdx-component.js';
+import { createComponent } from '#lib/test-utils/editor-component.js';
 import {
   createDocuments,
   createRandom,
@@ -26,15 +26,16 @@ import {
   getTree,
   isValidMdx,
   pick,
-} from '#lib/test-utils/mdx.js';
-import { convertMarkdownToLexical } from './import.js';
-import { findMdxIssue } from './markdown/mdx/issues.js';
-import { findMdxTokens } from './markdown/mdx/tokens.js';
-import { exportMarkdown } from './update.js';
+} from '#lib/components/text-editor/syntaxes/mdx/test-utils.js';
+import { mdxSyntax } from '#lib/components/text-editor/syntaxes/mdx/index.js';
+import { convertMarkdownToLexical } from '#lib/components/text-editor/conversion/import.js';
+import { findSyntaxIssue } from '#lib/components/text-editor/conversion/markdown/custom-syntax/issues.js';
+import { findSyntaxTokens } from '#lib/components/text-editor/conversion/markdown/custom-syntax/tokens.js';
+import { exportMarkdown } from '#lib/components/text-editor/conversion/update.js';
 
 /**
  * @import { ParagraphNode, RangeSelection, TextNode } from 'lexical';
- * @import { Random } from '#lib/test-utils/mdx.js';
+ * @import { Random } from '#lib/components/text-editor/syntaxes/mdx/test-utils.js';
  */
 
 /**
@@ -74,7 +75,7 @@ const expectNoFailures = (failures) => {
  * @returns {string[]} Source of each piece.
  */
 const getSyntax = (markdown) =>
-  findMdxTokens(markdown).tokens.map(({ start, end }) =>
+  findSyntaxTokens(markdown, mdxSyntax).tokens.map(({ start, end }) =>
     markdown.slice(start, end).replace(/[\s>]/g, ''),
   );
 
@@ -527,14 +528,16 @@ describe('MDX with random documents', () => {
          * @param {string} output MDX.
          * @returns {boolean} Result.
          */
-        isExpected: (output) => isValidMdx(output) || !!findMdxIssue(output),
+        isExpected: (output) => isValidMdx(output) || !!findSyntaxIssue(output, mdxSyntax),
       }),
     );
   });
 
   it('finds no issue in valid documents', () => {
     expect(
-      createDocuments(createRandom(SEED), COUNT).filter((value) => findMdxIssue(value)),
+      createDocuments(createRandom(SEED), COUNT).filter((value) =>
+        findSyntaxIssue(value, mdxSyntax),
+      ),
     ).toEqual([]);
   });
 });

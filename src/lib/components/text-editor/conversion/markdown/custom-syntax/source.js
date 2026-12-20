@@ -1,12 +1,12 @@
 /**
- * Changing the source of a piece of MDX syntax so it can be exported where it is now.
+ * Changing the source of a piece of syntax so it can be exported where it is now.
  */
 
 import { getLineIndents } from '../line-indents.js';
 import { PARAGRAPH_INTERRUPTER } from '../syntax.js';
 
 /**
- * Join the lines of the source of MDX syntax. Line breaks don’t matter in the syntax, apart from
+ * Join the lines of the source of syntax. Line breaks don’t matter in the syntax, apart from
  * those in a template literal, which are kept, and one that ends a line comment. A source with such
  * a comment, or with nested template literals, is left as is.
  * @param {string} source Source.
@@ -23,13 +23,13 @@ export const joinSourceLines = (source) =>
 
 /**
  * Regular expression to match a line that starts a block, even within a paragraph, in the source of
- * MDX syntax: a tag, an expression, a list item, a heading or a code fence.
+ * a piece of syntax: a tag, an expression, a list item, a heading or a code fence.
  */
 const SOURCE_BLOCK_REGEX = new RegExp(`\\n[ \\t]*(?:[<{]|${PARAGRAPH_INTERRUPTER})`);
 
 /**
- * Check if the given source hidden along with the MDX syntax is a fenced code block; see
- * `maskMdx()`.
+ * Check if the given source hidden along with the syntax is a fenced code block; see
+ * `maskSyntax()`.
  * @param {string} source Source.
  * @returns {boolean} Result.
  */
@@ -57,7 +57,7 @@ export const isSingleLineSource = (source) =>
   !isCodeBlockSource(source) && !joinSourceLines(source).includes('\n');
 
 /**
- * Fit the source of MDX syntax over several lines in the block it’s exported in, as the user can
+ * Fit the source of syntax over several lines in the block it’s exported in, as the user can
  * change the block, and type text next to the syntax. The lines are joined in a heading, which can
  * only have one, and next to text if any of them would start a block of its own. In a list item,
  * they’re indented to be part of it, if they aren’t yet. A code block goes on lines of its own.
@@ -69,12 +69,12 @@ export const isSingleLineSource = (source) =>
  * the first one of a list item.
  * @param {boolean} context.hasTextBefore Whether there is text before the syntax on the line.
  * @param {boolean} context.hasTextAfter Whether there is text after the syntax on the line.
- * @param {boolean} context.hasSyntaxBefore Whether there is other MDX syntax before it.
- * @param {boolean} context.hasSyntaxAfter Whether there is other MDX syntax after it.
+ * @param {boolean} context.hasSyntaxBefore Whether there is other syntax before it.
+ * @param {boolean} context.hasSyntaxAfter Whether there is other syntax after it.
  * @param {boolean} [context.isInParagraph] Whether the line is a paragraph even without any text.
  * @returns {string} Source.
  */
-export const fitMdxSource = (
+export const fitSyntaxSource = (
   source,
   {
     isInHeading,

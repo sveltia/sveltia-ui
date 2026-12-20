@@ -13,9 +13,15 @@ import {
 } from './block-structure.js';
 import { mapOutsideCodeBlocks } from './code-blocks.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
+import { findSyntaxTokens } from './custom-syntax/tokens.js';
 import { getBlockquoteLevel, groupParagraphLines, isInSameBlockquote } from './formatting.js';
 import { HIDDEN_CHARS } from './placeholders.js';
 import { LIST_MARKER, MARKER_END, UNESCAPED_LOOKBEHIND } from './syntax.js';
+
+/**
+ * @import { TextEditorSyntax } from '#lib/typedefs.js';
+ * @import { BuiltinSyntax } from '../../syntaxes/types.js';
+ */
 
 /**
  * Whitespace with up to one line break. Each part can only match one way, so a long run of spaces
@@ -146,23 +152,50 @@ const hideTags = (markdown) =>
  * backtick. All of them are hidden then, as the text may not be a link after all, like `` a](`<b>`)
  * ``, where the code span would otherwise go. The link imported by Lexical gets them back.
  * @param {string} resource Destination and title.
+ * @param {TextEditorSyntax} [syntax] Syntax of the editor.
  * @returns {string} Processed destination and title.
  */
-const hideLinkSyntax = (resource) =>
-  /[\n`]/.test(resource)
-    ? HIDDEN_CHARS.reduce(
-        (result, [char, placeholder]) => result.replaceAll(char, placeholder),
-        resource,
-      )
-    : resource;
+const hideLinkSyntax = (resource, syntax) => {
+  if (!/[\n`]/.test(resource)) {
+    return resource;
+  }
+
+  /**
+   * Hide the characters in a piece of the resource.
+   * @param {string} piece Piece.
+   * @returns {string} Processed piece.
+   */
+  const hide = (piece) =>
+    HIDDEN_CHARS.reduce(
+      (result, [char, placeholder]) => result.replaceAll(char, placeholder),
+      piece,
+    );
+
+  // The syntax of a template language is left to be read. In MDX, these characters are text here
+  const tokens =
+    syntax && !(/** @type {BuiltinSyntax} */ (syntax).hasInertLinks)
+      ? findSyntaxTokens(resource, syntax).tokens
+      : [];
+
+  let result = '';
+  let index = 0;
+
+  tokens.forEach(({ start, end }) => {
+    result += hide(resource.slice(index, start)) + resource.slice(start, end);
+    index = end;
+  });
+
+  return result + hide(resource.slice(index));
+};
 
 /**
  * Hide the tags and other syntax in the destination and the title of links; see
  * {@link hideLinkSyntax}.
  * @param {string} value Markdown string to process.
+ * @param {TextEditorSyntax} [syntax] Syntax of the editor.
  * @returns {string} Processed Markdown string.
  */
-export const hideTagsInLinks = (value) =>
+export const hideTagsInLinks = (value, syntax) =>
   value.includes('](') && (/`/.test(value) || (/[<{]/.test(value) && value.includes('\n')))
     ? mapParagraphs(value, (paragraph) => {
         const codeSpans = paragraph.includes('`') ? findCodeSpans(paragraph) : [];
@@ -171,7 +204,7 @@ export const hideTagsInLinks = (value) =>
         return paragraph.replace(LINK_RESOURCE_REGEX, (resource, offset) =>
           codeSpans.some(({ start, end }) => start < offset - 2 && offset <= end)
             ? resource
-            : hideLinkSyntax(resource),
+            : hideLinkSyntax(resource, syntax),
         );
       })
     : value;

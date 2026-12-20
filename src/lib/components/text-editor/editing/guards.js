@@ -60,9 +60,10 @@ const registerFormatGuard = (editor, { format, enabledButtons = [] }) => {
   if (format !== 'html') {
     return mergeUnregisters(
       editor.registerNodeTransform(TextNode, (node) => {
-        HTML_ONLY_FORMAT_TYPES.forEach((type) => {
-          if (node.hasFormat(type)) {
-            node.toggleFormat(type);
+        // Subscript and the like are dropped on save as well, and would split the text
+        [...HTML_ONLY_FORMAT_TYPES, 'subscript', 'superscript', 'highlight'].forEach((type) => {
+          if (node.hasFormat(/** @type {any} */ (type))) {
+            node.toggleFormat(/** @type {any} */ (type));
           }
         });
       }),

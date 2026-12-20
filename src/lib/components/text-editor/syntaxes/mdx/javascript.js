@@ -5,6 +5,8 @@
 
 /* eslint-disable no-use-before-define -- the syntax is nested in each other */
 
+import { matchAt } from '../../conversion/markdown/syntax.js';
+
 /**
  * Regular expression to match the end of JavaScript code after which an expression starts, so a `/`
  * starts a regular expression literal rather than a division, and a `<` starts a JSX element rather
@@ -35,19 +37,6 @@ const TAG_START_REGEX = /<(\/?)\s*((?:[\p{ID_Start}$_][\p{ID_Continue}$:.-]*)?)/
  * names of the attributes, along with the `=` after them.
  */
 const TAG_ATTRIBUTES_REGEX = /[\p{ID_Continue}$:.\-=\s]+/uy;
-
-/**
- * Match a sticky regular expression at the given index.
- * @param {RegExp} regExp Regular expression with the `y` flag.
- * @param {string} text Text.
- * @param {number} index Index.
- * @returns {RegExpExecArray | null} Match.
- */
-export const matchAt = (regExp, text, index) => {
-  regExp.lastIndex = index;
-
-  return regExp.exec(text);
-};
 
 /**
  * Find the end of a comment.

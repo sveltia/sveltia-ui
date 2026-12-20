@@ -27,20 +27,22 @@ import {
   toLexicalMarkdown,
   removeImportPlaceholders,
 } from './markdown/index.js';
+import { HIDDEN_CHARS } from './markdown/placeholders.js';
 import { findCodeBlocks, parseOpeningFence } from './markdown/code-blocks.js';
-import { maskMdx } from './markdown/mdx/mask.js';
-import { getSourceLines, withSourceLines } from './markdown/mdx/source-lines.js';
+import { maskSyntax } from './markdown/custom-syntax/mask.js';
+import { getSourceLines, withSourceLines } from './markdown/custom-syntax/source-lines.js';
 import { neutralizePlaceholders } from './placeholder-chars.js';
 import { loadCodeHighlighter } from '../shiki/preload.js';
 import { CODE } from './transformers/code.js';
-import { hasMdxTransformer } from './transformers/mdx.js';
+import { getTransformerSyntax } from './transformers/syntax-node.js';
 import { getImportedRawSyntax } from './transformers/raw-syntax.js';
 import { exportMarkdown } from './update.js';
+import { trustLinkPart } from './transformers/trusted-links.js';
 
 /**
  * @import { LexicalEditor, LexicalNode } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
- * @import { SourceLine } from './markdown/mdx/source-lines.js';
+ * @import { SourceLine } from './markdown/custom-syntax/source-lines.js';
  */
 
 /**
@@ -48,9 +50,17 @@ import { exportMarkdown } from './update.js';
  * @typedef {object} PreparedMarkdown
  * @property {string} markdown Normalized Markdown.
  * @property {string[]} languages Programming languages used in the code blocks.
- * @property {SourceLine[]} sourceLines Source of each line of {@link markdown} in MDX, for the
+ * @property {SourceLine[]} sourceLines Source of each line of {@link markdown} with syntax, for the
  * editor components; see `withSourceLines()`. Empty for other Markdown.
  */
+
+/**
+ * Regular expression to match the backslash before the placeholder of a hidden character.
+ */
+const ESCAPED_HIDDEN_CHAR_REGEX = new RegExp(
+  `\\\\(?=[${HIDDEN_CHARS.map(([, placeholder]) => placeholder).join('')}])`,
+  'g',
+);
 
 /**
  * Remove the placeholders added by `addImportPlaceholders()` from the imported nodes: the text, the
@@ -80,9 +90,19 @@ const removePlaceholders = (nodes) => {
           link.setURL(removeImportPlaceholders(url));
         }
 
-        if (title && removeImportPlaceholders(title) !== title) {
-          link.setTitle(removeImportPlaceholders(title));
+        if (title) {
+          // A character hidden from Lexical isn’t read as escaped, so the backslash of its
+          // escape is still there, and would be escaped again on each save
+          const newTitle = removeImportPlaceholders(title.replace(ESCAPED_HIDDEN_CHAR_REGEX, ''));
+
+          if (newTitle !== title) {
+            link.setTitle(newTitle);
+          }
         }
+
+        // The link is from the Markdown of the value, or typed or pasted as Markdown by the user
+        trustLinkPart(link.getURL());
+        trustLinkPart(link.getTitle());
       }
     });
 };
@@ -113,7 +133,7 @@ const getCodeBlockLanguages = (markdown) => {
  * @param {string} value Markdown.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
  * @returns {PreparedMarkdown} Normalized Markdown and the languages.
- * @throws {Error} The Markdown has MDX syntax that can’t be read.
+ * @throws {Error} The Markdown has syntax that can’t be read.
  */
 export const prepareMarkdown = (value, enabledTransformers) => {
   // A transformer is found by its regular expression, because the transformers can come wrapped
@@ -127,16 +147,16 @@ export const prepareMarkdown = (value, enabledTransformers) => {
     (transformer) => 'regExp' in transformer && transformer.regExp === HEADING.regExp,
   );
 
-  const isMdx = hasMdxTransformer(enabledTransformers);
-  const safeValue = hideTagsInLinks(neutralizePlaceholders(value));
-  // The MDX syntax is hidden from all the other steps
-  const source = isMdx ? maskMdx(safeValue) : safeValue;
+  const syntax = getTransformerSyntax(enabledTransformers);
+  const safeValue = hideTagsInLinks(neutralizePlaceholders(value), syntax);
+  // The syntax is hidden from all the other steps
+  const source = syntax ? maskSyntax(safeValue, syntax) : safeValue;
   const markdown = convertBlockSyntax(source, { hasCodeBlocks, hasHeadings });
 
   return {
     markdown,
     languages: getCodeBlockLanguages(markdown),
-    sourceLines: isMdx ? getSourceLines(source, markdown) : [],
+    sourceLines: syntax ? getSourceLines(source, markdown) : [],
   };
 };
 
@@ -179,7 +199,7 @@ export const $importMarkdown = (
   // The text of raw HTML and raw syntax is restored as well. The lines of an HTML block have a
   // placeholder. Other raw syntax, like an autolink or a definition label, only differs from its
   // text if Lexical has decoded an escape or a character reference in it
-  if (hasPlaceholders || /[\\&]/.test(preparedValue) || hasMdxTransformer(enabledTransformers)) {
+  if (hasPlaceholders || /[\\&]/.test(preparedValue) || getTransformerSyntax(enabledTransformers)) {
     removePlaceholders(nodes);
   }
 

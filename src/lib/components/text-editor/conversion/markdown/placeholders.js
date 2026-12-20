@@ -15,7 +15,7 @@ import {
 import { findHtmlBlockLines, findLinkDefinitionLines } from './block-structure.js';
 import { mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
-import { unmaskMdx } from './mdx/mask.js';
+import { unmaskSyntax } from './custom-syntax/mask.js';
 import { countBackslashesBefore, INLINE_HTML_REGEX } from './syntax.js';
 
 /**
@@ -189,12 +189,12 @@ const HIDDEN_CHAR_MAP = Object.fromEntries(
 
 /**
  * Remove the placeholders added by `addImportPlaceholders()` from imported text, and restore the
- * MDX syntax replaced with `maskMdx()`.
+ * syntax replaced with `maskSyntax()`.
  * @param {string} text Text.
  * @returns {string} Text without the placeholders.
  */
 export const removeImportPlaceholders = (text) =>
-  unmaskMdx(text)
+  unmaskSyntax(text)
     .replaceAll(ESCAPED_BACKSLASH_PLACEHOLDER, '')
     .replaceAll(HTML_BLOCK_PLACEHOLDER, '')
     .replace(GLOBAL_HIDDEN_CHAR_PLACEHOLDER_REGEX, (placeholder) => HIDDEN_CHAR_MAP[placeholder])

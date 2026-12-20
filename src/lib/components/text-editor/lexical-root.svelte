@@ -482,8 +482,8 @@
         cursor: text;
       }
 
-      // A piece of MDX syntax, which can only be selected as a whole; see `MdxNode`
-      .mdx {
+      // A piece of syntax, which can only be selected as a whole; see `SyntaxNode`
+      .syntax-node {
         border-radius: var(--sui-control-sm-border-radius);
         padding: 2px 4px;
         color: var(--sui-color-text-secondary);

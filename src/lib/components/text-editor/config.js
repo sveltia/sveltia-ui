@@ -2,6 +2,7 @@
  * The editor configuration: its defaults, and the features derived from it.
  */
 
+import { mdxSyntax } from './syntaxes/mdx/index.js';
 import { limitToSingleLine } from './editing/single-line.js';
 
 /**
@@ -9,6 +10,7 @@ import { limitToSingleLine } from './editing/single-line.js';
  * TextEditorComponent,
  * TextEditorConfig,
  * TextEditorNodeType,
+ * TextEditorSyntax,
  * TextEditorValueFormat,
  * } from '#lib/typedefs.js';
  */
@@ -32,6 +34,7 @@ import { limitToSingleLine } from './editing/single-line.js';
  * @property {boolean} isCodeEditor Whether the editor is a code editor.
  * @property {string} defaultLanguage Default code block language.
  * @property {TextEditorValueFormat} format Value format.
+ * @property {TextEditorSyntax | undefined} syntax Syntax to keep intact: MDX for the `mdx` format.
  * @property {boolean} multiline Whether the editor accepts multiple lines.
  * @property {boolean} hasCodeBlock Whether to support code blocks.
  * @property {boolean} hasTable Whether to support table editing.
@@ -76,6 +79,21 @@ export const normalizeConfig = ({
   );
 
 /**
+ * Get the syntax the editor keeps intact, which is MDX with the `mdx` format and the one given with
+ * the `markdown` format.
+ * @param {TextEditorValueFormat} format Value format.
+ * @param {TextEditorSyntax | undefined} syntax Syntax from the configuration.
+ * @returns {TextEditorSyntax | undefined} Syntax.
+ */
+const getSyntax = (format, syntax) => {
+  if (format === 'mdx') {
+    return mdxSyntax;
+  }
+
+  return format === 'markdown' ? syntax : undefined;
+};
+
+/**
  * Derive the features from the editor configuration.
  * @param {NormalizedEditorConfig} config Editor configuration normalized with
  * {@link normalizeConfig}, like the one the editor store holds.
@@ -89,6 +107,7 @@ export const getEditorSetup = (config) => {
     isCodeEditor,
     defaultLanguage,
     format,
+    syntax,
     multiline,
   } = config;
 
@@ -99,6 +118,7 @@ export const getEditorSetup = (config) => {
     isCodeEditor,
     defaultLanguage,
     format,
+    syntax: getSyntax(format, syntax),
     multiline,
     hasCodeBlock: enabledButtons.includes('code-block') || isCodeEditor,
     hasTable: enabledButtons.includes('table') && !isCodeEditor,

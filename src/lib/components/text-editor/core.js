@@ -16,10 +16,14 @@ import { registerCodeHighlighting, shikiTokenizer } from './shiki/highlighter.js
 import { getCodeTheme, observeCodeTheme } from './shiki/theme.js';
 import { CODE } from './conversion/transformers/code.js';
 import { HR } from './conversion/transformers/hr.js';
-import { MDX, MdxNode } from './conversion/transformers/mdx.js';
+import {
+  createSyntaxTransformer,
+  editorSyntaxes,
+  SyntaxNode,
+} from './conversion/transformers/syntax-node.js';
 import { keepComponentFormat } from './conversion/transformers/component-format.js';
 import { getFormatExportNode } from './conversion/transformers/inline-code.js';
-import { matchMdxSource } from './conversion/transformers/mdx-components.js';
+import { matchSyntaxSource } from './conversion/transformers/syntax-components.js';
 import { RAW_CODE_SPAN, RAW_HTML, RAW_SYNTAX } from './conversion/transformers/raw-syntax.js';
 import { $ensureParagraphAfterTable, $normalizeTableHeaders } from './editing/table.js';
 import { createTableTransformer } from './conversion/transformers/table.js';
@@ -32,7 +36,7 @@ import {
   registerTabIndentation,
 } from './editing/commands.js';
 import { registerGuards } from './editing/guards.js';
-import { registerMdxEditing, registerMdxShortcuts } from './editing/mdx.js';
+import { registerSyntaxEditing, registerSyntaxShortcuts } from './editing/syntax.js';
 import { mergeUnregisters } from './utils.js';
 import { registerLinkCommands } from './editing/link.js';
 import { registerValueExport } from './conversion/update.js';
@@ -93,6 +97,7 @@ const createEditorExtension = ({
   components,
   isCodeEditor,
   format,
+  syntax,
   hasCodeBlock,
   hasTable,
   hasHorizontalRule,
@@ -129,7 +134,7 @@ const createEditorExtension = ({
       ...components.map(({ node }) => node),
       ...pickForButtons(NODE_MAP, enabledButtons),
       ...(isCodeEditor ? [CodeNode, CodeHighlightNode] : []),
-      ...(format === 'mdx' ? [MdxNode] : []),
+      ...(syntax ? [SyntaxNode] : []),
       // We haven’t implemented buttons for horizontal rules and tables yet, but we still want to
       // support them in Markdown, so always include them in the node list, unless the editor is
       // limited to a single line
@@ -156,21 +161,19 @@ const getEnabledTransformers = ({
   enabledButtons,
   components,
   isCodeEditor,
-  format,
+  syntax,
   hasBlockSyntax,
 }) => {
-  const isMdx = format === 'mdx';
-
   const componentTransformers = components
     .map(({ transformer }) => removePlaceholdersFromMatch(transformer))
-    .map((transformer) => (isMdx ? matchMdxSource(transformer) : transformer))
+    .map((transformer) => (syntax ? matchSyntaxSource(transformer) : transformer))
     .map((transformer) => keepComponentFormat(transformer, getFormatExportNode));
 
-  const mdxTransformers = isMdx ? [MDX] : [];
+  const syntaxTransformers = syntax ? [createSyntaxTransformer(syntax)] : [];
 
   return [
     ...componentTransformers,
-    ...mdxTransformers,
+    ...syntaxTransformers,
     // Raw HTML comes before the editor’s own syntax, so a line of an HTML block that starts like a
     // link, for example, is still raw HTML. Only an editor component takes precedence
     ...(isCodeEditor ? [] : [RAW_HTML]),
@@ -185,7 +188,7 @@ const getEnabledTransformers = ({
           // transformer can be used there
           createTableTransformer(
             /** @type {TextMatchTransformer[]} */ (
-              [...componentTransformers, ...mdxTransformers].filter(
+              [...componentTransformers, ...syntaxTransformers].filter(
                 ({ type }) => type === 'text-match',
               )
             ),
@@ -214,6 +217,7 @@ const registerEditorListeners = (
     isCodeEditor,
     defaultLanguage,
     format,
+    syntax,
     multiline,
     hasCodeBlock,
     hasTable,
@@ -238,10 +242,7 @@ const registerEditorListeners = (
     isCodeEditor ? registerCodeEditorCommands(editor, defaultLanguage) : undefined,
     multiline || isCodeEditor ? undefined : registerSingleLine(editor),
     useMarkdownShortcuts
-      ? (format === 'mdx' ? registerMdxShortcuts : registerMarkdownShortcuts)(
-          editor,
-          enabledTransformers,
-        )
+      ? (syntax ? registerSyntaxShortcuts : registerMarkdownShortcuts)(editor, enabledTransformers)
       : undefined,
     hasCodeBlock
       ? registerCodeHighlighting(editor, {
@@ -263,7 +264,7 @@ const registerEditorListeners = (
           }
         })
       : undefined,
-    format === 'mdx' ? registerMdxEditing(editor, { multiline }) : undefined,
+    syntax ? registerSyntaxEditing(editor, { multiline }) : undefined,
     registerListCommands(editor, enabledButtons),
     isCodeEditor ? undefined : registerGuards(editor, { format, enabledButtons }),
   );
@@ -294,6 +295,11 @@ export const initEditor = (config, { onExport = () => {} } = {}) => {
 
   // Let the HTML import tell the elements the components import
   editorComponents.set(editor, setup.components);
+
+  // Let the syntax nodes read tags the way the editor does
+  if (setup.syntax) {
+    editorSyntaxes.set(editor, setup.syntax);
+  }
 
   const { flush, unregister } = registerEditorListeners(
     editor,

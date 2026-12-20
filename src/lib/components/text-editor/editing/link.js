@@ -25,10 +25,24 @@ import {
   $isRangeSelection as isRangeSelection,
   $isTextNode as isTextNode,
   PASTE_COMMAND,
+  $addUpdateTag as addUpdateTag,
+  $hasUpdateTag as hasUpdateTag,
+  COMMAND_PRIORITY_CRITICAL,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
+  DROP_COMMAND,
+  PASTE_TAG,
 } from 'lexical';
+import {
+  findDestinationTokens,
+  replaceDestinationTokens,
+} from '../conversion/markdown/custom-syntax/tokens.js';
+import { $getEditorSyntax as getEditorSyntax } from '../conversion/transformers/syntax-node.js';
+import { isTrustedLinkPart, trustLinkPart } from '../conversion/transformers/trusted-links.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
+ * @import { TextEditorSyntax } from '#lib/typedefs.js';
+ * @import { BuiltinSyntax } from '../syntaxes/types.js';
  * @import { LexicalEditor, RangeSelection } from 'lexical';
  * @import { LinkAttributes } from '@lexical/link';
  * @import { AnchorRect } from '#lib/typedefs.js';
@@ -86,6 +100,40 @@ export const isLinkableURL = (text) => isURL(text) && isSafeLinkURL(text);
 export const isUsableLinkURL = (url) => !!url.trim() && isSafeLinkURL(url);
 
 /**
+ * Whether a destination written as it is in the Markdown is safe: Markdown decodes the backslash
+ * escapes and character references in it, so the scheme is checked without them.
+ * @param {string} destination Destination, without the syntax in it.
+ * @returns {boolean} Result.
+ */
+const isSafeDestination = (destination) => {
+  const decoded = destination
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
+    .replace(/&#(?:[Xx]([\dA-Fa-f]{1,6})|(\d{1,7}));/g, (_match, hex, decimal) =>
+      String.fromCodePoint(Math.min(parseInt(hex ?? decimal, hex ? 16 : 10), 0xfffd)),
+    )
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0020]/g, '');
+
+  // A named reference can stand for a colon
+  if (/^[^/?#]*&[A-Za-z][\dA-Za-z]*;/.test(decoded)) {
+    return false;
+  }
+
+  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(decoded)?.[1];
+
+  return !scheme || SAFE_LINK_URL_SCHEMES.includes(scheme.toLowerCase());
+};
+
+/**
+ * Check if a URL or title could have syntax. It’s not read as Markdown, where a backtick or a
+ * backslash would hide syntax that a template language still runs.
+ * @param {string} part URL or title.
+ * @param {TextEditorSyntax} syntax Syntax.
+ * @returns {boolean} Result.
+ */
+const hasSyntax = (part, syntax) => [...syntax.startCharacters].some((char) => part.includes(char));
+
+/**
  * Register the link command, the paste handler that turns a pasted URL into a link, and the
  * transform that removes a link with an unsafe URL.
  * @param {LexicalEditor} editor Editor instance.
@@ -94,11 +142,63 @@ export const isUsableLinkURL = (url) => !!url.trim() && isSafeLinkURL(url);
  */
 export const registerLinkCommands = (editor) =>
   mergeUnregisters(
+    // A drop brings content from elsewhere like a paste, which the transform below tells by the tag
+    editor.registerCommand(
+      DROP_COMMAND,
+      () => {
+        addUpdateTag(PASTE_TAG);
+
+        return false;
+      },
+      COMMAND_PRIORITY_CRITICAL,
+    ),
+    editor.registerCommand(
+      CONTROLLED_TEXT_INSERTION_COMMAND,
+      (payload) => {
+        // Spell check and autocorrect replace text with data as well, which has to stay one step of
+        // the history with the typing around it
+        if (typeof payload !== 'string' && payload.inputType === 'insertFromDrop') {
+          addUpdateTag(PASTE_TAG);
+        }
+
+        return false;
+      },
+      COMMAND_PRIORITY_CRITICAL,
+    ),
     // A link can also be created by importing the value or pasting rich text, which bypass the
     // command below. Unwrap a link with an unsafe URL, keeping its text, so the URL never reaches
     // the Markdown or HTML value
     editor.registerNodeTransform(LinkNode, (node) => {
-      if (!isSafeLinkURL(node.getURL())) {
+      const url = node.getURL();
+      const syntax = getEditorSyntax();
+      // A destination kept as written can be in angle brackets, which would hide the scheme
+      const destination = url.replace(/^\s*<([^]*)>\s*$/, '$1');
+
+      // The syntax in it, like `{{< ref "a&b.md" >}}`, is the site’s own, not a scheme
+      // A token can render as nothing, so what’s around one is checked joined up as well
+      const isSafe =
+        syntax && findDestinationTokens(destination, syntax).length
+          ? ['x', ''].every((replacement) =>
+              isSafeDestination(replaceDestinationTokens(destination, syntax, replacement)),
+            )
+          : isSafeLinkURL(destination);
+
+      if (!isSafe) {
+        unwrapNode(node);
+
+        return;
+      }
+
+      const parts = [url, node.getTitle() ?? ''];
+
+      // Pasted or dropped syntax in a URL or title would be saved as syntax, unlike that in text
+      if (!hasUpdateTag(PASTE_TAG)) {
+        parts.forEach(trustLinkPart);
+      } else if (
+        syntax &&
+        !(/** @type {BuiltinSyntax} */ (syntax).hasInertLinks) &&
+        parts.some((part) => !isTrustedLinkPart(part) && hasSyntax(part, syntax))
+      ) {
         unwrapNode(node);
       }
     }),
@@ -139,6 +239,9 @@ export const registerLinkCommands = (editor) =>
         if (!isLinkableURL(clipboardText)) {
           return false;
         }
+
+        // It’s a paste, so the transform above doesn’t take syntax in the URL
+        addUpdateTag(PASTE_TAG);
 
         if (selection.isCollapsed()) {
           insertNodes([createTextNode(clipboardText)]);

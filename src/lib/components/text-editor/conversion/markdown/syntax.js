@@ -225,3 +225,22 @@ export const NAMED_CHARACTER_REFERENCE_REGEX = new RegExp(
  * @see https://spec.commonmark.org/0.31.2/#paragraphs
  */
 export const PARAGRAPH_INTERRUPTER = '(?:[-+*]|#{1,6}|1[.)])[ \\t]|`{3}|~{3}';
+
+/**
+ * Match a sticky regular expression at the given index.
+ * @param {RegExp} regExp Regular expression with the `y` flag.
+ * @param {string} text Text.
+ * @param {number} index Index.
+ * @returns {RegExpExecArray | null} Match.
+ */
+export const matchAt = (regExp, text, index) => {
+  regExp.lastIndex = index;
+
+  return regExp.exec(text);
+};
+
+/**
+ * A line that can be the delimiter row of a table, which makes the line before it a header row,
+ * even within a paragraph: nothing but dashes with a pipe or a colon.
+ */
+export const DELIMITER_ROW = String.raw`(?=[^\n]*-)(?=[^\n]*[|:])[|: \t-]+$`;

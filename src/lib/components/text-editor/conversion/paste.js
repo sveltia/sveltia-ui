@@ -38,7 +38,7 @@ export const pasteMarkdown = async (editor, value, enabledTransformers) => {
   try {
     prepared = prepareMarkdown(value, enabledTransformers);
   } catch {
-    // The Markdown has MDX syntax that can’t be read, so it’s pasted as text below
+    // The Markdown has syntax that can’t be read, so it’s pasted as text below
   }
 
   // Preload the highlighter like the import does, but carry on without it if it fails to load: the

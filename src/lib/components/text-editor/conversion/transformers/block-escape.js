@@ -6,6 +6,7 @@ import {
 } from 'lexical';
 
 import {
+  DELIMITER_ROW,
   ATX_HEADING_MARKER,
   AUTOLINK_REGEX,
   countBackslashesBefore,
@@ -44,15 +45,25 @@ const ORDERED_LIST_ITEM_REGEX = new RegExp(
 );
 
 /**
+ * Regular expression to match a line that would make a table header row of the line before it, to
+ * be escaped like the block syntax.
+ */
+const DELIMITER_ROW_REGEX = new RegExp(`^([ \\t]*)(?=[|:-])(${DELIMITER_ROW})`);
+
+/**
  * Escape the Markdown block syntax at the start of a line, so text that only looks like a heading,
- * a list item, a blockquote, a setext heading underline or a thematic break stays text when the
- * Markdown is read again. Lexical already escapes the inline syntax characters, including `*`, `_`,
+ * a list item, a blockquote, a setext heading underline, a thematic break or the delimiter row of a
+ * table stays text when the Markdown is read again. Lexical already escapes the inline syntax
+ * characters, including `*`, `_`,
  * `` ` `` and `~`.
  * @param {string} text Exported Markdown of a line start.
  * @returns {string} Escaped Markdown.
  */
 export const escapeBlockSyntax = (text) =>
-  text.replace(BLOCK_SYNTAX_REGEX, '$1\\$2').replace(ORDERED_LIST_ITEM_REGEX, '$1\\$2');
+  text
+    .replace(BLOCK_SYNTAX_REGEX, '$1\\$2')
+    .replace(ORDERED_LIST_ITEM_REGEX, '$1\\$2')
+    .replace(DELIMITER_ROW_REGEX, '$1\\$2');
 
 /**
  * Remove the backslashes Lexical adds before underscores and backslashes in text, where they’re not
@@ -276,6 +287,30 @@ const isAtBlockSyntaxStart = (node) => {
 };
 
 /**
+ * Check if the given text could be a table delimiter row after nothing but whitespace on its line,
+ * like a tab, which Lexical has as a node of its own.
+ * @param {TextNode} node Text node.
+ * @param {string} text Text of the node.
+ * @returns {boolean} Result.
+ */
+const isIndentedDelimiterRow = (node, text) => {
+  if (!DELIMITER_ROW_REGEX.test(text)) {
+    return false;
+  }
+
+  /** @type {LexicalNode} */
+  let first = node;
+  let previous = first.getPreviousSibling();
+
+  while (isTextNode(previous) && !previous.getFormat() && !previous.getTextContent().trim()) {
+    first = previous;
+    previous = first.getPreviousSibling();
+  }
+
+  return isAtBlockSyntaxStart(/** @type {TextNode} */ (first));
+};
+
+/**
  * Global version of `AUTOLINK_REGEX`.
  */
 const GLOBAL_AUTOLINK_REGEX = new RegExp(AUTOLINK_REGEX, 'g');
@@ -444,7 +479,8 @@ const needsTextTidyingUp = (node, needsEscape) => {
     isLinkResource(node) ||
     (ADDRESS_REGEX.test(text) && isActiveCode(node.getNextSibling())) ||
     needsEscape(text) ||
-    (isAtBlockSyntaxStart(node) && escapeBlockSyntax(text) !== text)
+    (isAtBlockSyntaxStart(node) && escapeBlockSyntax(text) !== text) ||
+    isIndentedDelimiterRow(node, text)
   );
 };
 
@@ -566,7 +602,7 @@ export const createSyntaxEscape = ({
       markdown = `\\${markdown}`;
     }
 
-    if (!isAtBlockSyntaxStart(node)) {
+    if (!isAtBlockSyntaxStart(node) && !isIndentedDelimiterRow(node, node.getTextContent())) {
       return markdown;
     }
 

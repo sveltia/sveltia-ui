@@ -321,6 +321,10 @@ editorMocks.lexical = {
   $isRangeSelection: vi.fn((selection) => selection?.type === 'range'),
   OUTDENT_CONTENT_COMMAND: 'outdent',
   PASTE_COMMAND: 'paste',
+  DROP_COMMAND: 'drop',
+  CONTROLLED_TEXT_INSERTION_COMMAND: 'controlledTextInsertion',
+  $addUpdateTag: vi.fn(),
+  $hasUpdateTag: vi.fn(() => false),
   PASTE_TAG: 'paste',
   RootNode: class {},
 };

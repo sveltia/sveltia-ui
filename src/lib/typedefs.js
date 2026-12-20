@@ -1,7 +1,7 @@
 /**
  * @import { Snippet } from 'svelte';
  * @import { Transformer } from '@lexical/markdown';
- * @import { LexicalEditor, LexicalNode, RangeSelection } from 'lexical';
+ * @import { LexicalEditor, LexicalNode, RangeSelection, TextNode } from 'lexical';
  */
 
 /**
@@ -415,6 +415,143 @@
  */
 
 /**
+ * A piece of syntax of a template language, like MDX, in Markdown.
+ * @typedef {object} TextEditorSyntaxToken
+ * @property {'statement' | 'expression' | 'comment' | 'tag'} type Type: a block of statements, like
+ * the `import` and `export` statements of MDX, an expression like `{a * b}`, a comment like
+ * `{/* Note *\/}` or `<!-- Note -->`, or a tag like `<Callout type="info">`.
+ * @property {number} start Start index.
+ * @property {number} end End index, which is exclusive.
+ * @property {string} [name] Name of a tag, which is empty for a fragment.
+ * @property {'open' | 'close' | 'self-closing'} [kind] Kind of a tag.
+ * @property {string} [variant] Form of a tag, if the syntax has more than one for the same tag,
+ * like `<` and `%` of `{{< a >}}` and `{{% a %}}` in Hugo. It’s given to `formatTag`.
+ */
+
+/**
+ * Result of `findSyntaxTokens()`.
+ * @typedef {object} TextEditorSyntaxTokens
+ * @property {TextEditorSyntaxToken[]} tokens Tokens in the order they appear, which don’t overlap.
+ * @property {number} [errorIndex] Index of the syntax that can’t be read, like an expression that
+ * isn’t closed, where the search has stopped. `undefined` if the whole string has been read.
+ */
+
+/**
+ * Function to read the token at the given index of a text.
+ * @callback TextEditorSyntaxTokenReader
+ * @param {string} text Text.
+ * @param {number} index Index.
+ * @param {{ isBlockStart: boolean }} context Context. `isBlockStart` is `true` at the start of a
+ * block at the top level, where a statement can be read.
+ * @returns {TextEditorSyntaxToken | null | undefined} Token, `null` if there is none, or
+ * `undefined` if there is one that can’t be read, in which case the rich text mode is unavailable.
+ */
+
+/**
+ * Problem with the syntax that would make a site build fail.
+ * @typedef {object} TextEditorSyntaxIssue
+ * @property {'unclosed_tag' | 'unopened_tag' | 'split_tag' | 'unreadable'} type Type: an opening
+ * tag without a closing one, a closing tag without an opening one, a pair of tags that aren’t in
+ * the same paragraph while either is in one, or any syntax that can’t be read, like an expression
+ * that isn’t closed. The rich text mode isn’t available for the last one.
+ * @property {number} line Line number, starting with 1.
+ * @property {string} [tag] Tag, like `<Callout>`.
+ */
+
+/**
+ * Function to escape the prose that would be read as syntax.
+ * @callback TextEditorSyntaxEscape
+ * @param {string} markdown Markdown exported from a text node with its format, in which every
+ * backslash starts an escape.
+ * @returns {string} Escaped Markdown.
+ */
+
+/**
+ * Value of an attribute of a tag: what a literal of the syntax stands for, like `"a"`, `{1}`,
+ * `{true}`, `{["a"]}` or `{{ a: 1 }}` in MDX. An array or an object holds values of the same kinds,
+ * typed `unknown`, as the type alias of a `@typedef` can’t refer to itself.
+ * @typedef {string | number | boolean | null | unknown[] | { [key: string]: unknown }}
+ * TextEditorSyntaxValue
+ */
+
+/**
+ * A tag read from its source.
+ * @typedef {object} TextEditorSyntaxTag
+ * @property {string} name Name of the tag, which is empty for a fragment.
+ * @property {'open' | 'self-closing'} kind Kind: `self-closing` for a tag without content, like
+ * `<A />` or `{{< a />}}`, or `open` for a tag with a closing tag.
+ * @property {Record<string, TextEditorSyntaxValue>} attributes Values of the attributes, in the
+ * order they are written. An attribute without a name, like the `"Title"` of `{{< a "Title" >}}`,
+ * is named by its position, starting with `0`. An attribute without a value, like `b` in `<A b>`,
+ * is `true`.
+ * @property {string} [variant] Form of the tag, if the syntax has more than one for the same tag,
+ * like `<` and `%` of `{{< a >}}` and `{{% a %}}` in Hugo.
+ * @property {string} [content] Source between the opening tag and the closing tag, as written.
+ * Only for an `open` tag.
+ */
+
+/**
+ * A tag to be written as source.
+ * @typedef {object} TextEditorSyntaxTagParts
+ * @property {string} name Name of the tag.
+ * @property {Record<string, TextEditorSyntaxValue | undefined>} attributes Values of the
+ * attributes, written in this order. One that is `undefined` is left out. A numeric name, like `0`,
+ * is a position.
+ * @property {string} [children] Source to put between the opening and the closing tag. A tag
+ * without any is self-closing.
+ * @property {boolean} [inline] Whether the tag is within a paragraph, so the children are on the
+ * same line. Otherwise, the tags are on lines of their own.
+ * @property {string} [variant] Form of the tag, as in {@link TextEditorSyntaxTag}. Default: the
+ * first form of the syntax.
+ */
+
+/**
+ * What a syntax can do with the tags that the editor components are written as: reading a tag from
+ * the source of an instance, and writing it back, with the values as the attributes of the tag.
+ * Which field can hold which value is up to the editor component.
+ * @typedef {object} TextEditorSyntaxTags
+ * @property {(source: string) => TextEditorSyntaxTag | undefined} read Function to read the source
+ * of an element: a self-closing tag, or an opening tag and its closing tag with the content between
+ * them. It returns `undefined` if the source is anything else, or has an attribute that can’t be
+ * read as a value, like a reference to a variable, so that an editor component can’t change the tag
+ * without losing something.
+ * @property {(parts: TextEditorSyntaxTagParts) => string} write Function to write an element.
+ * @property {(text: string, options: { inline: boolean }) => string} [escapeContent] Function to
+ * escape plain text to be put between the tags, so it isn’t read as syntax.
+ * @property {(text: string) => string} [unescapeContent] Function to restore the text escaped with
+ * `escapeContent`.
+ */
+
+/**
+ * Syntax of a template language, like MDX, that the text editor keeps intact.
+ * @typedef {object} TextEditorSyntax
+ * @property {string} name Name of the syntax, like `mdx`.
+ * @property {string} [label] Name to show in messages, like `MDX`. Default: the `name`.
+ * @property {string} startCharacters Characters a token can start with, like `<{`. Statements are
+ * also read at the start of each block, whatever its first character.
+ * @property {TextEditorSyntaxTokenReader} readToken Function to read the token at the given index.
+ * @property {string} [escapeCharacters] Characters that start syntax, which are escaped with a
+ * backslash where they are text, like `{`.
+ * @property {TextEditorSyntaxEscape} [escape] Function to escape what `escapeCharacters` can’t, for
+ * example with a character reference, after the characters have been escaped. It’s given the text
+ * that has any of `escapeCharacters` or `startCharacters`.
+ * @property {boolean} [hasHtml] Whether the Markdown has HTML blocks besides the syntax, so a `<`
+ * may start one. Default: `true`.
+ * @property {(name: string, kind: 'open' | 'close', variant?: string) => string} [formatTag]
+ * Function to format a tag as shown in a problem, given the `variant` of its token if it has one.
+ * Default: `<name>` and `</name>`.
+ * @property {boolean} [readsLinkDestinations] Whether the destination of a link or an image, like
+ * `{{< ref "a.md" >}}` in `[a]({{< ref "a.md" >}})`, can have tokens. They don’t have to be a valid
+ * destination, with no whitespace, as they are kept as written. The link keeps its text, which is
+ * edited as usual, and its destination is the source of the token. Default: `false`, which skips
+ * the destination of a link, so syntax in it isn’t read; for MDX, `{` or `<` there are text.
+ * @property {boolean} [allowSplitTags] Whether an opening tag and its closing tag can be in
+ * different paragraphs, which JSX tags can’t. Default: `false`.
+ * @property {TextEditorSyntaxTags} [tags] How to read and write a tag, for editor components that
+ * are written as tags of the syntax.
+ */
+
+/**
  * Context of inserting an editor component into the rich text editor.
  * @typedef {object} TextEditorComponentInsertionContext
  * @property {() => string} getSelectedMarkdown Function to get the Markdown of the selected content
@@ -482,6 +619,8 @@
  * destinations to suggest for what the user has typed in the URL field of a link.
  * @property {string} [defaultLanguage] Default language for the code editor.
  * @property {TextEditorValueFormat} [format] Format of the value. Default: `markdown`.
+ * @property {TextEditorSyntax} [syntax] Syntax to keep intact in the `markdown` format; see
+ * `TextEditorSyntax`. Ignored with the other formats.
  * @property {boolean} [multiline] Whether the content can span multiple paragraphs and lines. With
  * `false`, it’s kept in a single paragraph without line breaks. Default: `true`.
  */

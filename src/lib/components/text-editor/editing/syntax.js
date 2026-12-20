@@ -1,6 +1,6 @@
 /**
- * Keeping MDX valid while the content is edited, as a change around a piece of MDX syntax can put
- * it where it’s an error.
+ * Keeping the syntax valid while the content is edited, as a change around a piece of syntax can
+ * put it where it’s an error.
  */
 
 import { $isLinkNode as isLinkNode } from '@lexical/link';
@@ -20,8 +20,15 @@ import {
   TextNode,
 } from 'lexical';
 
-import { isCodeBlockSource, isSingleLineSource } from '../conversion/markdown/mdx/source.js';
-import { $isMdxNode as isMdxNode, MdxNode, runShortcut } from '../conversion/transformers/mdx.js';
+import {
+  isCodeBlockSource,
+  isSingleLineSource,
+} from '../conversion/markdown/custom-syntax/source.js';
+import {
+  $isSyntaxNode as isSyntaxNode,
+  SyntaxNode,
+  runShortcut,
+} from '../conversion/transformers/syntax-node.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
@@ -37,7 +44,7 @@ const TEXT_FORMATS = ['bold', 'italic', 'strikethrough'];
 
 /**
  * Check if the counterpart of a tag is among the siblings of the tag.
- * @param {MdxNode} node Node of an opening or closing tag.
+ * @param {SyntaxNode} node Node of an opening or closing tag.
  * @param {(sibling: LexicalNode) => boolean} isIncluded Function to check if the search goes on at
  * the given sibling.
  * @returns {boolean} Result.
@@ -49,7 +56,7 @@ const $hasCounterpart = (node, isIncluded) => {
   let sibling = node[method]();
 
   while (sibling && isIncluded(sibling)) {
-    const kind = isMdxNode(sibling) ? sibling.getTagKind() : undefined;
+    const kind = isSyntaxNode(sibling) ? sibling.getTagKind() : undefined;
 
     if (kind) {
       depth += (kind === 'open') === isOpening ? 1 : -1;
@@ -69,7 +76,7 @@ const $hasCounterpart = (node, isIncluded) => {
  * Check if a tag and its counterpart are in the same run of text with the format of the tag. The
  * editor exports the format of a link, or of each line, apart from that of the text next to it, so
  * the tags would otherwise each get formatting markers of their own, which would split the element.
- * @param {MdxNode} node Node of an opening or closing tag.
+ * @param {SyntaxNode} node Node of an opening or closing tag.
  * @returns {boolean} Result.
  */
 const $hasCounterpartInRun = (node) => {
@@ -84,9 +91,9 @@ const $hasCounterpartInRun = (node) => {
 /**
  * Take the given node out of the link it’s in if it can’t be there: a tag whose counterpart isn’t
  * in the link, as the element would be split, and a code block. The link is split at the node.
- * @param {MdxNode} node Node.
+ * @param {SyntaxNode} node Node.
  */
-const $normalizeMdxLink = (node) => {
+const $normalizeSyntaxLink = (node) => {
   const link = node.getParent();
 
   if (
@@ -115,9 +122,9 @@ const $normalizeMdxLink = (node) => {
 /**
  * Remove a format that would break the syntax from the given node: that of a tag formatted apart
  * from its counterpart, and the code format of syntax over lines, as they could start blocks.
- * @param {MdxNode} node Node.
+ * @param {SyntaxNode} node Node.
  */
-const $normalizeMdxFormat = (node) => {
+const $normalizeSyntaxFormat = (node) => {
   if (node.hasFormat('code') && node.getTextContent().includes('\n')) {
     node.toggleFormat('code');
   }
@@ -136,8 +143,8 @@ const $normalizeMdxFormat = (node) => {
 };
 
 /**
- * Do the same as {@link $normalizeMdxFormat} for the tags of the elements the given node is in, or
- * is a tag of, as a change in it can split the run of text a tag and its counterpart are in.
+ * Do the same as {@link $normalizeSyntaxFormat} for the tags of the elements the given node is in,
+ * or is a tag of, as a change in it can split the run of text a tag and its counterpart are in.
  * @param {LexicalNode} node Text node or line break.
  */
 function $normalizeSiblingFormats(node) {
@@ -150,7 +157,7 @@ function $normalizeSiblingFormats(node) {
     while (isTextNode(sibling) && sibling.getFormat()) {
       // Get the next one first, as the run ends at a tag that loses its format
       const nextSibling = sibling[method]();
-      const kind = isMdxNode(sibling) ? sibling.getTagKind() : undefined;
+      const kind = isSyntaxNode(sibling) ? sibling.getTagKind() : undefined;
 
       if (kind) {
         depth += kind === outerKind ? -1 : 1;
@@ -158,7 +165,7 @@ function $normalizeSiblingFormats(node) {
 
       // The other tags are those of an element next to the node
       if (depth < 0) {
-        $normalizeMdxFormat(/** @type {MdxNode} */ (sibling));
+        $normalizeSyntaxFormat(/** @type {SyntaxNode} */ (sibling));
         depth = 0;
       }
 
@@ -171,7 +178,7 @@ function $normalizeSiblingFormats(node) {
  * Move the given node to a new paragraph before the block or the table it’s in, and remove the rest
  * of the block the node was in if it has no text, unless that’s in a table cell, which can’t be
  * empty.
- * @param {MdxNode} node Node.
+ * @param {SyntaxNode} node Node.
  */
 const $moveToParagraph = (node) => {
   const parent = /** @type {ElementNode} */ (node.getParent());
@@ -192,16 +199,16 @@ const $moveToParagraph = (node) => {
  * list or a blockquote, or pastes the statements into a table cell, they’re moved out. So is a code
  * block in a heading or a table cell, which can only have one line, and any other syntax that can’t
  * be put on one, except a tag, which has to stay with its counterpart.
- * @param {MdxNode} node Node.
+ * @param {SyntaxNode} node Node.
  */
 const $isolateBlock = (node) => {
   const parent = node.getParent();
-  const isEsm = node.isEsm();
+  const isStatement = node.isStatement();
   const isInTable = isTableCellNode(parent?.getParent());
   const isInTopParagraph = isParagraphNode(parent) && isRootNode(parent.getParent());
 
   if (
-    (isEsm && !isInTopParagraph) ||
+    (isStatement && !isInTopParagraph) ||
     ((isInTable || parent?.getType() === 'heading') &&
       !isSingleLineSource(node.getTextContent()) &&
       !node.getTagKind())
@@ -211,7 +218,7 @@ const $isolateBlock = (node) => {
     return;
   }
 
-  if (!isEsm || !isInTopParagraph) {
+  if (!isStatement || !isInTopParagraph) {
     return;
   }
 
@@ -249,31 +256,31 @@ const $isolateBlock = (node) => {
 };
 
 /**
- * Register the transforms that keep MDX valid.
+ * Register the transforms that keep the syntax valid.
  * @param {LexicalEditor} editor Editor.
  * @param {object} options Options.
  * @param {boolean} options.multiline Whether the editor can have several blocks. A single-line
  * editor joins the paragraphs, so nothing can be kept in one of its own.
  * @returns {() => void} Cleanup handler.
  */
-export const registerMdxEditing = (editor, { multiline }) =>
+export const registerSyntaxEditing = (editor, { multiline }) =>
   mergeUnregisters(
-    editor.registerNodeTransform(MdxNode, $normalizeMdxLink),
-    editor.registerNodeTransform(MdxNode, $normalizeMdxFormat),
-    editor.registerNodeTransform(MdxNode, $normalizeSiblingFormats),
+    editor.registerNodeTransform(SyntaxNode, $normalizeSyntaxLink),
+    editor.registerNodeTransform(SyntaxNode, $normalizeSyntaxFormat),
+    editor.registerNodeTransform(SyntaxNode, $normalizeSiblingFormats),
     editor.registerNodeTransform(TextNode, $normalizeSiblingFormats),
     editor.registerNodeTransform(LineBreakNode, $normalizeSiblingFormats),
-    multiline ? editor.registerNodeTransform(MdxNode, $isolateBlock) : undefined,
+    multiline ? editor.registerNodeTransform(SyntaxNode, $isolateBlock) : undefined,
   );
 
 /**
- * Register the Markdown shortcuts of Lexical, but leave MDX syntax alone; see
+ * Register the Markdown shortcuts of Lexical, but leave syntax alone; see
  * {@link runShortcut}.
  * @param {LexicalEditor} editor Editor.
  * @param {Transformer[]} transformers Transformers.
  * @returns {() => void} Cleanup handler.
  */
-export const registerMdxShortcuts = (editor, transformers) =>
+export const registerSyntaxShortcuts = (editor, transformers) =>
   registerMarkdownShortcuts(
     new Proxy(editor, {
       /**

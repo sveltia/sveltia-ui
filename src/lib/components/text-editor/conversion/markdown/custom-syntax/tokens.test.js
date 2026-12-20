@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { findMdxTokens } from './tokens.js';
+import { mdxSyntax } from '#lib/components/text-editor/syntaxes/mdx/index.js';
+import { findSyntaxTokens } from './tokens.js';
 
 /**
  * Get the source of the MDX syntax found in the given Markdown.
@@ -10,15 +11,18 @@ import { findMdxTokens } from './tokens.js';
  * @returns {string[]} Source of each token.
  */
 const getSources = (markdown) =>
-  findMdxTokens(markdown).tokens.map(({ start, end }) => markdown.slice(start, end));
+  findSyntaxTokens(markdown, mdxSyntax).tokens.map(({ start, end }) => markdown.slice(start, end));
 
-describe('findMdxTokens()', () => {
+describe('findSyntaxTokens()', () => {
   it('describes each token', () => {
     expect(
-      findMdxTokens('import a from "a"\n\n<A.b c="d">{e}<f/></A.b><>{/* g */}</><!-- h -->'),
+      findSyntaxTokens(
+        'import a from "a"\n\n<A.b c="d">{e}<f/></A.b><>{/* g */}</><!-- h -->',
+        mdxSyntax,
+      ),
     ).toEqual({
       tokens: [
-        { type: 'esm', start: 0, end: 17 },
+        { type: 'statement', start: 0, end: 17 },
         { type: 'tag', start: 19, end: 30, name: 'A.b', kind: 'open' },
         { type: 'expression', start: 30, end: 33 },
         { type: 'tag', start: 33, end: 37, name: 'f', kind: 'self-closing' },
@@ -60,7 +64,7 @@ describe('findMdxTokens()', () => {
     ['text starting like a statement', "import duties don't fall\n\nexport it"],
     ['a statement within a paragraph', 'a\nimport b from "b"'],
   ])('leaves out %s', (_label, markdown) => {
-    expect(findMdxTokens(markdown)).toEqual({ tokens: [] });
+    expect(findSyntaxTokens(markdown, mdxSyntax)).toEqual({ tokens: [] });
   });
 
   it('reads the statements at the start of a block', () => {
@@ -123,19 +127,45 @@ describe('findMdxTokens()', () => {
     ['an HTML comment that isn’t closed', '<!-- a', 0],
     ['a statement that isn’t closed', 'import { a', 0],
   ])('stops at %s', (_label, markdown, errorIndex) => {
-    expect(findMdxTokens(markdown)).toEqual({ tokens: [], errorIndex });
+    expect(findSyntaxTokens(markdown, mdxSyntax)).toEqual({ tokens: [], errorIndex });
   });
 
   it('stops at an expression nested too deeply to be read', () => {
-    expect(findMdxTokens(`a ${'{'.repeat(100000)}`)).toEqual({ tokens: [], errorIndex: 2 });
+    expect(findSyntaxTokens(`a ${'{'.repeat(100000)}`, mdxSyntax)).toEqual({
+      tokens: [],
+      errorIndex: 2,
+    });
   });
 
   it('reads a long document in linear time', () => {
     const start = performance.now();
 
-    findMdxTokens('a <b c={d}>e</b> `f` '.repeat(5000));
-    findMdxTokens('`'.repeat(5001));
+    findSyntaxTokens('a <b c={d}>e</b> `f` '.repeat(5000), mdxSyntax);
+    findSyntaxTokens('`'.repeat(5001), mdxSyntax);
 
     expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
+describe('findSyntaxTokens() with a faulty syntax', () => {
+  it.each([
+    ['doesn’t go past the index', { start: 2, end: 2 }],
+    ['goes back', { start: 2, end: 0 }],
+    ['starts elsewhere', { start: 0, end: 3 }],
+    ['ends after the text', { start: 2, end: 20 }],
+  ])('can’t read a token that %s', (_label, range) => {
+    const syntax = {
+      name: 'faulty',
+      startCharacters: '{',
+      /**
+       * Read a token with the given range at any brace.
+       * @param {string} text Text.
+       * @param {number} index Index.
+       * @returns {any} Token.
+       */
+      readToken: (text, index) => (text[index] === '{' ? { type: 'expression', ...range } : null),
+    };
+
+    expect(findSyntaxTokens('a {b}', syntax)).toEqual({ tokens: [], errorIndex: 2 });
   });
 });

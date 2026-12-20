@@ -1,25 +1,15 @@
 /**
- * Finding the problems with the tags and other MDX syntax that make a site build fail.
+ * Finding the problems with the tags and other syntax that make a site build fail.
  */
 
-import { MDX_SYNTAX_PLACEHOLDER } from '../../placeholder-chars.js';
+import { SYNTAX_FILL_PLACEHOLDER } from '../../placeholder-chars.js';
 import { getLineIndents } from '../line-indents.js';
 import { LIST_MARKER, MARKER_END, PARAGRAPH_INTERRUPTER } from '../syntax.js';
-import { findMdxTokens } from './tokens.js';
+import { findSyntaxTokens } from './tokens.js';
 
 /**
- * @import { MdxToken } from './tokens.js';
- */
-
-/**
- * Problem with the MDX syntax that would make a site build fail.
- * @typedef {object} MdxIssue
- * @property {'unclosed_tag' | 'unopened_tag' | 'split_tag' | 'unreadable'} type Type: an opening
- * tag without a closing one, a closing tag without an opening one, a pair of tags that aren’t in
- * the same paragraph while either is in one, or any syntax that can’t be read, like an expression
- * that isn’t closed. The rich text mode isn’t available for the last one.
- * @property {number} line Line number, starting with 1.
- * @property {string} [tag] Tag, like `<Callout>`.
+ * @import { TextEditorSyntax, TextEditorSyntaxIssue } from '#lib/typedefs.js';
+ * @import { TextEditorSyntaxToken } from '#lib/typedefs.js';
  */
 
 /**
@@ -42,7 +32,7 @@ const getContainerMarkers = (line) =>
 
 /**
  * Find the line that starts the innermost blockquote and the outermost list item each line is in.
- * @param {string[]} lines Lines of MDX.
+ * @param {string[]} lines Lines of Markdown with the syntax.
  * @returns {string[]} String for each line that’s the same for two lines in the same ones.
  */
 const getContainers = (lines) => {
@@ -86,9 +76,9 @@ const getContainers = (lines) => {
  * the other one isn’t in, or they’re not in the same list item or blockquote. This is easily caused
  * by pressing the Enter key within a pair of tags on the same line, or turning the line of a tag
  * into a list.
- * @param {string} value MDX.
- * @param {MdxToken[]} tokens MDX syntax in the value.
- * @returns {(openTag: MdxToken, closeTag: MdxToken) => boolean} Function.
+ * @param {string} value Markdown with the syntax.
+ * @param {TextEditorSyntaxToken[]} tokens Syntax in the value.
+ * @returns {(openTag: TextEditorSyntaxToken, closeTag: TextEditorSyntaxToken) => boolean} Function.
  */
 const createSplitTagFinder = (value, tokens) => {
   const lines = value.split('\n');
@@ -109,7 +99,7 @@ const createSplitTagFinder = (value, tokens) => {
   // indexes stay the same
   tokens.forEach(({ start, end }) => {
     maskedValue +=
-      value.slice(maskedValue.length, start) + MDX_SYNTAX_PLACEHOLDER.repeat(end - start);
+      value.slice(maskedValue.length, start) + SYNTAX_FILL_PLACEHOLDER.repeat(end - start);
   });
 
   // End the last line as well
@@ -118,15 +108,15 @@ const createSplitTagFinder = (value, tokens) => {
   /**
    * Get the start of the line the given tag is on. If syntax over lines ends on the line, it’s that
    * of the line the syntax starts on.
-   * @param {MdxToken} tag Tag.
+   * @param {TextEditorSyntaxToken} tag Tag.
    * @returns {number} Index.
    */
   const getLineStart = ({ start }) => maskedValue.lastIndexOf('\n', start - 1) + 1;
 
   /**
    * Check if the given tag shares its line with text, so it’s part of a paragraph. A tag on a line
-   * with nothing but other MDX syntax is a block on its own.
-   * @param {MdxToken} tag Tag.
+   * with nothing but other syntax is a block on its own.
+   * @param {TextEditorSyntaxToken} tag Tag.
    * @returns {boolean} Result.
    */
   const isTagInText = (tag) => {
@@ -139,7 +129,7 @@ const createSplitTagFinder = (value, tokens) => {
         lineStart,
         !!line
           .slice(getContainerMarkers(line).length)
-          .replaceAll(MDX_SYNTAX_PLACEHOLDER, '')
+          .replaceAll(SYNTAX_FILL_PLACEHOLDER, '')
           .trim(),
       );
     }
@@ -173,25 +163,39 @@ const createSplitTagFinder = (value, tokens) => {
 };
 
 /**
- * Find the first problem with the MDX syntax in the given value. Each tag has to be closed in the
- * right order, unlike in HTML, where some tags like `<br>` don’t have to be.
- * @param {string} value MDX.
- * @returns {MdxIssue | undefined} Problem, if any.
+ * Format a tag the default way, like `<Callout>`.
+ * @type {NonNullable<TextEditorSyntax['formatTag']>}
  */
-export const findMdxIssue = (value) => {
-  const { tokens, errorIndex } = findMdxTokens(value);
-  /** @type {MdxToken[]} */
+const formatTag = (name, kind) => (kind === 'close' ? `</${name}>` : `<${name}>`);
+
+/**
+ * Find the first problem with the syntax in the given value. Each tag has to be closed in the
+ * right order, unlike in HTML, where some tags like `<br>` don’t have to be.
+ * @param {string} value Markdown with the syntax.
+ * @param {TextEditorSyntax} syntax Syntax.
+ * @returns {TextEditorSyntaxIssue | undefined} Problem, if any.
+ */
+export const findSyntaxIssue = (value, syntax) => {
+  const { tokens, errorIndex } = findSyntaxTokens(value, syntax);
+  const { allowSplitTags = false } = syntax;
+  /**
+   * Format a tag the way of the syntax, if it has one. It’s called as a method, as a syntax can be
+   * a class instance that uses `this`.
+   * @type {NonNullable<TextEditorSyntax['formatTag']>}
+   */
+  const format = (...args) => (syntax.formatTag ? syntax.formatTag(...args) : formatTag(...args));
+  /** @type {TextEditorSyntaxToken[]} */
   const openTags = [];
-  /** @type {MdxToken | undefined} */
+  /** @type {TextEditorSyntaxToken | undefined} */
   let splitTag;
   const isSplit = createSplitTagFinder(value, tokens);
 
   /**
    * Create an object for the problem at the given index.
-   * @param {MdxIssue['type']} type Type.
+   * @param {TextEditorSyntaxIssue['type']} type Type.
    * @param {number} index Index.
    * @param {string} [tag] Tag.
-   * @returns {MdxIssue} Problem.
+   * @returns {TextEditorSyntaxIssue} Problem.
    */
   const createIssue = (type, index, tag) => ({
     type,
@@ -212,9 +216,9 @@ export const findMdxIssue = (value) => {
       return true;
     }
 
-    const openTag = /** @type {MdxToken} */ (openTags.pop());
+    const openTag = /** @type {TextEditorSyntaxToken} */ (openTags.pop());
 
-    if (!splitTag && isSplit(openTag, token)) {
+    if (!splitTag && !allowSplitTags && isSplit(openTag, token)) {
       splitTag = openTag;
     }
 
@@ -226,7 +230,11 @@ export const findMdxIssue = (value) => {
   // A closing tag that doesn’t match the last opening one is the first sign that the latter isn’t
   // closed, unless it has no opening tag at all
   if (unopenedTag && !openTags.some(({ name }) => name === unopenedTag.name)) {
-    return createIssue('unopened_tag', unopenedTag.start, `</${unopenedTag.name}>`);
+    return createIssue(
+      'unopened_tag',
+      unopenedTag.start,
+      format(unopenedTag.name ?? '', 'close', unopenedTag.variant),
+    );
   }
 
   // The closing tag may come after the syntax that can’t be read
@@ -235,8 +243,18 @@ export const findMdxIssue = (value) => {
   }
 
   if (unclosedTag) {
-    return createIssue('unclosed_tag', unclosedTag.start, `<${unclosedTag.name}>`);
+    return createIssue(
+      'unclosed_tag',
+      unclosedTag.start,
+      format(unclosedTag.name ?? '', 'open', unclosedTag.variant),
+    );
   }
 
-  return splitTag ? createIssue('split_tag', splitTag.start, `<${splitTag.name}>`) : undefined;
+  return splitTag
+    ? createIssue(
+        'split_tag',
+        splitTag.start,
+        format(splitTag.name ?? '', 'open', splitTag.variant),
+      )
+    : undefined;
 };

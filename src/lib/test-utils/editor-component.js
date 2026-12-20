@@ -1,5 +1,5 @@
 /**
- * Helper to test editor components in MDX, matched with a pattern like those of an app.
+ * Helper to test editor components in a syntax like MDX, matched with a pattern like an app’s.
  */
 
 import { DecoratorNode } from 'lexical';

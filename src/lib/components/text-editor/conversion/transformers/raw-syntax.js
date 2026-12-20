@@ -9,6 +9,7 @@ import {
   ATX_HEADING_MARKER,
   AUTOLINK_REGEX,
   CODE_FENCE,
+  DELIMITER_ROW,
   DEFINITION_LABEL,
   FOOTNOTE_REFERENCE_REGEX,
   INLINE_HTML_REGEX,
@@ -38,6 +39,8 @@ const BLOCK_SYNTAX = [
   `(?:${ATX_HEADING_MARKER}|${LIST_MARKER})${MARKER_END}`,
   // Setext heading underline
   SETEXT_UNDERLINE,
+  // Delimiter row of a table the editor has as text, as the table element isn’t enabled
+  DELIMITER_ROW,
   // Blockquote, or code fence with its info string, in which no escapes can be added
   `>|${CODE_FENCE}.*`,
 ].join('|');
@@ -50,6 +53,12 @@ const BLOCK_SYNTAX = [
  * formatting.
  */
 const RAW_SYNTAX_REGEX = new RegExp(`^ {0,3}(?:${BLOCK_SYNTAX}|${DEFINITION_LABEL})`);
+/**
+ * Raw syntax the editors of the page have written to JSON, such as to the clipboard. JSON can come
+ * from anywhere, and raw syntax is saved without escaping, so no other is taken from it.
+ * @type {Set<string>}
+ */
+const serializedRawSyntax = new Set();
 
 /**
  * State of a text node imported from the {@link RAW_SYNTAX_REGEX raw syntax}, holding the Markdown
@@ -59,9 +68,20 @@ export const rawSyntaxState = createState('suiRawSyntax', {
   /**
    * Parse the state value.
    * @param {unknown} value Value.
-   * @returns {string} Markdown, or an empty string if the node is not raw syntax.
+   * @returns {string} Markdown, or an empty string if the node is not raw syntax, or no editor of
+   * the page has written it.
    */
-  parse: (value) => (typeof value === 'string' ? value : ''),
+  parse: (value) => (typeof value === 'string' && serializedRawSyntax.has(value) ? value : ''),
+  /**
+   * Remember a value written to JSON.
+   * @param {string} value Markdown.
+   * @returns {string} Markdown.
+   */
+  unparse: (value) => {
+    serializedRawSyntax.add(value);
+
+    return value;
+  },
 });
 
 /**

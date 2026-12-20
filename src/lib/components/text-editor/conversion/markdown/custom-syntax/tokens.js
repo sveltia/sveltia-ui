@@ -1,5 +1,5 @@
 /**
- * Finding the MDX syntax in Markdown.
+ * Finding the syntax of a template language, like MDX, in Markdown.
  */
 
 import { getCodeBlocks, splitLines } from '../code-blocks.js';
@@ -8,43 +8,15 @@ import {
   AUTOLINK_REGEX,
   LIST_MARKER,
   MARKER_END,
+  matchAt,
   THEMATIC_BREAK,
 } from '../syntax.js';
-import { matchAt, readTag, skipEsm, skipGroup } from './javascript.js';
 
 /**
- * A piece of MDX syntax.
- * @typedef {object} MdxToken
- * @property {'esm' | 'expression' | 'comment' | 'tag'} type Type: a block of `import` and `export`
- * statements, an expression like `{a * b}`, a comment like `{/* Note *\/}` or `<!-- Note -->`, or a
- * JSX tag like `<Callout type="info">`.
- * @property {number} start Start index.
- * @property {number} end End index, which is exclusive.
- * @property {string} [name] Name of a tag, which is empty for a fragment.
- * @property {'open' | 'close' | 'self-closing'} [kind] Kind of a tag.
+ * @import { BuiltinSyntax } from '../../../syntaxes/types.js';
+ * @import { TextEditorSyntax, TextEditorSyntaxToken } from '#lib/typedefs.js';
+ * @import { TextEditorSyntaxTokens } from '#lib/typedefs.js';
  */
-
-/**
- * Result of {@link findMdxTokens}.
- * @typedef {object} MdxTokens
- * @property {MdxToken[]} tokens Tokens in the order they appear, which don’t overlap.
- * @property {number} [errorIndex] Index of the syntax that can’t be read, like an expression that
- * isn’t closed, where the search has stopped. `undefined` if the whole string has been read.
- */
-
-/**
- * Regular expression to match the start of an `import` or `export` statement. MDX takes any block
- * that starts with either word for one, but text like `import duties rise` is an error there, so
- * it’s read as text, which is then escaped; see `escapeEsmKeyword()`.
- */
-const ESM_START_REGEX = new RegExp(
-  [
-    String.raw`import\s*(?:["'{*]|/[/*])`,
-    String.raw`import\s*[\p{ID_Start}$_][\p{ID_Continue}$]*\s*(?:,|/[/*]|(?<=\s)from\s*["'])`,
-    String.raw`export\s*(?:[{*]|/[/*]|(?:default|const|let|var|function|class|async)\b)`,
-  ].join('|'),
-  'uy',
-);
 
 /**
  * Regular expression to match the destination of a link, including the bracket before it.
@@ -53,6 +25,11 @@ const ESM_START_REGEX = new RegExp(
 const LINK_DESTINATION_REGEX =
   /\]\([ \t]*(?:<(?:[^<>\\\n]|\\.)*>(?=[ \t)])|(?:[^\s()<\\]|\\.|\([^\s()]*\))+)/y;
 
+/**
+ * Regular expression to match the start of the destination of a link, including the bracket before
+ * it, capturing the `<` that starts a destination in angle brackets.
+ */
+const LINK_DESTINATION_START_REGEX = /\]\([ \t]*(<)?/y;
 /**
  * Regular expression to match a link reference definition, which runs to the end of the line.
  * @see https://spec.commonmark.org/0.31.2/#link-reference-definitions
@@ -95,73 +72,41 @@ const getQuoteMarkersRegex = (depth) => new RegExp(`^(?:[ \\t]*>){${depth}}`);
 const STICKY_AUTOLINK_REGEX = new RegExp(AUTOLINK_REGEX, 'y');
 
 /**
- * Read the MDX token at the given index.
+ * Read the token of the given syntax at the given index, unless its brackets are nested too deeply,
+ * which fills up the call stack. Such a token can’t be read either.
+ * @param {TextEditorSyntax} syntax Syntax.
  * @param {string} text Text.
  * @param {number} start Index.
  * @param {boolean} isBlockStart Whether the index is the start of a block at the top level, where
- * an `import` or `export` statement is read.
- * @returns {MdxToken | null | undefined} Token, `null` if there is none, or `undefined` if there is
- * one that can’t be read.
+ * a statement is read.
+ * @returns {TextEditorSyntaxToken | null | undefined} Token, `null` if there is none, or
+ * `undefined` if there is one that can’t be read.
  */
-const readToken = (text, start, isBlockStart) => {
-  if (isBlockStart && matchAt(ESM_START_REGEX, text, start)) {
-    const end = skipEsm(text, start);
-
-    return end === -1 ? undefined : { type: 'esm', start, end };
-  }
-
-  if (text[start] === '{') {
-    const end = skipGroup(text, start);
-
-    if (end === -1) {
-      return undefined;
-    }
-
-    const isComment = /^\{\s*\/\*(?:(?!\*\/)[^])*\*\/\s*\}$/.test(text.slice(start, end));
-
-    return { type: isComment ? 'comment' : 'expression', start, end };
-  }
-
-  if (text.startsWith('<!--', start)) {
-    const end = text.indexOf('-->', start + 4);
-
-    return end === -1 ? undefined : { type: 'comment', start, end: end + 3 };
-  }
-
-  if (/^<(?:[\p{ID_Start}$_>]|\/\s*[\p{ID_Start}$_>])/u.test(text.slice(start, start + 20))) {
-    const tag = readTag(text, start);
-
-    return tag ? { type: 'tag', start, ...tag } : undefined;
-  }
-
-  return null;
-};
-
-/**
- * Read the MDX token at the given index, like {@link readToken}, unless its brackets are nested too
- * deeply, which fills up the call stack. Such a token can’t be read either.
- * @param {Parameters<typeof readToken>} args Arguments.
- * @returns {ReturnType<typeof readToken>} Token.
- */
-const tryReadToken = (...args) => {
+const tryReadToken = (syntax, text, start, isBlockStart) => {
   try {
-    return readToken(...args);
+    const token = syntax.readToken(text, start, { isBlockStart });
+
+    // A token that isn’t at the index or doesn’t go past it would hang or garble the editor
+    return !token || (token.start === start && token.end > start && token.end <= text.length)
+      ? token
+      : undefined;
   } catch {
     return undefined;
   }
 };
 
 /**
- * Create a function to read the MDX token at the given index in a blockquote, where the marker of
+ * Create a function to read the token at the given index in a blockquote, where the marker of
  * each line isn’t part of the token. The markers are replaced with spaces, or a `>` would end a
  * tag. That’s done once for all the tokens in the blockquote, which can be long.
+ * @param {TextEditorSyntax} syntax Syntax.
  * @param {string[]} lines Lines of the Markdown.
  * @param {number[]} lineStarts Index of the start of each line.
- * @returns {(index: number, lineIndex: number, depth: number) => ReturnType<typeof readToken>}
+ * @returns {(index: number, lineIndex: number, depth: number) => ReturnType<typeof tryReadToken>}
  * Function that takes the index of the token, the index of the line it starts on and the nesting
  * level of the blockquote.
  */
-const createQuotedTokenReader = (lines, lineStarts) => {
+const createQuotedTokenReader = (syntax, lines, lineStarts) => {
   let currentDepth = 0;
   let firstLineIndex = 0;
   /** Index of the line after the blockquote. */
@@ -189,7 +134,7 @@ const createQuotedTokenReader = (lines, lineStarts) => {
     }
 
     const offset = lineStarts[firstLineIndex];
-    const token = tryReadToken(text, index - offset, false);
+    const token = tryReadToken(syntax, text, index - offset, false);
 
     return token && { ...token, start: index, end: token.end + offset };
   };
@@ -270,15 +215,19 @@ export const createLinePrefixReader = (markdown) => {
 };
 
 /**
- * Find the end of the Markdown syntax at the given index whose content isn’t read as MDX: an
+ * Find the end of the Markdown syntax at the given index whose content isn’t read as syntax: an
  * escaped character, a code span, an autolink, the destination of a link or a link reference
  * definition.
  * @param {string} text Text.
  * @param {number} index Index.
  * @param {boolean} isLineStart Whether the index is the start of a line.
+ * @param {boolean} skipsDestinations Whether to skip the destination of a link, which the syntax
+ * doesn’t read tokens in.
+ * @param {boolean} keepsLines Whether to read the tokens in the destination of a link over lines,
+ * which is imported as text, so they would be escaped.
  * @returns {number} End index, or the same index if there is no such syntax.
  */
-const skipMarkdownSyntax = (text, index, isLineStart) => {
+const skipMarkdownSyntax = (text, index, isLineStart, skipsDestinations, keepsLines) => {
   const char = text[index];
 
   if (char === '\\') {
@@ -299,13 +248,121 @@ const skipMarkdownSyntax = (text, index, isLineStart) => {
     return index + (codeSpan?.length ?? length);
   }
 
+  const destination =
+    char === ']' && skipsDestinations ? matchAt(LINK_DESTINATION_REGEX, text, index) : null;
+
+  if (destination && keepsLines && /^[ \t]*\n/.test(text.slice(index + destination[0].length))) {
+    return index;
+  }
+
   const syntax =
     (char === '<' && matchAt(STICKY_AUTOLINK_REGEX, text, index)) ||
-    (char === ']' && matchAt(LINK_DESTINATION_REGEX, text, index)) ||
+    destination ||
     (isLineStart && matchAt(LINK_DEFINITION_REGEX, text, index));
 
   return index + (syntax ? syntax[0].length : 0);
 };
+
+/**
+ * Find the end of the destination of a link that starts at the given index, and read the tokens in
+ * it, like `{{< ref "a.md" >}}` in `[a]({{< ref "a.md" >}})`. A token can have whitespace or
+ * brackets that a destination can’t, which don’t end it. The title and the closing bracket after
+ * the destination are not part of the result.
+ * @param {string} text Text.
+ * @param {number} index Index of the bracket before the destination.
+ * @param {TextEditorSyntax} syntax Syntax.
+ * @param {(index: number) => ReturnType<typeof tryReadToken>} readTokenAt Function to read the
+ * token at the given index, which is one of the syntax’s start characters.
+ * @returns {{ end: number, tokens: TextEditorSyntaxToken[] } | null | undefined} Result, `null` if
+ * there is no destination, or `undefined` if there is a token that can’t be read.
+ * @see https://spec.commonmark.org/0.31.2/#link-destination
+ */
+const readLinkDestination = (text, index, syntax, readTokenAt) => {
+  const [opening, angle] = matchAt(LINK_DESTINATION_START_REGEX, text, index) ?? [];
+
+  if (!opening) {
+    return null;
+  }
+
+  /** @type {TextEditorSyntaxToken[]} */
+  const tokens = [];
+  const start = index + opening.length;
+  let position = start;
+  // Depth of the parentheses in a destination without angle brackets
+  let depth = 0;
+
+  while (position < text.length) {
+    const char = text[position];
+
+    if (char === '\\') {
+      position += 2;
+    } else {
+      const token = syntax.startCharacters.includes(char) ? readTokenAt(position) : null;
+
+      if (token === undefined) {
+        return undefined;
+      }
+
+      if (token) {
+        tokens.push(token);
+        position = token.end;
+      } else if (angle ? char === '>' : /\s/.test(char) || (char === ')' && !depth)) {
+        break;
+      } else if ((char === '<' && (angle || position === start)) || (angle && char === '\n')) {
+        return null;
+      } else {
+        depth += { '(': 1, ')': -1 }[char] ?? 0;
+        position += 1;
+      }
+    }
+  }
+
+  // A destination in angle brackets is followed by whitespace or the end of the link
+  if (angle ? !/^>[ \t)]/.test(text.slice(position, position + 2)) : depth) {
+    return null;
+  }
+
+  return { end: Math.min(position + (angle ? 1 : 0), text.length), tokens };
+};
+
+/**
+ * Find the tokens in the given URL of a link, which are kept as written; see
+ * `TextEditorSyntax.readsLinkDestinations`.
+ * @param {string} url URL, which is the destination of a link as written in the Markdown, between
+ * angle brackets if it has them.
+ * @param {TextEditorSyntax} syntax Syntax.
+ * @returns {TextEditorSyntaxToken[]} Tokens, which are none if the syntax doesn’t read the
+ * destination of a link, or the URL isn’t one that can be written as it is.
+ */
+export const findDestinationTokens = (url, syntax) => {
+  if (!syntax.readsLinkDestinations) {
+    return [];
+  }
+
+  const text = `](${url})`;
+
+  const result = readLinkDestination(text, 0, syntax, (position) =>
+    tryReadToken(syntax, text, position, false),
+  );
+
+  return result?.end === text.length - 1 ? result.tokens : [];
+};
+
+/**
+ * Replace the tokens in the given URL of a link, which are kept as written, with a letter, so what
+ * is left can be checked as a URL, like its scheme.
+ * @param {string} url URL.
+ * @param {TextEditorSyntax} syntax Syntax.
+ * @param {string} [replacement] What to put in place of each token.
+ * @returns {string} URL without the tokens, or the same URL if it has none.
+ */
+export const replaceDestinationTokens = (url, syntax, replacement = 'x') =>
+  findDestinationTokens(url, syntax).reduceRight(
+    // The tokens are found in the text with the bracket and the parenthesis before the URL
+    (result, { start, end }) =>
+      `${result.slice(0, start - 2)}${replacement}${result.slice(end - 2)}`,
+    url,
+  );
 
 /**
  * Get the index of the first character of each line.
@@ -325,14 +382,18 @@ export const getLineStarts = (lines) => {
 };
 
 /**
- * Find the MDX syntax in the given Markdown: ESM, expressions, comments and JSX tags, but not the
- * Markdown between an opening and a closing tag. HTML comments are included as well, because some
- * frameworks, like Docusaurus, support them although MDX itself doesn’t. Code is left out.
+ * Find the syntax of a template language in the given Markdown: statements, expressions, comments
+ * and tags as the syntax reads them, but not the Markdown between an opening and a closing tag.
+ * Code is left out. For MDX, that’s `import` and `export` statements, expressions, comments, HTML
+ * comments, which some frameworks, like Docusaurus, support although MDX itself doesn’t, and JSX
+ * tags.
  * @param {string} markdown Markdown.
- * @returns {MdxTokens} Tokens. The search stops at the first syntax that can’t be read.
+ * @param {TextEditorSyntax} syntax Syntax.
+ * @returns {TextEditorSyntaxTokens} Tokens. The search stops at the first syntax that can’t be
+ * read.
  * @see https://mdxjs.com/docs/what-is-mdx/
  */
-export const findMdxTokens = (markdown) => {
+export const findSyntaxTokens = (markdown, syntax) => {
   const lines = splitLines(markdown);
   const lineStarts = getLineStarts(lines);
 
@@ -344,12 +405,12 @@ export const findMdxTokens = (markdown) => {
       end: lineStarts[end] + lines[end].length,
     }));
 
-  /** @type {MdxToken[]} */
+  /** @type {TextEditorSyntaxToken[]} */
   const tokens = [];
   let index = 0;
   let codeBlockIndex = 0;
   const getLinePrefix = createLinePrefixReader(markdown);
-  const readQuotedToken = createQuotedTokenReader(lines, lineStarts);
+  const readQuotedToken = createQuotedTokenReader(syntax, lines, lineStarts);
   /** End index of the last piece of syntax that takes whole lines. */
   let blockEnd = -1;
 
@@ -363,6 +424,35 @@ export const findMdxTokens = (markdown) => {
     previousLine === undefined || blockEnd === index - 1 || BLOCK_LINE_REGEX.test(previousLine);
 
   let lineIndex = 0;
+
+  /**
+   * Read the token at the given index on the line the loop is at, in a blockquote if it’s in one.
+   * @param {number} position Index.
+   * @param {boolean} isLineStart Whether the index is the start of a line.
+   * @returns {ReturnType<typeof tryReadToken>} Token, `null` if there is none, or `undefined` if
+   * there is one that can’t be read.
+   */
+  const readTokenAt = (position, isLineStart) => {
+    // The line the index is on
+    const currentLineIndex = isLineStart ? lineIndex : lineIndex - 1;
+
+    // Anything else at the start of a line is in no blockquote, or is its marker
+    const quoteDepth = syntax.startCharacters.includes(markdown[position])
+      ? getQuoteDepth(getLinePrefix(position, tokens.at(-1)?.end ?? 0))
+      : 0;
+
+    return quoteDepth
+      ? readQuotedToken(position, currentLineIndex, quoteDepth)
+      : tryReadToken(
+          syntax,
+          markdown,
+          position,
+          isLineStart && isAtBlockStart(lines[lineIndex - 1]),
+        );
+  };
+
+  // The characters that can start something to skip or read, built once for the whole text
+  const scanCharacters = `\\\`<]${syntax.startCharacters}`;
 
   while (index < markdown.length) {
     // A code block the last token runs over isn’t one
@@ -380,23 +470,31 @@ export const findMdxTokens = (markdown) => {
       index = codeBlocks[codeBlockIndex].end;
       blockEnd = index;
       codeBlockIndex += 1;
-    } else if (isLineStart || '\\`<{]'.includes(markdown[index])) {
-      const end = skipMarkdownSyntax(markdown, index, isLineStart);
+    } else if (isLineStart || scanCharacters.includes(markdown[index])) {
+      const destination =
+        syntax.readsLinkDestinations && markdown[index] === ']'
+          ? readLinkDestination(markdown, index, syntax, (position) => readTokenAt(position, false))
+          : null;
+
+      if (destination === undefined) {
+        return { tokens, errorIndex: index };
+      }
+
+      const end =
+        destination?.end ??
+        skipMarkdownSyntax(
+          markdown,
+          index,
+          isLineStart,
+          !syntax.readsLinkDestinations,
+          !(/** @type {BuiltinSyntax} */ (syntax).hasInertLinks),
+        );
 
       if (end > index) {
+        tokens.push(...(destination?.tokens ?? []));
         index = end;
       } else {
-        // The line the index is on
-        const currentLineIndex = isLineStart ? lineIndex : lineIndex - 1;
-
-        // Anything else at the start of a line is in no blockquote, or is its marker
-        const quoteDepth = '<{'.includes(markdown[index])
-          ? getQuoteDepth(getLinePrefix(index, tokens.at(-1)?.end ?? 0))
-          : 0;
-
-        const token = quoteDepth
-          ? readQuotedToken(index, currentLineIndex, quoteDepth)
-          : tryReadToken(markdown, index, isLineStart && isAtBlockStart(lines[lineIndex - 1]));
+        const token = readTokenAt(index, isLineStart);
 
         if (token === undefined) {
           return { tokens, errorIndex: index };

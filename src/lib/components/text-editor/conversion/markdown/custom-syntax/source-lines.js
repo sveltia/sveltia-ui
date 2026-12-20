@@ -5,19 +5,19 @@
  */
 
 import { ATX_HEADING_REGEX, SETEXT_UNDERLINE_REGEX } from '../block-structure.js';
-import { unmaskOriginalMdx } from './mask.js';
+import { unmaskOriginalSyntax } from './mask.js';
 import { joinSourceLines } from './source.js';
 
 /**
  * Source of an imported line.
  * @typedef {object} SourceLine
- * @property {string} source Line in the Markdown with the MDX syntax replaced with `maskMdx()`. It
+ * @property {string} source Line in the Markdown with the syntax replaced with `maskSyntax()`. It
  * has line breaks if it’s a setext heading.
  * @property {boolean} isConverted Whether the line has been converted with `convertBlockSyntax()`.
  */
 
 /**
- * Lines with the MDX syntax restored, where an imported line can have turned into several.
+ * Lines with the syntax restored, where an imported line can have turned into several.
  * @typedef {object} UnmaskedLines
  * @property {string[]} lines Lines.
  * @property {number[]} starts Index in {@link lines} of the first line each imported line has
@@ -91,19 +91,19 @@ export const withSourceLines = (sourceLines, callback) => {
 export const isConvertedLine = (index) => currentSourceLines[index].isConverted;
 
 /**
- * Restore the MDX syntax in an imported line. A heading with syntax over lines was an underlined
+ * Restore the syntax in an imported line. A heading with syntax over lines was an underlined
  * one, so the lines are joined, as a `#` heading can only have one.
  * @param {string} line Line.
  * @returns {string} Line, which can have turned into several.
  */
 export const unmaskImportedLine = (line) => {
-  const source = unmaskOriginalMdx(line);
+  const source = unmaskOriginalSyntax(line);
 
   return ATX_HEADING_REGEX.test(line) ? joinSourceLines(source) : source;
 };
 
 /**
- * Restore the MDX syntax in the given lines.
+ * Restore the syntax in the given lines.
  * @template {SourceLine | string} T
  * @param {T[]} lines Lines.
  * @param {(line: T) => string} unmask Function to restore the syntax in a line.
@@ -132,10 +132,10 @@ const getUnmaskedLines = (lines, unmask) => {
  * @returns {UnmaskedLines} Lines.
  */
 export const getOriginalLines = () =>
-  getUnmaskedLines(currentSourceLines, ({ source }) => unmaskOriginalMdx(source));
+  getUnmaskedLines(currentSourceLines, ({ source }) => unmaskOriginalSyntax(source));
 
 /**
- * Get the imported lines, which can have been converted, with the MDX syntax restored.
+ * Get the imported lines, which can have been converted, with the syntax restored.
  * @param {string[]} lines Lines Lexical passes to each transformer.
  * @returns {UnmaskedLines} Lines.
  */

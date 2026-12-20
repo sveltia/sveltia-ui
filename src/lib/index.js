@@ -87,12 +87,14 @@ export { default as Popup } from './components/util/popup.svelte';
 export { default as VisibilityObserver } from './components/util/visibility-observer.svelte';
 export { IMPORT_UPDATE_TAG } from './components/text-editor/constants.js';
 export { getLineIndents } from './components/text-editor/conversion/markdown/line-indents.js';
-export { findMdxIssue } from './components/text-editor/conversion/markdown/mdx/issues.js';
-export { findMdxTokens } from './components/text-editor/conversion/markdown/mdx/tokens.js';
+export { findSyntaxIssue } from './components/text-editor/conversion/markdown/custom-syntax/issues.js';
+export { findSyntaxTokens } from './components/text-editor/conversion/markdown/custom-syntax/tokens.js';
+export { mdxSyntax } from './components/text-editor/syntaxes/mdx/index.js';
+export { parseLiteral } from './components/text-editor/syntaxes/mdx/literals.js';
 export {
-  $createMdxNode,
-  $isMdxNode,
-} from './components/text-editor/conversion/transformers/mdx.js';
+  $createSyntaxNode,
+  $isSyntaxNode,
+} from './components/text-editor/conversion/transformers/syntax-node.js';
 export { loadCodeHighlighter } from './components/text-editor/shiki/preload.js';
 export { setCodeHighlighterCacheEnabled } from './components/text-editor/shiki/cache.js';
 export {

@@ -49,20 +49,20 @@ export const CODE_SPACE_PLACEHOLDER = '\uFDD6';
 export const HTML_BLOCK_PLACEHOLDER = '\uFDD7';
 
 /**
- * Placeholder put before the encoded source of MDX syntax; see `maskMdx()`.
+ * Placeholder put before the encoded source of syntax; see `maskSyntax()`.
  */
-export const MDX_START_PLACEHOLDER = '\uFDD8';
+export const SYNTAX_START_PLACEHOLDER = '\uFDD8';
 
 /**
- * Placeholder put after the encoded source of MDX syntax; see `maskMdx()`.
+ * Placeholder put after the encoded source of syntax; see `maskSyntax()`.
  */
-export const MDX_END_PLACEHOLDER = '\uFDD9';
+export const SYNTAX_END_PLACEHOLDER = '\uFDD9';
 
 /**
- * Placeholder that stands for each character of MDX syntax while looking for issues; see
- * `findMdxIssue()`.
+ * Placeholder that stands for each character of syntax while looking for issues; see
+ * `findSyntaxIssue()`.
  */
-export const MDX_SYNTAX_PLACEHOLDER = '\uFDDA';
+export const SYNTAX_FILL_PLACEHOLDER = '\uFDDA';
 
 /**
  * Placeholder put in place of a `<` that isn’t the start of a tag, but would be read as one by
@@ -72,7 +72,7 @@ export const LESS_THAN_PLACEHOLDER = '\uFDDB';
 
 /**
  * Placeholder put in place of a `{` in the destination or the title of a link, which would be read
- * as an MDX expression; see `hideTagsInLinks()`.
+ * as an expression of a syntax like MDX; see `hideTagsInLinks()`.
  */
 export const BRACE_PLACEHOLDER = '\uFDDC';
 

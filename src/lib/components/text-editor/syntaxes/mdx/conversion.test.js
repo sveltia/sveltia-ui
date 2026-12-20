@@ -22,16 +22,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { expectLinearTime } from '#lib/test-utils/complexity.js';
 import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
-import { createComponent } from '#lib/test-utils/mdx-component.js';
-import { getCode, isValidMdx } from '#lib/test-utils/mdx.js';
-import { convertMarkdownToLexical } from './import.js';
-import { pasteMarkdown } from './paste.js';
-import { exportMarkdown } from './update.js';
+import { createComponent } from '#lib/test-utils/editor-component.js';
+import { getCode, isValidMdx } from '#lib/components/text-editor/syntaxes/mdx/test-utils.js';
+import { convertMarkdownToLexical } from '#lib/components/text-editor/conversion/import.js';
+import { pasteMarkdown } from '#lib/components/text-editor/conversion/paste.js';
+import { exportMarkdown } from '#lib/components/text-editor/conversion/update.js';
 import {
-  $createMdxNode as createMdxNode,
-  $isMdxNode as isMdxNode,
-  MdxNode,
-} from './transformers/mdx.js';
+  $createSyntaxNode as createSyntaxNode,
+  $isSyntaxNode as isSyntaxNode,
+  SyntaxNode,
+} from '#lib/components/text-editor/conversion/transformers/syntax-node.js';
 
 /**
  * @import { TextEditorConfig } from '#lib/typedefs.js';
@@ -451,7 +451,7 @@ describe('MDX editing', () => {
     update(() => {
       getRoot()
         .getAllTextNodes()
-        .filter((node) => isMdxNode(node))
+        .filter((node) => isSyntaxNode(node))
         .forEach((node) => {
           node.select(0, node.getTextContentSize());
           toggleLink('https://g.h');
@@ -531,7 +531,7 @@ describe('MDX editing', () => {
     update(() => {
       getRoot()
         .getAllTextNodes()
-        .forEach((node) => isMdxNode(node) && node.toggleFormat('bold'));
+        .forEach((node) => isSyntaxNode(node) && node.toggleFormat('bold'));
     });
     expect(getMarkdown()).toBe('**{a( <b/> )}**\n\n- c\n\n  ```\n  d\n  ```');
   });
@@ -700,8 +700,8 @@ describe('MDX editing', () => {
     update(() => {
       const [first, second] = getRoot().getAllTextNodes();
 
-      first.insertBefore(createMdxNode("import A from 'a'"));
-      second.replace(createMdxNode('```\n  c\n    d\n  ```'));
+      first.insertBefore(createSyntaxNode("import A from 'a'"));
+      second.replace(createSyntaxNode('```\n  c\n    d\n  ```'));
     });
     expect(getMarkdown()).toBe("import A from 'a'\n\n```\nc\n  d\n```\n\n| a |  |\n| --- | --- |");
   });
@@ -743,7 +743,7 @@ describe('MDX editing', () => {
     update(() => {
       const node = getRoot().getAllTextNodes()[1];
 
-      expect(node).toBeInstanceOf(MdxNode);
+      expect(node).toBeInstanceOf(SyntaxNode);
       node.select(0, node.getTextContentSize()).insertText('');
     });
 
@@ -1152,7 +1152,7 @@ describe('MDX components', () => {
   });
 });
 
-describe('$createMdxNode()', () => {
+describe('$createSyntaxNode()', () => {
   it('creates a node that is exported as its source', () => {
     const { editor, enabledTransformers } = createEditor({ format: 'mdx' });
     const statements = "import A from './a.js'\nimport { b_c } from './*b*.js'";
@@ -1161,8 +1161,8 @@ describe('$createMdxNode()', () => {
     editor.update(
       () => {
         getRoot().append(
-          createParagraphNode().append(createMdxNode(statements)),
-          createParagraphNode().append(createMdxNode(tag)),
+          createParagraphNode().append(createSyntaxNode(statements)),
+          createParagraphNode().append(createSyntaxNode(tag)),
         );
       },
       { discrete: true },
@@ -1179,7 +1179,7 @@ describe('$createMdxNode()', () => {
 
     editor.update(
       () => {
-        created = createMdxNode(source).exportJSON();
+        created = createSyntaxNode(source).exportJSON();
       },
       { discrete: true },
     );
@@ -1189,18 +1189,18 @@ describe('$createMdxNode()', () => {
   });
 });
 
-describe('$isMdxNode()', () => {
+describe('$isSyntaxNode()', () => {
   it('tells MDX syntax from text', async () => {
     const { editor } = await openEditor('a {b}');
 
     editor.read(() => {
       const [text, expression] = getRoot().getAllTextNodes();
 
-      expect(isMdxNode(text)).toBe(false);
-      expect(isMdxNode(expression)).toBe(true);
-      expect(isMdxNode(getRoot().getFirstChild())).toBe(false);
-      expect(isMdxNode(null)).toBe(false);
-      expect(isMdxNode(undefined)).toBe(false);
+      expect(isSyntaxNode(text)).toBe(false);
+      expect(isSyntaxNode(expression)).toBe(true);
+      expect(isSyntaxNode(getRoot().getFirstChild())).toBe(false);
+      expect(isSyntaxNode(null)).toBe(false);
+      expect(isSyntaxNode(undefined)).toBe(false);
     });
   });
 });

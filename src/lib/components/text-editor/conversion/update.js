@@ -7,9 +7,9 @@ import { sleep } from '@sveltia/utils/misc';
 import { DISABLED_MARKDOWN_TAGS } from '../constants.js';
 import { exportHtml } from './html/index.js';
 import { trimBlankBlockquoteLines } from './markdown/index.js';
-import { removeMaskKey } from './markdown/mdx/mask.js';
+import { removeMaskKey } from './markdown/custom-syntax/mask.js';
 import { withExportCache } from './transformers/export-cache.js';
-import { getSyntaxEscape } from './transformers/mdx-escape.js';
+import { getSyntaxEscape } from './transformers/syntax-escape.js';
 import { getSelectionTypes } from '../editing/selection.js';
 import { mergeUnregisters } from '../utils.js';
 

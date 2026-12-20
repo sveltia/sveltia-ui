@@ -11,11 +11,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { expectLinearTime } from '#lib/test-utils/complexity.js';
 import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
-import { createComponent } from '#lib/test-utils/mdx-component.js';
+import { createComponent } from '#lib/test-utils/editor-component.js';
 import { $appendBlocks } from './blocks.js';
 import { convertMarkdownToLexical } from './import.js';
 import { TABLE_ROW_REGEX } from './markdown/block-structure.js';
-import { encodeMdx } from './markdown/mdx/mask.js';
+import { encodeSyntax } from './markdown/custom-syntax/mask.js';
 import { exportMarkdown } from './update.js';
 
 /**
@@ -468,7 +468,7 @@ describe('Encoded MDX syntax', () => {
   });
 
   it('is never exported with the key', async () => {
-    const encoded = encodeMdx('{a}');
+    const encoded = encodeSyntax('{a}');
 
     const output = await convert('mdx', 'b', () => {
       getRoot().append(createCodeNode(encoded));

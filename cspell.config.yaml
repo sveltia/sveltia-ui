@@ -25,6 +25,7 @@ ignorePaths:
   # Non-English locales; negative globs are not supported, so match everything but `en-*.yaml`
   - src/lib/locales/{[^e]*,e[^n]*}.yaml
 words:
+  - unparse
   - atrule
   - avascript
   - beforeinput

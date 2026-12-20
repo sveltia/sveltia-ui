@@ -11,7 +11,7 @@ import {
   mapOutsideCodeBlocks,
   parseOpeningFence,
 } from './code-blocks.js';
-import { isMdxLine } from './mdx/mask.js';
+import { isSyntaxLine } from './custom-syntax/mask.js';
 import { DEFINITION_DESTINATION, DEFINITION_LABEL } from './syntax.js';
 
 /**
@@ -71,7 +71,7 @@ export const convertTildeFences = (value) => {
  * Turn the code blocks with a backtick in the info string back into ones using tildes, as they were
  * before {@link convertTildeFences}, in the lines given to an editor component. The component would
  * save the placeholder for the backtick otherwise.
- * @param {string[]} lines Lines without MDX syntax replaced.
+ * @param {string[]} lines Lines without syntax replaced.
  * @returns {string[]} Processed lines.
  */
 export const restoreTildeFences = (lines) => {
@@ -119,7 +119,7 @@ const SETEXT_UNDERLINE_MULTILINE_REGEX = new RegExp(SETEXT_UNDERLINE_REGEX.sourc
  * Convert setext headings, underlined with `===` or `---`, to ATX headings, like `# Heading`,
  * because Lexical only supports the latter. Without it, the underline is imported as text or a
  * horizontal rule. Fenced code blocks are left untouched. To avoid misreading a horizontal rule,
- * only a paragraph that follows a blank line, an ATX heading, a line of MDX syntax or the start of
+ * only a paragraph that follows a blank line, an ATX heading, a line of syntax or the start of
  * the document is converted; for example, the second `---` of a block like front matter, which
  * starts with a horizontal rule, is left as is. So is one that starts with a link reference
  * definition, which isn’t part of the heading, if there’s any.
@@ -148,12 +148,12 @@ export const convertSetextHeadings = (value) => {
         (previous !== undefined &&
           previous.trim() &&
           !ATX_HEADING_REGEX.test(previous) &&
-          !isMdxLine(previous))
+          !isSyntaxLine(previous))
       ) {
         lines.push(line);
 
-        // A line of MDX syntax is a block on its own, which ends the paragraph before it, if any
-        if (!isParagraphLine(line) || isMdxLine(line)) {
+        // A line of syntax is a block on its own, which ends the paragraph before it, if any
+        if (!isParagraphLine(line) || isSyntaxLine(line)) {
           start = lines.length;
         }
 

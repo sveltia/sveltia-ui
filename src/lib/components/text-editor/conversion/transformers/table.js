@@ -28,9 +28,9 @@ import { MARKDOWN_IMPORT_OPTIONS } from '../import-options.js';
 import { TABLE_ROW_REGEX } from '../markdown/block-structure.js';
 import { mapCodeSpans } from '../markdown/code-spans.js';
 import { UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
-import { getSyntaxEscape } from './mdx-escape.js';
-import { encodeMdx, unmaskMdxInTableCell } from '../markdown/mdx/mask.js';
-import { hasMdxTransformer, MDX_TABLE_CELL } from './mdx.js';
+import { getSyntaxEscape } from './syntax-escape.js';
+import { encodeSyntax, unmaskSyntaxInTableCell } from '../markdown/custom-syntax/mask.js';
+import { getTransformerSyntax, SYNTAX_TABLE_CELL } from './syntax-node.js';
 import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { LINK } from './link.js';
 import { RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
@@ -149,7 +149,7 @@ const exportTableRow = (row, transformers) => {
         // A backslash followed by `n` in text, like that in `C:\new`, is escaped, so it’s not read
         // as a line break; it means the same in Markdown. Inline code is left as is, as `\n` is
         // literal there
-        unmaskMdxInTableCell(
+        unmaskSyntaxInTableCell(
           mapCodeSpans(convertToMarkdownString(transformers, cell), {
             outside: (text) => text.replace(CELL_LINE_BREAK_REG_EXP, '\\\\n'),
           })
@@ -342,8 +342,8 @@ const $insertImportedTable = (parentNode, rows, transformers, isImport) => {
 };
 
 /**
- * Make the given transformer of an editor component export it encoded in a table cell, like the MDX
- * syntax it can have, where a `\n` isn’t a line break; see `MDX_TABLE_CELL`.
+ * Make the given transformer of an editor component export it encoded in a table cell, like the
+ * syntax it can have, where a `\n` isn’t a line break; see `SYNTAX_TABLE_CELL`.
  * @param {TextMatchTransformer} transformer Transformer.
  * @returns {TextMatchTransformer} Transformer.
  */
@@ -357,7 +357,7 @@ const encodeExport = (transformer) => ({
   export: (...args) => {
     const markdown = transformer.export?.(...args);
 
-    return markdown ? encodeMdx(markdown) : null;
+    return markdown ? encodeSyntax(markdown) : null;
   },
 });
 
@@ -380,8 +380,8 @@ export const createTableTransformer = (cellTransformers = []) => {
 
   /** @type {Transformer[]} */
   const exportTransformers = [
-    ...(hasMdxTransformer(cellTransformers)
-      ? [MDX_TABLE_CELL, ...cellTransformers.map(encodeExport)]
+    ...(getTransformerSyntax(cellTransformers)
+      ? [SYNTAX_TABLE_CELL, ...cellTransformers.map(encodeExport)]
       : []),
     ...transformers,
     getSyntaxEscape(transformers),

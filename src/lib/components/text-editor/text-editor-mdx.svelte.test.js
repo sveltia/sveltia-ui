@@ -23,7 +23,7 @@ describe('TextEditor MDX', () => {
     const textbox = page.getByRole('textbox', { name: 'Body' });
 
     await expect
-      .poll(() => textbox.element().querySelector('.mdx')?.textContent)
+      .poll(() => textbox.element().querySelector('.syntax-node')?.textContent)
       .toBe('<Icon name={a * b} />');
 
     // Put the caret at the end, go back to the end of the source, and remove it
@@ -37,7 +37,7 @@ describe('TextEditor MDX', () => {
     const props = await renderEditor('a\n\n<Foo\n  b={[1, 2 * 3 * 4]}\n/>');
     const textbox = page.getByRole('textbox', { name: 'Body' });
 
-    await expect.poll(() => textbox.element().querySelector('.mdx')).not.toBeNull();
+    await expect.poll(() => textbox.element().querySelector('.syntax-node')).not.toBeNull();
     await userEvent.click(/** @type {Element} */ (textbox.element().querySelector('p')));
     await userEvent.keyboard('{End} < {{b}');
 
