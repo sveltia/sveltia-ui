@@ -769,4 +769,88 @@ describe('Slider', () => {
     await userEvent.hover(/** @type {HTMLElement} */ (screen.container.querySelector('.base')));
     expect(getComputedStyle(bar).backgroundColor).toBe(idle);
   });
+
+  it('shows no value for `null`, with the thumb at the start', async () => {
+    const screen = await renderSlider({ value: null, min: -5, max: 5, sliderLabel: 'Volume' });
+    const slider = screen.getByRole('slider', { name: 'Volume' });
+
+    await waitForInit(screen.container);
+    // ARIA requires a number, so the text is what says there’s none
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '-5');
+    await expect.element(slider).toHaveAttribute('aria-valuetext', 'No value');
+    expect(/** @type {HTMLElement} */ (slider.element()).style.insetInlineStart).toBe('0px');
+    expect(screen.container.querySelector('.sui.slider')?.classList.contains('empty')).toBe(true);
+  });
+
+  it.each([
+    ['{ArrowRight}', -5],
+    ['{ArrowLeft}', -5],
+    ['{Home}', -5],
+    ['{End}', 5],
+    ['{PageUp}', -5],
+    ['{PageDown}', -5],
+  ])('sets a value with %s when there is none', async (key, expected) => {
+    const onChange = vi.fn();
+    const screen = await renderSlider({ value: null, min: -5, max: 5, onChange });
+    const slider = screen.getByRole('slider');
+
+    await waitForInit(screen.container);
+    /** @type {HTMLElement} */ (slider.element()).focus();
+    await userEvent.keyboard(key);
+    await expect.element(slider).toHaveAttribute('aria-valuenow', String(expected));
+    await expect.element(slider).not.toHaveAttribute('aria-valuetext');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ value: expected });
+  });
+
+  it('sets the minimum when the thumb of a slider without a value is clicked', async () => {
+    const onChange = vi.fn();
+    const screen = await renderSlider({ value: null, min: 1, max: 5, onChange });
+    const slider = screen.getByRole('slider');
+
+    await waitForInit(screen.container);
+
+    const thumb = /** @type {HTMLElement} */ (slider.element());
+
+    const { left, top } = /** @type {HTMLElement} */ (
+      screen.container.querySelector('.base')
+    ).getBoundingClientRect();
+
+    const init = { bubbles: true, clientX: left, clientY: top, screenX: left, screenY: top };
+
+    thumb.dispatchEvent(new PointerEvent('pointerdown', { ...init, pointerId: 1 }));
+    thumb.dispatchEvent(new PointerEvent('pointerup', { ...init, pointerId: 1 }));
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '1');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ value: 1 });
+  });
+
+  it('keeps the thumb of a read-only slider without a value neutral', async () => {
+    const empty = await renderSlider({ value: null, readonly: true, sliderLabel: 'Empty' });
+    const filled = await renderSlider({ value: 0, readonly: true, sliderLabel: 'Filled' });
+
+    /**
+     * Get the border color of a thumb.
+     * @param {typeof empty} screen Rendered slider.
+     * @param {string} name Slider label.
+     * @returns {string} Color.
+     */
+    const getColor = (screen, name) =>
+      getComputedStyle(screen.getByRole('slider', { name }).element()).borderTopColor;
+
+    await expect.poll(() => getColor(empty, 'Empty')).not.toBe(getColor(filled, 'Filled'));
+  });
+
+  it('leaves the value when a press on the track is cancelled', async () => {
+    const onChange = vi.fn();
+    const screen = await renderSlider({ value: 0, onChange });
+
+    await waitForInit(screen.container);
+
+    const bar = /** @type {HTMLElement} */ (screen.container.querySelector('.base-bar'));
+    const { right, top } = bar.getBoundingClientRect();
+    const init = { bubbles: true, clientX: right, clientY: top, screenX: right, screenY: top };
+
+    bar.dispatchEvent(new PointerEvent('pointerdown', { ...init, pointerId: 1 }));
+    bar.dispatchEvent(new PointerEvent('pointercancel', { ...init, pointerId: 1 }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

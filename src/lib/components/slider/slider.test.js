@@ -222,3 +222,31 @@ describe('getNearestThumbIndex', () => {
     expect(getNearestThumbIndex([200, 200], 300)).toBe(1);
   });
 });
+
+describe('getSliderKeyTargetIndex without a value', () => {
+  /**
+   * Get the target index for a key pressed on a thumb without a value.
+   * @param {string} key The key pressed.
+   * @param {number} [length] Number of steps.
+   * @returns {number} Target index.
+   */
+  const getIndex = (key, length = 101) =>
+    getSliderKeyTargetIndex({ key, rtl: false, currentIndex: null, length });
+
+  it.each(['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'PageUp', 'PageDown', 'Home'])(
+    'goes to the first step with %s',
+    (key) => {
+      expect(getIndex(key)).toBe(0);
+    },
+  );
+
+  it('goes to the last step with End', () => {
+    expect(getIndex('End')).toBe(100);
+  });
+
+  it('stays put for another key, or without any step', () => {
+    expect(getIndex('Enter')).toBe(-1);
+    expect(getIndex('Home', 0)).toBe(-1);
+    expect(getIndex('End', 0)).toBe(-1);
+  });
+});

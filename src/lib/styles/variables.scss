@@ -340,6 +340,8 @@ $luminance: "(0.2126 * r + 0.7152 * g + 0.0722 * b)";
       --sui-textbox-multiline-padding: 16px;
       --sui-textbox-multiline-min-width: 480px;
       --sui-textbox-multiline-line-height: var(--sui-line-height-relaxed);
+      // Number input, narrower than a textbox, as a number is short
+      --sui-number-input-min-width: 160px;
       // Tab
       --sui-tab-height: var(--sui-control-md-height);
       // Toolbar

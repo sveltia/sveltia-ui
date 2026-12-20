@@ -299,7 +299,7 @@
     align-items: center;
     position: relative;
     margin: var(--sui-focus-ring-width);
-    min-width: var(--sui-textbox-singleline-min-width);
+    min-width: var(--sui-number-input-min-width);
 
     &.stepper {
       --sui-number-input-end-padding: 24px;

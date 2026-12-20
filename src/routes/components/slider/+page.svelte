@@ -25,6 +25,9 @@
       <Slider sliderLabel="Volume" showLabelAbove />
     </div>
     <div role="none">
+      <Slider value={null} sliderLabel="No value yet" showLabelAbove />
+    </div>
+    <div role="none">
       <Slider
         values={[1, 5]}
         min={1}

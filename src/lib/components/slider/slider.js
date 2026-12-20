@@ -105,11 +105,13 @@ export const getSliderKeyDirection = (key, rtl) => {
 
 /**
  * Get the step index a key moves the thumb to, per the APG Slider pattern: the arrow keys move by
- * one step, Page Up/Down by a tenth of the range, and Home/End jump to either end.
+ * one step, Page Up/Down by a tenth of the range, and Home/End jump to either end. Without a value,
+ * End goes to the last step and the other keys to the first one.
  * @param {object} options Options.
  * @param {string} options.key The key pressed.
  * @param {boolean} options.rtl Whether the layout is right-to-left.
- * @param {number} options.currentIndex Index of the current step.
+ * @param {number | null} options.currentIndex Index of the current step, or `null` if the thumb has
+ * no value.
  * @param {number} options.length Number of steps.
  * @returns {number} Target index, clamped to the range, or `-1` if the key doesn’t move the thumb
  * or the thumb is already where the key would take it.
@@ -117,6 +119,7 @@ export const getSliderKeyDirection = (key, rtl) => {
 export const getSliderKeyTargetIndex = ({ key, rtl, currentIndex, length }) => {
   const lastIndex = length - 1;
   const page = Math.max(1, Math.round(length / 10));
+  const fromIndex = currentIndex ?? 0;
   /** @type {number} */
   let index;
 
@@ -125,9 +128,9 @@ export const getSliderKeyTargetIndex = ({ key, rtl, currentIndex, length }) => {
   } else if (key === 'End') {
     index = lastIndex;
   } else if (key === 'PageUp') {
-    index = currentIndex + page;
+    index = fromIndex + page;
   } else if (key === 'PageDown') {
-    index = currentIndex - page;
+    index = fromIndex - page;
   } else {
     const direction = getSliderKeyDirection(key, rtl);
 
@@ -135,7 +138,12 @@ export const getSliderKeyTargetIndex = ({ key, rtl, currentIndex, length }) => {
       return -1;
     }
 
-    index = currentIndex + direction;
+    index = fromIndex + direction;
+  }
+
+  // `lastIndex` is `-1` if there are no steps, so there’s nowhere to go
+  if (currentIndex === null) {
+    return key === 'End' ? lastIndex : Math.min(0, lastIndex);
   }
 
   index = Math.min(lastIndex, Math.max(0, index));

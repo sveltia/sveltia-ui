@@ -8,7 +8,7 @@
   @see https://www.w3.org/WAI/ARIA/apg/patterns/slider-multithumb/
 -->
 <script>
-  import { isRTL } from '@sveltia/i18n';
+  import { _, isRTL } from '@sveltia/i18n';
   import { onMount, untrack } from 'svelte';
   import { hasModifier } from '../../services/navigation.js';
   import { startPointerDrag } from '../../services/pointer-drag.js';
@@ -30,7 +30,8 @@
 
   /**
    * @typedef {object} Props
-   * @property {number} [value] Current value.
+   * @property {number | null} [value] Current value of a single-thumb slider. `null` is no value:
+   * the thumb sits at the start, and the first move sets one. Default: `0`.
    * @property {number} [min] Minimum allowed value. An alias of the `aria-valuemin` attribute.
    * @property {number} [max] Maximum allowed value. An alias of the `aria-valuemax` attribute.
    * @property {string} [sliderLabel] `aria-label` on the slider. With `showLabelAbove`, it’s also
@@ -77,6 +78,7 @@
   } = $props();
 
   const multiThumb = $derived(Array.isArray(values));
+  const empty = $derived(!multiThumb && value === null);
   const uid = $props.id();
   const labelAbove = $derived(showLabelAbove ? sliderLabel : '');
 
@@ -90,11 +92,11 @@
 
   /**
    * Get the text read out for a value, when the visible option labels line up with the steps.
-   * @param {number | undefined} _value Value.
+   * @param {number | null | undefined} _value Value.
    * @returns {string | undefined} Matching label, if any.
    */
   const getValueText = (_value) => {
-    if (optionLabels.length !== valueList.length || _value === undefined) {
+    if (optionLabels.length !== valueList.length || typeof _value !== 'number') {
       return undefined;
     }
 
@@ -179,11 +181,14 @@
     let index = getSliderKeyTargetIndex({
       key,
       rtl,
-      currentIndex: getSliderCurrentIndex({
-        valueList,
-        value: _value,
-        decreasing: key === 'PageDown' || getSliderKeyDirection(key, rtl) === -1,
-      }),
+      currentIndex:
+        _value === null
+          ? null
+          : getSliderCurrentIndex({
+              valueList,
+              value: _value,
+              decreasing: key === 'PageDown' || getSliderKeyDirection(key, rtl) === -1,
+            }),
       length: valueList.length,
     });
 
@@ -201,6 +206,8 @@
 
     if (multiThumb) {
       const targetValue = valueList[index];
+      // A thumb of a multi-thumb slider always has a value
+      const currentValue = /** @type {number} */ (_value);
 
       // Stop at the other thumb rather than ignoring the key, so Home, End and the Page keys still
       // bring the thumb as close as it can get
@@ -210,7 +217,7 @@
       // the value sits between two steps
       if (
         index === -1 ||
-        Math.sign(valueList[index] - _value) !== Math.sign(targetValue - _value)
+        Math.sign(valueList[index] - currentValue) !== Math.sign(targetValue - currentValue)
       ) {
         return;
       }
@@ -252,10 +259,14 @@
 
     event.stopPropagation();
 
-    // Handle a click on the bars, but not a drag ended by a mouse moved without the button held
+    const { target } = /** @type {{ target: HTMLElement }} */ (/** @type {unknown} */ (event));
+
+    // Handle a click on the bars, but not a drag ended by a mouse moved without the button held, or
+    // a cancelled press. Without a value, a click on the thumb counts too, as the thumb covers the
+    // minimum
     if (
-      event.type !== 'pointermove' &&
-      /** @type {HTMLElement} */ (event.target).matches('.base-bar, .slider-bar')
+      event.type === 'pointerup' &&
+      target.matches(empty ? '.base-bar, .slider-bar, [role="slider"]' : '.base-bar, .slider-bar')
     ) {
       const rect = /** @type {HTMLElement} */ (base).getBoundingClientRect();
       // Get physical X position from left edge
@@ -306,10 +317,11 @@
   /**
    * Get the thumb position for a value. A value that doesn’t sit on a step, such as `55` with a
    * step of `10`, is kept as is until the user moves the thumb, but drawn at the nearest step.
-   * @param {number} _value Value.
+   * @param {number | null} _value Value.
    * @returns {number} Position in pixels.
    */
-  const getPosition = (_value) => positionList[findNearestStepIndex(valueList, _value)] ?? 0;
+  const getPosition = (_value) =>
+    _value === null ? 0 : (positionList[findNearestStepIndex(valueList, _value)] ?? 0);
 
   /**
    * Update the thumb positions when the value or the track is changed.
@@ -372,6 +384,28 @@
   });
 </script>
 
+<!-- A thumb, by its index in `values`, which is `0` for a single-thumb slider -->
+{#snippet thumb(/** @type {number} */ index)}
+  {@const thumbValue = multiThumb ? values?.[index] : value}
+  <div
+    role="slider"
+    tabindex={disabled ? -1 : 0}
+    aria-label={(multiThumb ? sliderLabels?.[index] : sliderLabel) || undefined}
+    aria-labelledby={multiThumb ? undefined : ariaLabelledby}
+    aria-hidden={hidden}
+    aria-disabled={disabled}
+    aria-readonly={readonly}
+    aria-invalid={invalid}
+    aria-valuemin={min}
+    aria-valuemax={max}
+    aria-valuenow={thumbValue ?? min}
+    aria-valuetext={empty ? _('_sui.slider.no_value') : getValueText(thumbValue)}
+    style:inset-inline-start={`${sliderPositions[index]}px`}
+    onpointerdown={(event) => onPointerDown(event, index)}
+    onkeydown={(event) => onKeyDown(event, index)}
+  ></div>
+{/snippet}
+
 <svelte:body
   onclick={() => {
     stopDrag?.();
@@ -388,6 +422,7 @@
   class:disabled
   class:readonly
   class:invalid
+  class:empty
   {hidden}
 >
   {#if labelAbove}
@@ -405,40 +440,9 @@
       style:inset-inline-start={`${multiThumb ? sliderPositions[0] : 0}px`}
       style:width={`${multiThumb ? sliderPositions[1] - sliderPositions[0] : sliderPositions[0]}px`}
     ></div>
-    <div
-      role="slider"
-      tabindex={disabled ? -1 : 0}
-      aria-label={(multiThumb ? sliderLabels?.[0] : sliderLabel) || undefined}
-      aria-labelledby={multiThumb ? undefined : ariaLabelledby}
-      aria-hidden={hidden}
-      aria-disabled={disabled}
-      aria-readonly={readonly}
-      aria-invalid={invalid}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      aria-valuenow={multiThumb ? values?.[0] : value}
-      aria-valuetext={getValueText(multiThumb ? values?.[0] : value)}
-      style:inset-inline-start={`${sliderPositions[0]}px`}
-      onpointerdown={(event) => onPointerDown(event, 0)}
-      onkeydown={(event) => onKeyDown(event, 0)}
-    ></div>
+    {@render thumb(0)}
     {#if multiThumb}
-      <div
-        role="slider"
-        tabindex={disabled ? -1 : 0}
-        aria-label={sliderLabels?.[1] || undefined}
-        aria-hidden={hidden}
-        aria-disabled={disabled}
-        aria-readonly={readonly}
-        aria-invalid={invalid}
-        aria-valuemin={min}
-        aria-valuemax={max}
-        aria-valuenow={values?.[1]}
-        aria-valuetext={getValueText(values?.[1])}
-        style:inset-inline-start={`${sliderPositions[1]}px`}
-        onpointerdown={(event) => onPointerDown(event, 1)}
-        onkeydown={(event) => onKeyDown(event, 1)}
-      ></div>
+      {@render thumb(1)}
     {/if}
     {#if optionLabels.length}
       {#each optionLabels as label, index (`${index}-${label}`)}
@@ -570,6 +574,12 @@
     .invalid & {
       border-color: var(--sui-color-error-border);
     }
+  }
+
+  // A thumb without a value isn’t accented, even when read-only, to tell it apart from one set to
+  // the minimum
+  .slider.empty:not(.invalid) [role='slider'] {
+    border-color: var(--sui-control-border-color);
   }
 
   .label {

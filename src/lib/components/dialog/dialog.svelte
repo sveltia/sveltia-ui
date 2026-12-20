@@ -392,6 +392,7 @@
         @if $size == 'x-small' {
           // The default minimum width of a textbox would overflow a dialog this narrow
           --sui-textbox-singleline-min-width: 0;
+          --sui-number-input-min-width: 0;
         }
 
         @media (max-height: $length) {

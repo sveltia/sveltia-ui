@@ -107,6 +107,11 @@ select_tags:
   # Remove button aria-label, e.g. “Remove Option 1”
   remove_x: Remove {$name}
 
+# Slider component
+slider:
+  # Read out by screen readers in place of the value of a slider that has none
+  no_value: No value
+
 # Text editor component
 text_editor:
   # Toolbar aria-labels
