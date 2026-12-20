@@ -8,7 +8,12 @@ import { $getEditor as getEditor, $setState as setState, TextNode } from 'lexica
 import { decodeSyntax, encodeSyntax, MASKED_SYNTAX_REGEX } from '../markdown/custom-syntax/mask.js';
 import { isCodeBlockSource } from '../markdown/custom-syntax/source.js';
 import { findSyntaxTokens } from '../markdown/custom-syntax/tokens.js';
-import { CODE_TAB_PLACEHOLDER } from '../placeholder-chars.js';
+import { CODE_TAB_PLACEHOLDER, RAW_TEXT_PLACEHOLDER } from '../placeholder-chars.js';
+import {
+  $createEscapedCharNode,
+  $isEscapedCharNode,
+  EscapedCharNode,
+} from './escaped-char-node.js';
 import { rawSyntaxState } from './raw-syntax.js';
 
 /**
@@ -220,12 +225,24 @@ export const $isSyntaxNode = (node) => node instanceof SyntaxNode;
  */
 export const createSyntaxTransformer = (syntax) => ({
   syntax,
-  dependencies: [SyntaxNode],
+  dependencies: [SyntaxNode, EscapedCharNode],
   /**
-   * Leave the export to `getSyntaxEscape()`.
-   * @returns {null} Nothing.
+   * Export an escaped character with its backslash, and leave the rest to `getSyntaxEscape()`.
+   * @param {LexicalNode} node Node.
+   * @param {(node: ElementNode) => string} _exportChildren Function to export the children of an
+   * element, unused.
+   * @param {(node: TextNode, textContent: string) => string} exportFormat Function to export a text
+   * node with its format.
+   * @returns {string | null} Markdown, or `null` for any other node.
    */
-  export: () => null,
+  export: (node, _exportChildren, exportFormat) =>
+    $isEscapedCharNode(node)
+      ? // The formatting would escape the backslash, so it goes in after
+        exportFormat(node, RAW_TEXT_PLACEHOLDER).replace(
+          RAW_TEXT_PLACEHOLDER,
+          () => `\\${node.getTextContent()}`,
+        )
+      : null,
   importRegExp: MASKED_SYNTAX_REGEX,
   // Never used as a shortcut
   regExp: /(?!)/,
@@ -238,8 +255,14 @@ export const createSyntaxTransformer = (syntax) => ({
     // Lexical splits the imported text at each tab, so the tabs are only restored once it’s done;
     // see `removeImportPlaceholders()`
     const source = decodeSyntax(letters).replaceAll('\t', CODE_TAB_PLACEHOLDER);
+    const { keptEscapes = '' } = /** @type {BuiltinSyntax} */ (syntax);
+    const isEscape = source.length === 2 && source[0] === '\\' && keptEscapes.includes(source[1]);
 
-    node.replace($createSyntaxNode(source).setFormat(node.getFormat()));
+    node.replace(
+      (isEscape ? $createEscapedCharNode(source[1]) : $createSyntaxNode(source)).setFormat(
+        node.getFormat(),
+      ),
+    );
   },
   type: 'text-match',
 });

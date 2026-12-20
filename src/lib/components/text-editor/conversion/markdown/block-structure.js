@@ -131,6 +131,13 @@ const HTML_BLOCK_CONDITIONS = HTML_BLOCK_CONDITION_SOURCES.map(([start, end]) =>
 ]);
 
 /**
+ * Check if the given line starts an HTML block that can interrupt a paragraph.
+ * @param {string} line Line.
+ * @returns {boolean} Result.
+ */
+export const startsHtmlBlock = (line) => HTML_BLOCK_CONDITIONS.some(([start]) => start.test(line));
+
+/**
  * Regular expression to match a line that starts an HTML block that can’t interrupt a paragraph.
  * @see https://spec.commonmark.org/0.31.2/#html-blocks
  */

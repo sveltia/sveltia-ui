@@ -621,6 +621,8 @@
  * @property {TextEditorValueFormat} [format] Format of the value. Default: `markdown`.
  * @property {TextEditorSyntax} [syntax] Syntax to keep intact in the `markdown` format; see
  * `TextEditorSyntax`. Ignored with the other formats.
+ * @property {boolean} [math] Whether to keep the TeX math in the `markdown` or `mdx` value intact:
+ * `$…$` and `$$…$$`. Ignored with the `html` format. Default: `false`.
  * @property {boolean} [multiline] Whether the content can span multiple paragraphs and lines. With
  * `false`, it’s kept in a single paragraph without line breaks. Default: `true`.
  */

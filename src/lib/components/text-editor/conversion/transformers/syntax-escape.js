@@ -21,6 +21,7 @@ import { removeImportPlaceholders } from '../markdown/placeholders.js';
 import { LIST_MARKER, MARKER_END } from '../markdown/syntax.js';
 import { BLOCK_SYNTAX_ESCAPE, createSyntaxEscape, escapeBlockSyntax } from './block-escape.js';
 import { getComponentFormat } from './component-format.js';
+import { createEscapeCheck } from './escape-check.js';
 import { getNodesBeforeOnLine } from './line-nodes.js';
 import {
   $getEditorSyntax,
@@ -265,11 +266,7 @@ export const getSyntaxEscape = (transformers) => {
 
   // The functions are called as methods, as a syntax can be a class instance that uses `this`
   const builtin = /** @type {BuiltinSyntax} */ (syntax);
-  const { startCharacters, escapeCharacters: characters = '', hasHtml = true } = builtin;
-  // Characters `escape` may have something to do with
-  const hasOnlyEscape = !!builtin.escape && !builtin.needsEscape;
-  const escapedByFunction = hasOnlyEscape ? startCharacters : '';
-  const checkedCharacters = [...new Set(`${characters}${escapedByFunction}`)];
+  const { escapeCharacters: characters = '', hasHtml = true } = builtin;
 
   /**
    * Escape the text of the given node.
@@ -284,14 +281,8 @@ export const getSyntaxEscape = (transformers) => {
   };
 
   return createSyntaxEscape({
-    /**
-     * Check if the given text has anything to be escaped. A `<` is always checked.
-     * @param {string} text Text.
-     * @returns {boolean} Result.
-     */
-    needsEscape: (text) =>
-      !!builtin.needsEscape?.(text) ||
-      checkedCharacters.some((character) => text.includes(character)),
+    // A `<` is always checked
+    needsEscape: createEscapeCheck(builtin),
     escapeText,
     fitRawSyntax: createFitRawSyntax(escapeText),
     hasHtml,

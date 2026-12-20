@@ -54,6 +54,10 @@
    * @property {TextEditorSyntax} [syntax] Syntax of a template language, like Liquid, to keep
    * intact in the `markdown` format, as `mdx` does for MDX: its tags, expressions and statements
    * are locked, exported as they were, and any text that looks like them is escaped.
+   * @property {boolean} [math] Whether the `markdown` or `mdx` value has TeX math between dollar
+   * signs, `$…$` or `$$…$$`, to keep intact: it’s locked in the rich text mode and exported as it
+   * was. As in Pandoc, amounts of money like `$5 and $10` are not math. An escaped `\$` stays
+   * escaped.
    * @property {boolean} [pending] Whether the user has changed the rich text content, and the
    * editor has yet to update {@link value}, which it does a moment later. Bind it to wait for the
    * change before reading the value, for example to save it. Read-only.
@@ -96,6 +100,7 @@
     pending = $bindable(false),
     format = 'markdown',
     syntax = undefined,
+    math = false,
     flex = false,
     dir = undefined,
     modes = ['rich-text', 'plain-text'],
@@ -152,6 +157,7 @@
     getLinkSuggestions,
     format,
     syntax,
+    math,
   };
 
   setContext('editorStore', editorStore);

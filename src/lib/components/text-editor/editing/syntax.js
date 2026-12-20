@@ -278,9 +278,11 @@ export const registerSyntaxEditing = (editor, { multiline }) =>
  * {@link runShortcut}.
  * @param {LexicalEditor} editor Editor.
  * @param {Transformer[]} transformers Transformers.
+ * @param {() => boolean} [isHeld] Function to check if the shortcuts have to be left alone, like
+ * within math being typed. It’s called within the update of a shortcut.
  * @returns {() => void} Cleanup handler.
  */
-export const registerSyntaxShortcuts = (editor, transformers) =>
+export const registerSyntaxShortcuts = (editor, transformers, isHeld) =>
   registerMarkdownShortcuts(
     new Proxy(editor, {
       /**
@@ -303,7 +305,9 @@ export const registerSyntaxShortcuts = (editor, transformers) =>
         // A shortcut runs in an update of its own
         return (/** @type {() => void} */ callback, /** @type {any} */ options) => {
           target.update(() => {
-            runShortcut(callback);
+            if (!isHeld?.()) {
+              runShortcut(callback);
+            }
           }, options);
         };
       },

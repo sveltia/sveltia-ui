@@ -2,6 +2,7 @@
  * The editor configuration: its defaults, and the features derived from it.
  */
 
+import { withMath } from './syntaxes/math/index.js';
 import { mdxSyntax } from './syntaxes/mdx/index.js';
 import { limitToSingleLine } from './editing/single-line.js';
 
@@ -34,7 +35,9 @@ import { limitToSingleLine } from './editing/single-line.js';
  * @property {boolean} isCodeEditor Whether the editor is a code editor.
  * @property {string} defaultLanguage Default code block language.
  * @property {TextEditorValueFormat} format Value format.
- * @property {TextEditorSyntax | undefined} syntax Syntax to keep intact: MDX for the `mdx` format.
+ * @property {TextEditorSyntax | undefined} syntax Syntax to keep intact: MDX for the `mdx` format,
+ * with math added for the `math` option.
+ * @property {boolean} math Whether the value has TeX math to keep intact.
  * @property {boolean} multiline Whether the editor accepts multiple lines.
  * @property {boolean} hasCodeBlock Whether to support code blocks.
  * @property {boolean} hasTable Whether to support table editing.
@@ -80,17 +83,20 @@ export const normalizeConfig = ({
 
 /**
  * Get the syntax the editor keeps intact, which is MDX with the `mdx` format and the one given with
- * the `markdown` format.
+ * the `markdown` format. With the `math` option, math is added to it in either format.
  * @param {TextEditorValueFormat} format Value format.
  * @param {TextEditorSyntax | undefined} syntax Syntax from the configuration.
+ * @param {boolean | undefined} math Whether to keep math intact.
  * @returns {TextEditorSyntax | undefined} Syntax.
  */
-const getSyntax = (format, syntax) => {
-  if (format === 'mdx') {
-    return mdxSyntax;
+const getSyntax = (format, syntax, math) => {
+  if (format !== 'markdown' && format !== 'mdx') {
+    return undefined;
   }
 
-  return format === 'markdown' ? syntax : undefined;
+  const base = format === 'mdx' ? mdxSyntax : syntax;
+
+  return math ? withMath(base) : base;
 };
 
 /**
@@ -108,6 +114,7 @@ export const getEditorSetup = (config) => {
     defaultLanguage,
     format,
     syntax,
+    math,
     multiline,
   } = config;
 
@@ -118,7 +125,8 @@ export const getEditorSetup = (config) => {
     isCodeEditor,
     defaultLanguage,
     format,
-    syntax: getSyntax(format, syntax),
+    syntax: getSyntax(format, syntax, math),
+    math: !!math && (format === 'markdown' || format === 'mdx'),
     multiline,
     hasCodeBlock: enabledButtons.includes('code-block') || isCodeEditor,
     hasTable: enabledButtons.includes('table') && !isCodeEditor,

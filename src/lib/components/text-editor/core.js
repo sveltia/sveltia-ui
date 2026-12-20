@@ -25,6 +25,7 @@ import { keepComponentFormat } from './conversion/transformers/component-format.
 import { getFormatExportNode } from './conversion/transformers/inline-code.js';
 import { matchSyntaxSource } from './conversion/transformers/syntax-components.js';
 import { RAW_CODE_SPAN, RAW_HTML, RAW_SYNTAX } from './conversion/transformers/raw-syntax.js';
+import { EscapedCharNode } from './conversion/transformers/escaped-char-node.js';
 import { $ensureParagraphAfterTable, $normalizeTableHeaders } from './editing/table.js';
 import { createTableTransformer } from './conversion/transformers/table.js';
 import { registerSingleLine } from './editing/single-line.js';
@@ -37,6 +38,8 @@ import {
 } from './editing/commands.js';
 import { registerGuards } from './editing/guards.js';
 import { registerSyntaxEditing, registerSyntaxShortcuts } from './editing/syntax.js';
+import { registerMathEditing } from './syntaxes/math/editing.js';
+import { $isTypingMath, MATH_SHORTCUT } from './syntaxes/math/shortcut.js';
 import { mergeUnregisters } from './utils.js';
 import { registerLinkCommands } from './editing/link.js';
 import { registerValueExport } from './conversion/update.js';
@@ -134,7 +137,7 @@ const createEditorExtension = ({
       ...components.map(({ node }) => node),
       ...pickForButtons(NODE_MAP, enabledButtons),
       ...(isCodeEditor ? [CodeNode, CodeHighlightNode] : []),
-      ...(syntax ? [SyntaxNode] : []),
+      ...(syntax ? [SyntaxNode, EscapedCharNode] : []),
       // We haven’t implemented buttons for horizontal rules and tables yet, but we still want to
       // support them in Markdown, so always include them in the node list, unless the editor is
       // limited to a single line
@@ -162,6 +165,7 @@ const getEnabledTransformers = ({
   components,
   isCodeEditor,
   syntax,
+  math,
   hasBlockSyntax,
 }) => {
   const componentTransformers = components
@@ -170,10 +174,13 @@ const getEnabledTransformers = ({
     .map((transformer) => keepComponentFormat(transformer, getFormatExportNode));
 
   const syntaxTransformers = syntax ? [createSyntaxTransformer(syntax)] : [];
+  // A syntax with math also locks math as it’s typed
+  const mathTransformers = math ? [MATH_SHORTCUT] : [];
 
   return [
     ...componentTransformers,
     ...syntaxTransformers,
+    ...mathTransformers,
     // Raw HTML comes before the editor’s own syntax, so a line of an HTML block that starts like a
     // link, for example, is still raw HTML. Only an editor component takes precedence
     ...(isCodeEditor ? [] : [RAW_HTML]),
@@ -218,6 +225,7 @@ const registerEditorListeners = (
     defaultLanguage,
     format,
     syntax,
+    math,
     multiline,
     hasCodeBlock,
     hasTable,
@@ -242,7 +250,9 @@ const registerEditorListeners = (
     isCodeEditor ? registerCodeEditorCommands(editor, defaultLanguage) : undefined,
     multiline || isCodeEditor ? undefined : registerSingleLine(editor),
     useMarkdownShortcuts
-      ? (syntax ? registerSyntaxShortcuts : registerMarkdownShortcuts)(editor, enabledTransformers)
+      ? syntax
+        ? registerSyntaxShortcuts(editor, enabledTransformers, math ? $isTypingMath : undefined)
+        : registerMarkdownShortcuts(editor, enabledTransformers)
       : undefined,
     hasCodeBlock
       ? registerCodeHighlighting(editor, {
@@ -265,6 +275,7 @@ const registerEditorListeners = (
         })
       : undefined,
     syntax ? registerSyntaxEditing(editor, { multiline }) : undefined,
+    math ? registerMathEditing(editor, { multiline }) : undefined,
     registerListCommands(editor, enabledButtons),
     isCodeEditor ? undefined : registerGuards(editor, { format, enabledButtons }),
   );

@@ -4,6 +4,7 @@
  * goes for MDX expressions and backticks in links.
  */
 
+import { getLinkSyntax } from '../../syntaxes/link-syntax.js';
 import { LESS_THAN_PLACEHOLDER } from '../placeholder-chars.js';
 import {
   endsParagraph,
@@ -172,9 +173,11 @@ const hideLinkSyntax = (resource, syntax) => {
     );
 
   // The syntax of a template language is left to be read. In MDX, these characters are text here
+  const linkSyntax = getLinkSyntax(syntax);
+
   const tokens =
-    syntax && !(/** @type {BuiltinSyntax} */ (syntax).hasInertLinks)
-      ? findSyntaxTokens(resource, syntax).tokens
+    linkSyntax && !(/** @type {BuiltinSyntax} */ (linkSyntax).hasInertLinks)
+      ? findSyntaxTokens(resource, linkSyntax).tokens
       : [];
 
   let result = '';

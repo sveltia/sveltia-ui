@@ -240,6 +240,26 @@ export const matchAt = (regExp, text, index) => {
 };
 
 /**
+ * Match the code span that starts at the given index, or the run of backticks if it opens none. A
+ * code span ends within the same paragraph.
+ * @param {string} text Text.
+ * @param {number} index Index of the first backtick.
+ * @returns {{ runLength: number, span: string | undefined }} Length of the run, and the code span.
+ */
+export const matchCodeSpan = (text, index) => {
+  const [{ length }] = /** @type {RegExpExecArray} */ (matchAt(/`+/y, text, index));
+
+  const [span] =
+    matchAt(
+      new RegExp(`\`{${length}}(?:(?!\\n[ \\t]*\\n)[^])*?(?<!\`)\`{${length}}(?!\`)`, 'y'),
+      text,
+      index,
+    ) ?? [];
+
+  return { runLength: length, span };
+};
+
+/**
  * A line that can be the delimiter row of a table, which makes the line before it a header row,
  * even within a paragraph: nothing but dashes with a pipe or a colon.
  */

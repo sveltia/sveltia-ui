@@ -38,6 +38,7 @@ import {
 } from '../conversion/markdown/custom-syntax/tokens.js';
 import { $getEditorSyntax as getEditorSyntax } from '../conversion/transformers/syntax-node.js';
 import { isTrustedLinkPart, trustLinkPart } from '../conversion/transformers/trusted-links.js';
+import { getLinkSyntax } from '../syntaxes/link-syntax.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
@@ -170,7 +171,7 @@ export const registerLinkCommands = (editor) =>
     // the Markdown or HTML value
     editor.registerNodeTransform(LinkNode, (node) => {
       const url = node.getURL();
-      const syntax = getEditorSyntax();
+      const syntax = getLinkSyntax(getEditorSyntax());
       // A destination kept as written can be in angle brackets, which would hide the scheme
       const destination = url.replace(/^\s*<([^]*)>\s*$/, '$1');
 

@@ -2,6 +2,7 @@ import { $isAutoLinkNode as isAutoLinkNode, $isLinkNode as isLinkNode } from '@l
 import { LINK as LEXICAL_LINK } from '@lexical/markdown';
 import { $isLineBreakNode as isLineBreakNode, $isTextNode as isTextNode } from 'lexical';
 
+import { getLinkSyntax } from '../../syntaxes/link-syntax.js';
 import { unmaskSyntax } from '../markdown/custom-syntax/mask.js';
 import { joinSourceLines } from '../markdown/custom-syntax/source.js';
 import { findDestinationTokens, findSyntaxTokens } from '../markdown/custom-syntax/tokens.js';
@@ -242,7 +243,7 @@ const EXPORTED_TITLE_REGEX = / "(?:[^"\\]|\\[^])*"\)$/;
  * @returns {string} Link.
  */
 const restoreTitle = (markdown, node) => {
-  const syntax = getEditorSyntax();
+  const syntax = getLinkSyntax(getEditorSyntax());
   const title = node.getTitle();
 
   if (!title) {
@@ -273,7 +274,7 @@ const isInTableCell = (node) =>
  * @returns {string | undefined} Markdown, or `undefined` if the URL has no syntax.
  */
 const exportLinkWithSyntax = (node, exportChildren) => {
-  const syntax = getEditorSyntax();
+  const syntax = getLinkSyntax(getEditorSyntax());
   const url = node.getURL();
 
   if (!syntax || isAutoLinkNode(node) || !syntax.readsLinkDestinations) {

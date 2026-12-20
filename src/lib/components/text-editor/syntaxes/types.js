@@ -15,12 +15,16 @@
  * isStatement?: (source: string) => boolean,
  * hasBraceExpressions?: boolean,
  * hasInertLinks?: boolean,
+ * keptEscapes?: string,
+ * linkSyntax?: TextEditorSyntax | undefined,
  * }} BuiltinSyntax
  * `escape` is also given the text node. `needsEscape` checks if a text has anything for `escape`,
  * and `isStatement` if a source is a statement without reading its tokens. With
  * `hasBraceExpressions`, an expression right after another piece of syntax makes the line a
  * paragraph. With
- * `hasInertLinks`, nothing in a link URL or title is run.
+ * `hasInertLinks`, nothing in a link URL or title is run. The backslash escapes of the characters
+ * in `keptEscapes` are kept as written, though the backslash isn’t shown. With
+ * `linkSyntax`, only that syntax counts in a link URL or title; see `getLinkSyntax()`.
  */
 
 export {};

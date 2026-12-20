@@ -2,6 +2,7 @@
  * Finding the syntax of a template language, like MDX, in Markdown.
  */
 
+import { getLinkSyntax } from '../../../syntaxes/link-syntax.js';
 import { getCodeBlocks, splitLines } from '../code-blocks.js';
 import {
   ATX_HEADING_MARKER,
@@ -9,6 +10,7 @@ import {
   LIST_MARKER,
   MARKER_END,
   matchAt,
+  matchCodeSpan,
   THEMATIC_BREAK,
 } from '../syntax.js';
 
@@ -22,7 +24,7 @@ import {
  * Regular expression to match the destination of a link, including the bracket before it.
  * @see https://spec.commonmark.org/0.31.2/#link-destination
  */
-const LINK_DESTINATION_REGEX =
+export const LINK_DESTINATION_REGEX =
   /\]\([ \t]*(?:<(?:[^<>\\\n]|\\.)*>(?=[ \t)])|(?:[^\s()<\\]|\\.|\([^\s()]*\))+)/y;
 
 /**
@@ -235,17 +237,9 @@ const skipMarkdownSyntax = (text, index, isLineStart, skipsDestinations, keepsLi
   }
 
   if (char === '`') {
-    const [{ length }] = /** @type {RegExpExecArray} */ (matchAt(/`+/y, text, index));
+    const { runLength, span } = matchCodeSpan(text, index);
 
-    // A code span ends within the same paragraph
-    const [codeSpan] =
-      matchAt(
-        new RegExp(`\`{${length}}(?:(?!\\n[ \\t]*\\n)[^])*?(?<!\`)\`{${length}}(?!\`)`, 'y'),
-        text,
-        index,
-      ) ?? [];
-
-    return index + (codeSpan?.length ?? length);
+    return index + (span?.length ?? runLength);
   }
 
   const destination =
@@ -287,6 +281,7 @@ const readLinkDestination = (text, index, syntax, readTokenAt) => {
   /** @type {TextEditorSyntaxToken[]} */
   const tokens = [];
   const start = index + opening.length;
+  const linkCharacters = getLinkSyntax(syntax)?.startCharacters ?? '';
   let position = start;
   // Depth of the parentheses in a destination without angle brackets
   let depth = 0;
@@ -297,7 +292,7 @@ const readLinkDestination = (text, index, syntax, readTokenAt) => {
     if (char === '\\') {
       position += 2;
     } else {
-      const token = syntax.startCharacters.includes(char) ? readTokenAt(position) : null;
+      const token = linkCharacters.includes(char) ? readTokenAt(position) : null;
 
       if (token === undefined) {
         return undefined;
@@ -470,6 +465,13 @@ export const findSyntaxTokens = (markdown, syntax) => {
       index = codeBlocks[codeBlockIndex].end;
       blockEnd = index;
       codeBlockIndex += 1;
+    } else if (
+      markdown[index] === '\\' &&
+      /** @type {BuiltinSyntax} */ (syntax).keptEscapes?.includes(markdown[index + 1] || ' ')
+    ) {
+      // An escape to be kept as written; see `EscapedCharNode`
+      tokens.push({ type: 'expression', start: index, end: index + 2 });
+      index += 2;
     } else if (isLineStart || scanCharacters.includes(markdown[index])) {
       const destination =
         syntax.readsLinkDestinations && markdown[index] === ']'
