@@ -53,11 +53,23 @@ describe('strings', () => {
       .sort();
 
   const referenceKeys = getKeyPaths(strings['en-US']);
+  /**
+   * Whether a locale is written along with `en-US`, so it has every string. The others are
+   * translated later, and fall back to English until then.
+   * @param {string} locale Locale code.
+   * @returns {boolean} Result.
+   */
+  const isMaintained = (locale) => locale.startsWith('en-') || locale === 'ja';
+  const otherLocales = Object.keys(strings).filter((locale) => locale !== 'en-US');
 
-  it.each(Object.keys(strings).filter((locale) => locale !== 'en-US'))(
-    'has the same keys in %s as in en-US',
+  it.each(otherLocales.filter(isMaintained))('has the same keys in %s as in en-US', (locale) => {
+    expect(getKeyPaths(strings[locale])).toEqual(referenceKeys);
+  });
+
+  it.each(otherLocales.filter((locale) => !isMaintained(locale)))(
+    'has no keys in %s that en-US lacks',
     (locale) => {
-      expect(getKeyPaths(strings[locale])).toEqual(referenceKeys);
+      expect(referenceKeys).toEqual(expect.arrayContaining(getKeyPaths(strings[locale])));
     },
   );
 });
