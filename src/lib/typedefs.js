@@ -752,6 +752,7 @@
  * @property {boolean} componentHasFocus Whether the focus is in an editor component within the
  * content, like a nested editor or a field of the component, rather than on the editor itself. The
  * toolbar is disabled meanwhile, as it would only apply to the editor itself.
+ * @property {boolean} fullscreen Whether the editor fills the whole page, shown as a modal dialog.
  * @property {string} controlId ID of the editable element currently shown: the Lexical root in the
  * rich text mode, or the `<textarea>` in the plain text mode.
  * @property {boolean} hasConverterError Whether there was an error while converting Markdown or

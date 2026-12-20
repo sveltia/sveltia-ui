@@ -44,6 +44,8 @@ export const createEditorStore = () => {
   /** @type {boolean} */
   let componentHasFocus = $state(false);
   /** @type {boolean} */
+  let fullscreen = $state(false);
+  /** @type {boolean} */
   let hasConverterError = $state(false);
   /** @type {boolean} */
   let showConverterError = $state(false);
@@ -194,6 +196,12 @@ export const createEditorStore = () => {
     },
     set componentHasFocus(newValue) {
       componentHasFocus = newValue;
+    },
+    get fullscreen() {
+      return fullscreen;
+    },
+    set fullscreen(newValue) {
+      fullscreen = newValue;
     },
     get useRichText() {
       return useRichText;

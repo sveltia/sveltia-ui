@@ -32,7 +32,7 @@ const DRAG_THRESHOLD = 4;
  * @returns {{ readonly dragging: boolean,
  * readonly dropLine: { top: number, left: number, width: number } | undefined,
  * press: (event: PointerEvent, key: string | null) => void, onClick: (event: MouseEvent) => void,
- * destroy: () => void }} Drag state.
+ * update: () => void, destroy: () => void }} Drag state.
  */
 export const createBlockDrag = ({
   getEditor,
@@ -258,6 +258,12 @@ export const createBlockDrag = ({
         suppressClick = false;
         event.preventDefault();
         event.stopPropagation();
+      }
+    },
+    /** Move the drop line, if a block is being dragged, as the content has moved under it. */
+    update: () => {
+      if (dragging) {
+        updateDropLine();
       }
     },
     /** Stop listening and following the pointer. */

@@ -125,6 +125,12 @@
   // reported as an unsafe mutation. See also `<FloatingLinkEditor>`.
 
   /**
+   * Selector for the dialogs the focus can be in. An editor is a `<dialog>` itself, which only
+   * counts as one while it’s in fullscreen mode, as a modal.
+   */
+  const DIALOG_SELECTOR = 'dialog:not(.text-editor), dialog.text-editor:modal';
+
+  /**
    * Check if the given element is a dialog other than the one the editor is in, if any, like a menu
    * opened from the toolbar of a nested editor, which is rendered outside the editor.
    * @param {Element | null} dialog Dialog element.
@@ -177,7 +183,7 @@
       untrack(() => {
         editorStore.componentHasFocus = node !== lexicalRoot;
       });
-    } else if (!(node instanceof Element && isOtherDialog(node.closest('dialog')))) {
+    } else if (!(node instanceof Element && isOtherDialog(node.closest(DIALOG_SELECTOR)))) {
       untrack(() => {
         editorStore.componentHasFocus = false;
       });

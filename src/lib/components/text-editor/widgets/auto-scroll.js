@@ -8,12 +8,13 @@ const SCROLL_ZONE = 48;
 const SCROLL_SPEED = 16;
 
 /**
- * Get the element that scrolls the given one, which is the page itself if no ancestor does.
+ * Get the element that scrolls the content of the given one: itself, like the rich text editor in
+ * fullscreen mode, or an ancestor. It’s the page itself if none does.
  * @param {Element | null | undefined} start Element.
  * @returns {Element} Scrolling element.
  */
 export const getScrollParent = (start) => {
-  let element = start?.parentElement;
+  let element = start;
 
   while (element) {
     const { overflowY } = getComputedStyle(element);

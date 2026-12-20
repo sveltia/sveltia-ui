@@ -640,7 +640,7 @@ describe('FloatingLinkEditor (in TextEditor)', () => {
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(getPopupInput());
     });
-    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(document.querySelector('dialog.modal[open]')).toBeNull();
     await userEvent.fill(getPopupInput(), 'https://example.org/');
     await userEvent.keyboard('{Enter}');
     await vi.waitFor(() => {
@@ -653,7 +653,7 @@ describe('FloatingLinkEditor (in TextEditor)', () => {
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(getPopupInput());
     });
-    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(document.querySelector('dialog.modal[open]')).toBeNull();
   });
 
   it('is not rendered when the editor is read-only or the link button is disabled', async () => {

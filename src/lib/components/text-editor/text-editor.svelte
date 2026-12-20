@@ -10,6 +10,7 @@
   import Toast from '../toast/toast.svelte';
   import { getEditorSetup } from './config.js';
   import { DEFAULT_BUTTON_TYPES } from './constants.js';
+  import { attachFullscreen } from './editing/fullscreen.svelte.js';
   import EmojiAutocomplete from './widgets/emoji-autocomplete.svelte';
   import FloatingLinkEditor from './widgets/floating-link-editor.svelte';
   import LexicalRoot from './lexical-root.svelte';
@@ -276,6 +277,33 @@
     await refocusEditor(editorStore);
   };
 
+  /** Whether the editor can fill the page. */
+  const canFullscreen = $derived(multiline && !minimal);
+
+  // An open non-modal `<dialog>` is just a box, until it’s shown as a modal in fullscreen mode.
+  // Until then, it’s an unnamed `group`, which screen readers pass over: Chromium ignores `none`
+  // and `presentation` on a dialog, and `generic` isn’t a role authors can set
+  const dialogAttrs = $derived.by(() => {
+    if (!editorStore.fullscreen) {
+      return { role: 'group', 'aria-label': undefined, 'aria-labelledby': undefined };
+    }
+
+    const { 'aria-label': label, 'aria-labelledby': labelledBy } = labelAttrs;
+
+    return {
+      role: undefined,
+      'aria-label': label ?? (labelledBy ? undefined : _('_sui.text_editor.text_editor')),
+      'aria-labelledby': labelledBy,
+    };
+  });
+
+  // Leave fullscreen mode if the editor is hidden or can’t fill the page any more
+  $effect(() => {
+    if (hidden || !canFullscreen) {
+      editorStore.fullscreen = false;
+    }
+  });
+
   syncEditorProps(editorStore, {
     /**
      * Pass the value to the editor.
@@ -301,9 +329,10 @@
   });
 </script>
 
-<div
+<dialog
   {...restProps}
-  role="none"
+  {...dialogAttrs}
+  open
   class="sui text-editor"
   class:flex
   class:single-line={!multiline}
@@ -311,8 +340,9 @@
   class:has-block-handle={hasBlockHandle}
   {hidden}
   style:--sui-text-editor-toolbar-height="{editorStore.toolbarHeight}px"
+  {@attach attachFullscreen(editorStore)}
 >
-  <TextEditorToolbar {disabled} {readonly} />
+  <TextEditorToolbar {disabled} {readonly} {canFullscreen} />
   <LexicalRoot
     {...labelAttrs}
     {dir}
@@ -352,7 +382,7 @@
   {#if setup.hasTable && editable}
     <TableCellMenuButton />
   {/if}
-</div>
+</dialog>
 
 {#if editorStore.showConverterError}
   <Toast bind:show={editorStore.showConverterError}>
@@ -366,11 +396,102 @@
   .text-editor {
     // The button on the selected table cell is positioned against this
     position: relative;
+    // Undo the default styles of a `<dialog>`
+    inset: auto;
     margin: var(--sui-focus-ring-width);
+    border: 0;
+    padding: 0;
     width: calc(100% - var(--sui-focus-ring-width) * 2);
+    height: auto;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    color: inherit;
+    background: transparent;
 
-    &.flex:not([hidden]) {
+    // Not in fullscreen mode, where the editor is a flex container, so the content can be scrolled
+    &.flex:not([hidden], :modal) {
       display: block; // Avoid Tailwind .flex class collisions
+    }
+
+    // Fill the page. The toolbar stays where it is, and only the content scrolls
+    &:modal {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      // Override the styles an app gives the editor on the page, like negative margins
+      margin: 0 !important;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+        env(safe-area-inset-left);
+      width: 100dvw !important;
+      height: 100dvh;
+      max-width: none;
+      max-height: none;
+      overflow: hidden;
+      color: var(--sui-color-text);
+      background-color: var(--sui-color-background);
+      --sui-text-editor-toolbar-top: 0px;
+      // Keep a comfortable line length
+      --sui-text-editor-fullscreen-padding: max(16px, calc((100% - 960px) / 2));
+
+      &::backdrop {
+        background: transparent;
+      }
+
+      :global {
+        > .wrapper > [role='toolbar'] {
+          position: relative;
+          border-width: 0 0 1px;
+          border-radius: 0;
+        }
+
+        > .lexical-root,
+        > .text-area:not([hidden]) {
+          flex: 1;
+          min-height: 0;
+        }
+
+        // The text box of either mode, which fills the rest of the page
+        > .lexical-root,
+        > .text-area:not([hidden]) > :is(textarea, .clone) {
+          overflow: auto;
+          border-width: 0;
+          border-radius: 0 !important;
+          // The editor is all there is on the page, so it needs no focus ring
+          outline: 0;
+          padding-block: 24px;
+          padding-inline: var(--sui-text-editor-fullscreen-padding);
+        }
+
+        > .lexical-root {
+          // A focused element gets a `z-index`, which applies to a flex item, and would hide the
+          // button on the selected table cell behind the editor
+          z-index: auto;
+          // This is the scroll container of nested editors, so their sticky toolbars stick to its
+          // top
+          --sui-text-editor-inner-toolbar-top: 0px;
+        }
+
+        > .text-area:not([hidden]) {
+          grid-template-rows: minmax(0, 1fr);
+
+          > :is(textarea, .clone) {
+            height: 100%;
+            max-height: none;
+            min-height: 0;
+            resize: none;
+            // Reserve the room for the scrollbar, so the highlighted clone wraps the lines at the
+            // same place
+            scrollbar-gutter: stable;
+          }
+        }
+      }
+    }
+
+    // A nested editor can’t fill the page on its own; the outer one can
+    :global(.sui.text-editor .fullscreen-toggle) {
+      display: none;
     }
 
     // The rules below only apply to the editor’s own boxes, not to those of the editors and fields
@@ -391,11 +512,20 @@
       padding-inline-start: 32px;
     }
 
+    &.has-block-handle:modal > :global(.lexical-root) {
+      padding-inline-start: max(32px, var(--sui-text-editor-fullscreen-padding));
+    }
+
     // Keep a block moved with the keyboard out from under the sticky toolbar
     &.has-block-handle > :global(.lexical-root > *) {
       scroll-margin-top: calc(
         var(--sui-text-editor-toolbar-top, 0px) + var(--sui-text-editor-toolbar-height, 0px)
       );
+    }
+
+    // The toolbar doesn’t cover anything in fullscreen mode
+    &.has-block-handle:modal > :global(.lexical-root > *) {
+      scroll-margin-top: 0;
     }
 
     &.minimal {

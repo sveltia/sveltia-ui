@@ -377,7 +377,7 @@
         transform: scale(100%) !important;
       }
 
-      :global(dialog:not(.open)) & {
+      :global(dialog:where(.modal):not(.open)) & {
         transform: scale(90%);
       }
 
@@ -397,7 +397,7 @@
       transform: translateY(2px);
     }
 
-    :global(dialog:not(.open)) & {
+    :global(dialog:where(.modal):not(.open)) & {
       transition-duration: 300ms;
       opacity: 0;
       transform: translateY(-8px);

@@ -8,6 +8,7 @@
   import { getAccessibleName } from '../../services/label.js';
 
   /**
+   * @import { Snippet } from 'svelte';
    * @import { ContainerProps, WidgetStateProps } from '#lib/typedefs.js';
    */
 
@@ -20,6 +21,8 @@
    * another column for a vertical toolbar, rather than let them overflow. The toolbar then grows to
    * hold them.
    * @property {string} [ariaLabel] The `aria-label` attribute on the wrapper element.
+   * @property {Snippet} [trailingContent] Content placed after the primary content, which stays
+   * usable while the toolbar is disabled.
    */
 
   /**
@@ -35,6 +38,7 @@
     wrap = false,
     ariaLabel = undefined,
     children,
+    trailingContent,
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
@@ -53,6 +57,7 @@
   <div role="none" class="inner" inert={disabled}>
     {@render children?.()}
   </div>
+  {@render trailingContent?.()}
 </div>
 
 <style lang="scss">

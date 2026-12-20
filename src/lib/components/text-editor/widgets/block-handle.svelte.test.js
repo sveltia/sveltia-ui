@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
 import TextEditor from '../text-editor.svelte';
 import { createTestComponent } from '../../../test-utils/editor.js';
+import { firePointer } from '../../../test-utils/pointer.js';
 
 const VALUE = 'Alpha\n\nBravo\n\nCharlie';
 
@@ -43,30 +44,6 @@ const renderEditor = async (props = {}) => {
  */
 const getBlock = (root, text) =>
   /** @type {HTMLElement} */ ([...root.children].find((element) => element.textContent === text));
-
-/**
- * Dispatch a pointer event at the middle of the given element, or at the given position.
- * @param {Element} target Element.
- * @param {string} type Event type.
- * @param {PointerEventInit} [init] Event options.
- */
-const firePointer = (target, type, init = {}) => {
-  const { left, top, width, height } = target.getBoundingClientRect();
-
-  target.dispatchEvent(
-    new PointerEvent(type, {
-      bubbles: true,
-      composed: true,
-      pointerId: 1,
-      pointerType: 'mouse',
-      button: 0,
-      buttons: type === 'pointerup' ? 0 : 1,
-      clientX: left + width / 2,
-      clientY: top + height / 2,
-      ...init,
-    }),
-  );
-};
 
 /**
  * Hover the given block, and wait for the handle.

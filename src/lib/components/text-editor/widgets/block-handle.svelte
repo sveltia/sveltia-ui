@@ -30,7 +30,7 @@
   import { registerBlockShortcuts } from '../editing/block-shortcuts.js';
   import { mergeUnregisters } from '../utils.js';
   import { createBlockDrag } from './block-drag.svelte.js';
-  import { getBlockRects, getRectIn } from './block-rects.js';
+  import { getBlockRects, getHandlePosition, getRectIn } from './block-rects.js';
 
   /**
    * @import { TextEditorStore } from '#lib/typedefs.js';
@@ -93,19 +93,19 @@
       return;
     }
 
-    const blockRect = getRectIn(wrapper, block);
-    const rootRect = getRectIn(wrapper, root);
-    const rtl = getComputedStyle(root).direction === 'rtl';
-    const lineHeight = Number.parseFloat(getComputedStyle(block).lineHeight) || 24;
-    // Measure the button, whose height the style sheet sets. It has none while the handle is hidden
-    const height = container?.querySelector('button')?.offsetHeight || 24;
-    const offset = Math.max(Math.min(lineHeight, blockRect.height) - height, 0) / 2;
+    const rootStyle = getComputedStyle(root);
+    const rtl = rootStyle.direction === 'rtl';
 
-    position = {
-      top: blockRect.top + offset,
-      left: rtl ? rootRect.right - 4 : rootRect.left + 4,
+    position = getHandlePosition({
+      blockRect: getRectIn(wrapper, block),
+      rootRect: getRectIn(wrapper, root),
+      lineHeight: Number.parseFloat(getComputedStyle(block).lineHeight) || 24,
+      // Measure the button, whose height the style sheet sets. It has none while the handle is
+      // hidden
+      height: container?.querySelector('button')?.offsetHeight || 24,
+      padding: Number.parseFloat(rtl ? rootStyle.paddingRight : rootStyle.paddingLeft),
       rtl,
-    };
+    });
   };
 
   /**
@@ -178,9 +178,27 @@
    */
   const moveBy = (step) => {
     if (key) {
-      heldKey = key;
+      const blockKey = key;
+
+      heldKey = blockKey;
       // Moving down, the gap is the one after the next block
-      move(key, step < 0 ? index - 1 : index + 2);
+      move(blockKey, step < 0 ? index - 1 : index + 2);
+
+      // In fullscreen mode, the handle is hidden along with a block moved out of view, which would
+      // also drop the focus
+      if (editorStore.fullscreen) {
+        const block = editorStore.editor?.getElementByKey(blockKey);
+        const root = getRootElement();
+
+        if (block && root) {
+          // A block taller than the view is scrolled to its start, where the handle is
+          block.scrollIntoView({
+            block: block.offsetHeight > root.clientHeight ? 'start' : 'nearest',
+            behavior: 'instant',
+          });
+          reposition();
+        }
+      }
     }
   };
 
@@ -282,9 +300,18 @@
 
         resizeObserver.observe(root);
 
-        return () => {
-          resizeObserver.disconnect();
+        // Follow the block when the content is scrolled, as it is in fullscreen mode
+        /**
+         * Follow the content with the handle, and the drop line while a block is dragged.
+         */
+        const onScroll = () => {
+          reposition();
+          drag.update();
         };
+
+        return mergeUnregisters(on(root, 'scroll', onScroll, { capture: true }), () => {
+          resizeObserver.disconnect();
+        });
       }),
       on(wrapper, 'pointermove', onWrapperPointerMove),
       on(wrapper, 'pointerleave', () => {

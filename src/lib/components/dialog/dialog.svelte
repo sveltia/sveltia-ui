@@ -379,7 +379,7 @@
       transform: scale(100%);
     }
 
-    :global(dialog:not(.open)) & {
+    :global(dialog:where(.modal):not(.open)) & {
       transition-duration: 300ms;
       transform: scale(90%);
     }

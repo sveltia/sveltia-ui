@@ -371,7 +371,7 @@
       transform: translateX(0%);
     }
 
-    :global(dialog:not(.open)) & {
+    :global(dialog:where(.modal):not(.open)) & {
       transition-duration: 300ms;
     }
 
@@ -385,7 +385,7 @@
         inset-inline-end: 100%;
       }
 
-      :global(dialog:not(.open)) & {
+      :global(dialog:where(.modal):not(.open)) & {
         &:dir(ltr) {
           transform: translateX(105%);
         }
@@ -406,7 +406,7 @@
         inset-inline-start: 100%;
       }
 
-      :global(dialog:not(.open)) & {
+      :global(dialog:where(.modal):not(.open)) & {
         &:dir(ltr) {
           transform: translateX(-105%);
         }
@@ -450,7 +450,7 @@
         inset-inline-end: 0;
       }
 
-      :global(dialog:not(.open)) & {
+      :global(dialog:where(.modal):not(.open)) & {
         transform: translateY(-105%);
       }
     }
@@ -465,7 +465,7 @@
         inset-inline-end: 0;
       }
 
-      :global(dialog:not(.open)) & {
+      :global(dialog:where(.modal):not(.open)) & {
         transform: translateY(105%);
       }
     }

@@ -12,6 +12,7 @@
    * @property {boolean} [disabled] Whether to disable the widget. An alias of the `aria-disabled`
    * attribute.
    * @property {Snippet} [children] Primary slot content.
+   * @property {Snippet} [trailingContent] Content that stays usable while the toolbar is disabled.
    */
 
   /**
@@ -21,6 +22,7 @@
     /* eslint-disable prefer-const */
     disabled = false,
     children,
+    trailingContent = undefined,
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
@@ -49,7 +51,7 @@
 </script>
 
 <div role="none" class="wrapper">
-  <Toolbar {...restProps} {disabled} {@attach observeHeight}>
+  <Toolbar {...restProps} {disabled} {trailingContent} {@attach observeHeight}>
     {@render children?.()}
   </Toolbar>
 </div>
@@ -97,6 +99,13 @@
       .sui.button {
         flex: none;
         margin: 0 !important;
+      }
+
+      // Usable while the rest of the toolbar is disabled, which the global styles of a disabled
+      // element’s descendants would otherwise prevent
+      [role='toolbar'] > .sui.button.fullscreen-toggle:not(:disabled, [aria-disabled='true']) {
+        cursor: pointer;
+        pointer-events: auto;
       }
 
       .sui.button-group {

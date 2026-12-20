@@ -51,3 +51,27 @@ export const allowSyntheticPointerCapture = () => {
   Element.prototype.setPointerCapture = wrap(setPointerCapture);
   Element.prototype.releasePointerCapture = wrap(releasePointerCapture);
 };
+
+/**
+ * Dispatch a mouse pointer event at the middle of the given element, or at the given position.
+ * @param {Element} target Element.
+ * @param {string} type Event type.
+ * @param {PointerEventInit} [init] Event options.
+ */
+export const firePointer = (target, type, init = {}) => {
+  const { left, top, width, height } = target.getBoundingClientRect();
+
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      composed: true,
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      buttons: type === 'pointerup' ? 0 : 1,
+      clientX: left + width / 2,
+      clientY: top + height / 2,
+      ...init,
+    }),
+  );
+};

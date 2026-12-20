@@ -46,6 +46,8 @@
    * attribute.
    * @property {boolean} [readonly] Whether to make the widget read-only. An alias of the
    * `aria-readonly` attribute.
+   * @property {boolean} [canFullscreen] Whether to show the button to fill the page with the
+   * editor.
    */
 
   /**
@@ -55,6 +57,7 @@
     /* eslint-disable prefer-const */
     disabled = false,
     readonly = false,
+    canFullscreen = false,
     /* eslint-enable prefer-const */
   } = $props();
 
@@ -288,4 +291,24 @@
       {/snippet}
     </Button>
   {/if}
+  {#snippet trailingContent()}
+    <!-- Outside the inert content, so fullscreen can always be exited -->
+    {#if canFullscreen}
+      <Button
+        iconic
+        class="fullscreen-toggle"
+        disabled={disabled && !editorStore.fullscreen}
+        aria-label={_(
+          `_sui.text_editor.${editorStore.fullscreen ? 'exit_fullscreen' : 'enter_fullscreen'}`,
+        )}
+        onclick={() => {
+          editorStore.fullscreen = !editorStore.fullscreen;
+        }}
+      >
+        {#snippet startIcon()}
+          <Icon name={editorStore.fullscreen ? 'close' : 'fullscreen'} />
+        {/snippet}
+      </Button>
+    {/if}
+  {/snippet}
 </ToolbarWrapper>
