@@ -38,6 +38,20 @@
    * @import { TextEditorStore } from '#lib/typedefs.js';
    */
 
+  /**
+   * @typedef {object} Props
+   * @property {boolean} [inMenu] Whether the item is in a toolbar menu. No button is rendered
+   * then, but the component stays mounted for its keyboard shortcut and dialog, and the menu calls
+   * {@link activate}.
+   */
+
+  /** @type {Props} */
+  let {
+    /* eslint-disable prefer-const */
+    inMenu = false,
+    /* eslint-enable prefer-const */
+  } = $props();
+
   const id = $props.id();
 
   /**
@@ -119,6 +133,13 @@
     }
 
     createLink();
+  };
+
+  /**
+   * Edit or insert a link, as clicking the button does.
+   */
+  export const activate = () => {
+    onButtonClick();
   };
 
   /**
@@ -241,19 +262,21 @@
   });
 </script>
 
-<Button
-  iconic
-  aria-label={_(`_sui.text_editor.${AVAILABLE_BUTTONS[type].labelKey}`)}
-  aria-controls={editorStore.controlId}
-  pressed={selectionTypeMatches && editorStore.useRichText}
-  onclick={() => {
-    onButtonClick();
-  }}
->
-  {#snippet startIcon()}
-    <Icon name={AVAILABLE_BUTTONS[type].icon} />
-  {/snippet}
-</Button>
+{#if !inMenu}
+  <Button
+    iconic
+    aria-label={_(`_sui.text_editor.${AVAILABLE_BUTTONS[type].labelKey}`)}
+    aria-controls={editorStore.controlId}
+    pressed={selectionTypeMatches && editorStore.useRichText}
+    onclick={() => {
+      onButtonClick();
+    }}
+  >
+    {#snippet startIcon()}
+      <Icon name={AVAILABLE_BUTTONS[type].icon} />
+    {/snippet}
+  </Button>
+{/if}
 
 <Dialog
   title={_('_sui.text_editor.insert_link')}

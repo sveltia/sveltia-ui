@@ -5,13 +5,21 @@ import {
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import EditorFixture from '../editor-fixture.test.svelte';
-import InsertMenuButton from './insert-menu-button.svelte';
+import ToolbarMenuButton from './toolbar-menu-button.svelte';
 import { createTestComponent, getEditorStore } from '../../../test-utils/editor.js';
 
 /**
  * @import { ComponentProps } from 'svelte';
  * @import { TextEditorComponent, TextEditorStore } from '#lib/typedefs.js';
  */
+
+/**
+ * Wrap the components as menu entries.
+ * @param {TextEditorComponent[]} list Components.
+ * @returns {import('./menus.js').ToolbarMenuEntry[]} Entries.
+ */
+const toEntries = (list) =>
+  list.map((component) => ({ id: component.id, type: 'component', component }));
 
 /** @type {TextEditorComponent[]} */
 const components = [
@@ -44,8 +52,8 @@ it('lists the components in a menu and inserts the chosen one', async () => {
   /** @type {ComponentProps<typeof EditorFixture>} */
   const props = $state({
     store: undefined,
-    component: InsertMenuButton,
-    componentProps: { components },
+    component: ToolbarMenuButton,
+    componentProps: { label: 'Insert', entries: toEntries(components) },
   });
 
   const screen = await render(EditorFixture, props);
@@ -76,11 +84,12 @@ it('inserts the chosen component’s Markdown in plain text mode', async () => {
   /** @type {ComponentProps<typeof EditorFixture>} */
   const props = $state({
     store: undefined,
-    component: InsertMenuButton,
+    component: ToolbarMenuButton,
     componentProps: {
-      components: [
+      label: 'Insert',
+      entries: toEntries([
         createTestComponent({ id: 'badge', label: 'Badge', markdown: '[badge]', inline: true }),
-      ],
+      ]),
     },
     withTextArea: true,
   });

@@ -35,12 +35,16 @@
    * @typedef {object} Props
    * @property {boolean} [disabled] Whether to disable the button, like when the caret is already in
    * a table, as tables can’t be nested.
+   * @property {boolean} [inMenu] Whether the item is in a toolbar menu. No button is rendered
+   * then, but the component stays mounted for its keyboard shortcut and dialog, and the menu calls
+   * {@link activate}.
    */
 
   /** @type {Props} */
   let {
     /* eslint-disable prefer-const */
     disabled = false,
+    inMenu = false,
     /* eslint-enable prefer-const */
   } = $props();
 
@@ -73,6 +77,13 @@
     }
 
     openDialog = true;
+  };
+
+  /**
+   * Open the dialog, as clicking the button does.
+   */
+  export const activate = () => {
+    onButtonClick();
   };
 
   /**
@@ -136,19 +147,21 @@
   };
 </script>
 
-<Button
-  iconic
-  {disabled}
-  aria-label={_(`_sui.text_editor.${AVAILABLE_BUTTONS.table.labelKey}`)}
-  aria-controls={editorStore.controlId}
-  onclick={() => {
-    onButtonClick();
-  }}
->
-  {#snippet startIcon()}
-    <Icon name={AVAILABLE_BUTTONS.table.icon} />
-  {/snippet}
-</Button>
+{#if !inMenu}
+  <Button
+    iconic
+    {disabled}
+    aria-label={_(`_sui.text_editor.${AVAILABLE_BUTTONS.table.labelKey}`)}
+    aria-controls={editorStore.controlId}
+    onclick={() => {
+      onButtonClick();
+    }}
+  >
+    {#snippet startIcon()}
+      <Icon name={AVAILABLE_BUTTONS.table.icon} />
+    {/snippet}
+  </Button>
+{/if}
 
 <Dialog
   size="x-small"

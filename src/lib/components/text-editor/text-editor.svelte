@@ -28,6 +28,7 @@
    * TextEditorComponent,
    * TextEditorMode,
    * TextEditorNodeType,
+   * TextEditorToolbarMenu,
    * TextEditorValueFormat,
    * WidgetStateProps,
    * } from '#lib/typedefs.js';
@@ -57,6 +58,10 @@
    * @property {TextEditorNodeType[]} [buttons] Enabled buttons. All the inline and block level
    * buttons by default, except the HTML-only `underline`.
    * @property {TextEditorComponent[]} [components] Editor components.
+   * @property {TextEditorToolbarMenu[]} [menus] Custom menus on the toolbar, placed before the
+   * Insert menu in the given order. An item listed in a menu is moved there from its usual place.
+   * Only the enabled {@link buttons} and {@link components} can be listed; block buttons and
+   * `align` can’t be moved. Like the other options, it’s only read when the editor is created.
    * @property {boolean} [multiline] Whether the content can span multiple paragraphs and lines.
    * With `false`, the content is kept in a single paragraph: the Enter key does nothing, and the
    * paragraphs and lines of pasted or imported content are joined with spaces. Only the inline
@@ -90,6 +95,7 @@
     modes = ['rich-text', 'plain-text'],
     buttons = [...DEFAULT_BUTTON_TYPES],
     components = [],
+    menus = [],
     multiline = true,
     minimal = false,
     useMarkdownShortcuts = true,
@@ -133,6 +139,7 @@
     modes,
     enabledButtons: buttons,
     components,
+    menus,
     multiline,
     useMarkdownShortcuts,
     useEmojiAutocomplete,

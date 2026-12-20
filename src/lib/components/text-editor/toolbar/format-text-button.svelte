@@ -20,6 +20,9 @@
   /**
    * @typedef {object} Props
    * @property {TextEditorFormatType} type Button type.
+   * @property {boolean} [inMenu] Whether the item is in a toolbar menu. No button is rendered
+   * then, but the component stays mounted for its keyboard shortcut and dialog, and the menu calls
+   * {@link activate}.
    */
 
   /**
@@ -28,6 +31,7 @@
   let {
     /* eslint-disable prefer-const */
     type,
+    inMenu = false,
     /* eslint-enable prefer-const */
   } = $props();
 
@@ -69,6 +73,13 @@
       focus: 'before',
     });
 
+  /**
+   * Toggle the format, as clicking the button does.
+   */
+  export const activate = () => {
+    format();
+  };
+
   $effect(() => {
     const { textArea } = editorStore;
     const key = SHORTCUT_KEYS[type];
@@ -84,16 +95,18 @@
   });
 </script>
 
-<Button
-  iconic
-  aria-label={_(`_sui.text_editor.${AVAILABLE_BUTTONS[type].labelKey}`)}
-  aria-controls={editorStore.controlId}
-  pressed={selectionTypeMatches}
-  onclick={() => {
-    format();
-  }}
->
-  {#snippet startIcon()}
-    <Icon name={AVAILABLE_BUTTONS[type].icon} />
-  {/snippet}
-</Button>
+{#if !inMenu}
+  <Button
+    iconic
+    aria-label={_(`_sui.text_editor.${AVAILABLE_BUTTONS[type].labelKey}`)}
+    aria-controls={editorStore.controlId}
+    pressed={selectionTypeMatches}
+    onclick={() => {
+      format();
+    }}
+  >
+    {#snippet startIcon()}
+      <Icon name={AVAILABLE_BUTTONS[type].icon} />
+    {/snippet}
+  </Button>
+{/if}

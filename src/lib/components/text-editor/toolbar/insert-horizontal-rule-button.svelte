@@ -19,6 +19,19 @@
    * @import { TextEditorStore } from '#lib/typedefs.js';
    */
 
+  /**
+   * @typedef {object} Props
+   * @property {boolean} [inMenu] Whether the item is in a toolbar menu. No button is rendered
+   * then, but the component stays mounted, and the menu calls {@link activate}.
+   */
+
+  /** @type {Props} */
+  let {
+    /* eslint-disable prefer-const */
+    inMenu = false,
+    /* eslint-enable prefer-const */
+  } = $props();
+
   /** @type {TextEditorStore} */
   const editorStore = getContext('editorStore');
 
@@ -49,17 +62,26 @@
         });
       },
     });
+
+  /**
+   * Insert the horizontal rule, as clicking the button does.
+   */
+  export const activate = () => {
+    insert();
+  };
 </script>
 
-<Button
-  iconic
-  aria-label={_(`_sui.text_editor.${labelKey}`)}
-  aria-controls={editorStore.controlId}
-  onclick={() => {
-    insert();
-  }}
->
-  {#snippet startIcon()}
-    <Icon name={icon} />
-  {/snippet}
-</Button>
+{#if !inMenu}
+  <Button
+    iconic
+    aria-label={_(`_sui.text_editor.${labelKey}`)}
+    aria-controls={editorStore.controlId}
+    onclick={() => {
+      insert();
+    }}
+  >
+    {#snippet startIcon()}
+      <Icon name={icon} />
+    {/snippet}
+  </Button>
+{/if}

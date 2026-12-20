@@ -23,10 +23,11 @@
   import InsertHorizontalRuleButton from './insert-horizontal-rule-button.svelte';
   import InsertItemButton from './insert-item-button.svelte';
   import InsertLinkButton from './insert-link-button.svelte';
-  import InsertMenuButton from './insert-menu-button.svelte';
   import InsertTableButton from './insert-table-button.svelte';
+  import { arrangeToolbar } from './menus.js';
   import TableActionMenu from './table-action-menu.svelte';
   import ToggleBlockMenuItem from './toggle-block-menu-item.svelte';
+  import ToolbarMenuButton from './toolbar-menu-button.svelte';
   import ToolbarWrapper from './toolbar-wrapper.svelte';
 
   /**
@@ -35,6 +36,7 @@
    * TextEditorInlineType,
    * TextEditorStore,
    * } from '#lib/typedefs.js';
+   * @import { ToolbarMenuEntry } from './menus.js';
    * @import { NormalizedEditorConfig } from '../config.js';
    */
 
@@ -114,17 +116,6 @@
       ? editorStore.config.components.filter(isInlineComponent)
       : editorStore.config.components,
   );
-  const buttons = $derived(components.filter(({ trigger = 'menuitem' }) => trigger === 'button'));
-  const menuitems = $derived(
-    components.filter(({ trigger = 'menuitem' }) => trigger === 'menuitem'),
-  );
-  /**
-   * Whether any of the buttons to insert a table, a horizontal rule or an editor component is
-   * shown.
-   */
-  const hasInsertButtons = $derived(
-    hasTable || (!inMarkdownTable && hasHorizontalRule) || components.length > 0,
-  );
   /**
    * Whether the block level styles are available.
    */
@@ -144,6 +135,27 @@
       ),
     ),
   );
+
+  /** Where the items go: on the toolbar itself, or in a custom menu or the Insert menu. */
+  const layout = $derived(
+    arrangeToolbar({
+      menus: editorStore.config.menus ?? [],
+      inlineButtons: canFormat ? inlineLevelButtons : [],
+      hasTable,
+      hasHorizontalRule: hasHorizontalRule && !inMarkdownTable,
+      components,
+    }),
+  );
+  /** @type {Record<string, { activate: () => void }>} */
+  const actionComponents = $state({});
+
+  /**
+   * Run the action of the button moved into a menu.
+   * @param {ToolbarMenuEntry} entry Menu item.
+   */
+  const runMenuAction = ({ id }) => {
+    actionComponents[id]?.activate();
+  };
 </script>
 
 <!-- Disabled while an editor component has focus, as the buttons only apply to this editor -->
@@ -175,6 +187,17 @@
     <Divider orientation="vertical" />
     <CodeLanguageSwitcher />
   {:else if canFormat}
+    {#each layout.menuActions as entry (entry.id)}
+      {#if entry.type === 'link'}
+        <InsertLinkButton inMenu bind:this={actionComponents[entry.id]} />
+      {:else if entry.type === 'table'}
+        <InsertTableButton inMenu bind:this={actionComponents[entry.id]} />
+      {:else if entry.type === 'horizontal-rule'}
+        <InsertHorizontalRuleButton inMenu bind:this={actionComponents[entry.id]} />
+      {:else if entry.type === 'format'}
+        <FormatTextButton type={entry.format} inMenu bind:this={actionComponents[entry.id]} />
+      {/if}
+    {/each}
     {#if hasTable && tableCellKey}
       {#if canChangeBlock && blockLevelButtons.length > 1}
         <Divider orientation="vertical" />
@@ -191,10 +214,10 @@
         {/snippet}
       </MenuButton>
     {/if}
-    {#if inlineLevelButtons.length}
+    {#if layout.inlineButtons.length}
       <Divider orientation="vertical" />
       <ButtonGroup>
-        {#each inlineLevelButtons as type (type)}
+        {#each layout.inlineButtons as type (type)}
           {#if type === 'link'}
             <InsertLinkButton />
           {:else}
@@ -207,20 +230,36 @@
       <Divider orientation="vertical" />
       <AlignMenuButton />
     {/if}
-    {#if hasInsertButtons}
+    {#if layout.hasInsertItems}
       <Divider orientation="vertical" />
-      {#if hasTable}
+      {#if layout.showTableButton}
         <!-- Tables can’t be nested -->
         <InsertTableButton disabled={!!tableCellKey} />
       {/if}
-      {#if hasHorizontalRule && !inMarkdownTable}
+      {#if layout.showHorizontalRuleButton}
         <InsertHorizontalRuleButton />
       {/if}
-      {#each buttons as button (button.id)}
+      {#each layout.buttonComponents as button (button.id)}
         <InsertItemButton component={button} />
       {/each}
-      {#if menuitems.length}
-        <InsertMenuButton components={menuitems} />
+      {#each layout.menus as { label, icon, entries }, index (index)}
+        <ToolbarMenuButton
+          {label}
+          {icon}
+          {entries}
+          disableTable={!!tableCellKey}
+          onAction={runMenuAction}
+        />
+      {/each}
+      {#if layout.insertMenuComponents.length}
+        <ToolbarMenuButton
+          label={_('_sui.insert')}
+          entries={layout.insertMenuComponents.map((component) => ({
+            id: component.id,
+            type: 'component',
+            component,
+          }))}
+        />
       {/if}
     {/if}
   {/if}

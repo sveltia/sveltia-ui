@@ -451,6 +451,15 @@
  */
 
 /**
+ * A custom menu on the text editor toolbar.
+ * @typedef {object} TextEditorToolbarMenu
+ * @property {string} label Menu button label.
+ * @property {string} [icon] Material Symbols icon name, shown on the button in place of the label.
+ * @property {string[]} items Items in the menu: inline button types like `strikethrough` and
+ * `link`, `table`, `horizontal-rule` and editor component IDs.
+ */
+
+/**
  * A link destination suggested while the user enters the URL of a link in the text editor.
  * @typedef {object} LinkSuggestion
  * @property {string} label Name of the destination, such as a page title.
@@ -463,6 +472,7 @@
  * @property {TextEditorNodeType[]} enabledButtons Enabled buttons for the
  * editor.
  * @property {TextEditorComponent[]} components Editor components.
+ * @property {TextEditorToolbarMenu[]} [menus] Custom toolbar menus.
  * @property {boolean} useMarkdownShortcuts Whether to enable Markdown keyboard shortcuts in the
  * rich text editor.
  * @property {boolean} isCodeEditor Whether the editor is used as a code editor.
