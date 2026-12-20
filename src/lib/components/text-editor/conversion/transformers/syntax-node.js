@@ -150,6 +150,15 @@ export class SyntaxNode extends TextNode {
   }
 
   /**
+   * The name {@link isStatement} had when only MDX had statements.
+   * @returns {boolean} Result.
+   * @deprecated Use {@link isStatement}.
+   */
+  isEsm() {
+    return this.isStatement();
+  }
+
+  /**
    * Get the kind of a tag that has a counterpart.
    * @returns {'open' | 'close' | undefined} Kind, or `undefined` for any other syntax.
    */
