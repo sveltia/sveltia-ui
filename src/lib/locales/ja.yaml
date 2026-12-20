@@ -168,6 +168,8 @@ text_editor:
   delete_table: 表を削除
   # Horizontal rule button aria-label
   insert_horizontal_rule: 水平線を挿入
+  # Equation button aria-label
+  insert_equation: 数式を挿入
   # Alignment menu button and menu aria-labels
   alignment_options: 配置のオプション
   show_alignment_options: 配置のオプションを表示

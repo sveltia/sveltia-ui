@@ -14,7 +14,7 @@
 /**
  * An item of a toolbar menu.
  * @typedef {{ id: string, type: 'format', format: TextEditorFormatType } |
- * { id: string, type: 'link' | 'table' | 'horizontal-rule' } |
+ * { id: string, type: 'link' | 'table' | 'horizontal-rule' | 'math' } |
  * { id: string, type: 'component', component: TextEditorComponent }} ToolbarMenuEntry
  */
 
@@ -28,14 +28,15 @@
 
 /**
  * Resolve the items of the custom toolbar menus, keeping only those that are currently available.
- * A menu can hold the inline formatting buttons, `link`, `table`, `horizontal-rule` and editor
- * components; any other ID, such as a block type, is ignored. An item listed more than once goes in
- * the first menu that lists it, and a menu with no available item is left out.
+ * A menu can hold the inline formatting buttons, `link`, `table`, `horizontal-rule`, `math` and
+ * editor components; any other ID, such as a block type, is ignored. An item listed more than once
+ * goes in the first menu that lists it, and a menu with no available item is left out.
  * @param {object} args Arguments.
  * @param {TextEditorToolbarMenu[]} args.menus Menu definitions.
  * @param {TextEditorInlineType[]} args.inlineButtons Inline buttons available now.
  * @param {boolean} args.hasTable Whether a table can be inserted.
  * @param {boolean} args.hasHorizontalRule Whether a horizontal rule can be inserted.
+ * @param {boolean} [args.hasMath] Whether an equation can be written.
  * @param {TextEditorComponent[]} args.components Editor components available now.
  * @returns {{ menus: ResolvedToolbarMenu[], claimed: Set<string> }} Menus to show, and the IDs of
  * the items they hold, which are left out of their usual places.
@@ -45,6 +46,7 @@ export const resolveToolbarMenus = ({
   inlineButtons,
   hasTable,
   hasHorizontalRule,
+  hasMath = false,
   components,
 }) => {
   /** @type {Set<string>} */
@@ -64,6 +66,10 @@ export const resolveToolbarMenus = ({
 
     if ((id === 'table' && hasTable) || (id === 'horizontal-rule' && hasHorizontalRule)) {
       return { id, type: /** @type {'table' | 'horizontal-rule'} */ (id) };
+    }
+
+    if (id === 'math' && hasMath) {
+      return { id, type: 'math' };
     }
 
     const component = components.find((item) => item.id === id);
@@ -100,6 +106,7 @@ export const resolveToolbarMenus = ({
  * @property {TextEditorInlineType[]} inlineButtons Inline buttons shown on the toolbar itself.
  * @property {boolean} showTableButton Whether to show the Insert Table button.
  * @property {boolean} showHorizontalRuleButton Whether to show the Insert Horizontal Rule button.
+ * @property {boolean} showMathButton Whether to show the Insert Equation button.
  * @property {TextEditorComponent[]} buttonComponents Components shown as buttons.
  * @property {TextEditorComponent[]} insertMenuComponents Components in the Insert menu.
  * @property {boolean} hasInsertItems Whether any insert button or menu is shown.
@@ -112,7 +119,7 @@ export const resolveToolbarMenus = ({
  * @returns {ToolbarLayout} Layout.
  */
 export const arrangeToolbar = (args) => {
-  const { inlineButtons, hasTable, hasHorizontalRule, components } = args;
+  const { inlineButtons, hasTable, hasHorizontalRule, hasMath = false, components } = args;
   const { menus, claimed } = resolveToolbarMenus(args);
   const unclaimed = components.filter(({ id }) => !claimed.has(id));
   const buttonComponents = unclaimed.filter(({ trigger }) => trigger === 'button');
@@ -123,6 +130,7 @@ export const arrangeToolbar = (args) => {
 
   const showTableButton = hasTable && !claimed.has('table');
   const showHorizontalRuleButton = hasHorizontalRule && !claimed.has('horizontal-rule');
+  const showMathButton = hasMath && !claimed.has('math');
 
   return {
     menus,
@@ -130,11 +138,13 @@ export const arrangeToolbar = (args) => {
     inlineButtons: inlineButtons.filter((type) => !claimed.has(type)),
     showTableButton,
     showHorizontalRuleButton,
+    showMathButton,
     buttonComponents,
     insertMenuComponents,
     hasInsertItems:
       showTableButton ||
       showHorizontalRuleButton ||
+      showMathButton ||
       menus.length > 0 ||
       buttonComponents.length > 0 ||
       insertMenuComponents.length > 0,

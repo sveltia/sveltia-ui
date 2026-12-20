@@ -71,6 +71,25 @@ describe('resolveToolbarMenus', () => {
 });
 
 describe('arrangeToolbar', () => {
+  it('shows the equation button unless a menu has it', () => {
+    const args = {
+      inlineButtons: [],
+      hasTable: false,
+      hasHorizontalRule: false,
+      hasMath: true,
+      components: [],
+    };
+
+    expect(arrangeToolbar({ ...args, menus: [] })).toMatchObject({
+      showMathButton: true,
+      hasInsertItems: true,
+    });
+    expect(arrangeToolbar({ ...args, menus: [{ label: 'M', items: ['math'] }] })).toMatchObject({
+      showMathButton: false,
+      menuActions: [{ id: 'math', type: 'math' }],
+    });
+  });
+
   const button = /** @type {TextEditorComponent} */ (
     /** @type {unknown} */ ({ id: 'image', trigger: 'button' })
   );
@@ -84,6 +103,7 @@ describe('arrangeToolbar', () => {
       inlineButtons: ['bold', 'code', 'link'],
       showTableButton: true,
       showHorizontalRuleButton: true,
+      showMathButton: false,
       buttonComponents: [button],
       insertMenuComponents: [note],
       hasInsertItems: true,
@@ -101,6 +121,7 @@ describe('arrangeToolbar', () => {
       inlineButtons: ['code', 'link'],
       showTableButton: false,
       showHorizontalRuleButton: false,
+      showMathButton: false,
       buttonComponents: [],
       insertMenuComponents: [],
       hasInsertItems: true,

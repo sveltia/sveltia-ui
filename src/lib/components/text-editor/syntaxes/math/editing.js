@@ -15,7 +15,7 @@ import { EscapedCharNode } from '../../conversion/transformers/escaped-char-node
 import { getRawSyntax } from '../../conversion/transformers/raw-syntax.js';
 import { $isSyntaxNode as isSyntaxNode } from '../../conversion/transformers/syntax-node.js';
 import { mergeUnregisters } from '../../utils.js';
-import { readMathToken } from './token.js';
+import { isMathSource, readMathToken } from './token.js';
 
 /**
  * @import { LexicalEditor, LexicalNode } from 'lexical';
@@ -68,26 +68,10 @@ const $checkFollowingDigit = (node) => {
 };
 
 /**
- * Give math that can only be a block of its own, like one with a blank line in it, its own lines
- * when text is typed next to it, as it wouldn’t be read as math otherwise.
- * @param {LexicalNode | null} node Node.
+ * Put the given node on lines of its own, apart from any text next to it.
+ * @param {LexicalNode} node Node.
  */
-const $checkDisplayLine = (node) => {
-  if (!isSyntaxNode(node)) {
-    return;
-  }
-
-  const source = node.getTextContent();
-
-  if (
-    !source.startsWith('$$') ||
-    readMathToken(source, 0)?.end !== source.length ||
-    // It can be within a line of text
-    readMathToken(`a ${source} a`, 2)?.end === source.length + 2
-  ) {
-    return;
-  }
-
+export const $giveOwnLines = (node) => {
   /**
    * Check if the given node is text on the same line.
    * @param {LexicalNode | null} sibling Node.
@@ -103,6 +87,30 @@ const $checkDisplayLine = (node) => {
   if (isOnSameLine(node.getNextSibling())) {
     node.insertAfter(createLineBreakNode());
   }
+};
+
+/**
+ * Give math that can only be a block of its own, like one with a blank line in it, its own lines
+ * when text is typed next to it, as it wouldn’t be read as math otherwise.
+ * @param {LexicalNode | null} node Node.
+ */
+const $checkDisplayLine = (node) => {
+  if (!isSyntaxNode(node)) {
+    return;
+  }
+
+  const source = node.getTextContent();
+
+  if (
+    !source.startsWith('$$') ||
+    !isMathSource(source) ||
+    // It can be within a line of text
+    readMathToken(`a ${source} a`, 2)?.end === source.length + 2
+  ) {
+    return;
+  }
+
+  $giveOwnLines(node);
 };
 
 /**

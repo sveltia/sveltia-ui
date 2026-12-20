@@ -28,6 +28,7 @@
    * FormFieldStateProps,
    * LinkSuggestion,
    * TextEditorComponent,
+   * TextEditorMathRequest,
    * TextEditorMode,
    * TextEditorNodeType,
    * TextEditorToolbarMenu,
@@ -59,6 +60,13 @@
    * signs, `$…$` or `$$…$$`, to keep intact: it’s locked in the rich text mode and exported as it
    * was. As in Pandoc, amounts of money like `$5 and $10` are not math. An escaped `\$` stays
    * escaped.
+   * @property {(equation: TextEditorMathRequest) => Promise<string | undefined>} [editMath]
+   * Function that lets the user write or change an equation, like in a dialog, for use with `math`.
+   * It adds an Insert Equation button to the toolbar, and is also called when an equation in the
+   * rich text editor is clicked. Return the new source, delimiters included, like `$x^2$`, an empty
+   * string to remove the equation, or `undefined` to leave things as they are. The source is kept
+   * as is, so check that it’s read as math, like with `findSyntaxTokens` and `mathSyntax`. Like
+   * the other options, it’s only read when the editor is created.
    * @property {boolean} [pending] Whether the user has changed the rich text content, and the
    * editor has yet to update {@link value}, which it does a moment later. Bind it to wait for the
    * change before reading the value, for example to save it. Read-only.
@@ -102,6 +110,7 @@
     format = 'markdown',
     syntax = undefined,
     math = false,
+    editMath = undefined,
     flex = false,
     dir = undefined,
     modes = ['rich-text', 'plain-text'],
@@ -159,6 +168,7 @@
     format,
     syntax,
     math,
+    editMath,
   };
 
   setContext('editorStore', editorStore);

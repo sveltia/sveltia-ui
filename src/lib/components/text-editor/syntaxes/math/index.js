@@ -116,3 +116,8 @@ export const withMath = (base) => {
 
   return syntax;
 };
+
+/**
+ * Math in plain Markdown, to find it with `findSyntaxTokens()`, like for a preview.
+ */
+export const mathSyntax = withMath(undefined);

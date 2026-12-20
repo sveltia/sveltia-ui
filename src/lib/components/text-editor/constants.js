@@ -177,6 +177,11 @@ export const AVAILABLE_BUTTONS = {
     icon: 'horizontal_rule',
     inline: false,
   },
+  math: {
+    labelKey: 'insert_equation',
+    icon: 'function',
+    inline: false,
+  },
 };
 
 /**

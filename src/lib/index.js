@@ -89,6 +89,7 @@ export { IMPORT_UPDATE_TAG } from './components/text-editor/constants.js';
 export { getLineIndents } from './components/text-editor/conversion/markdown/line-indents.js';
 export { findSyntaxIssue } from './components/text-editor/conversion/markdown/custom-syntax/issues.js';
 export { findSyntaxTokens } from './components/text-editor/conversion/markdown/custom-syntax/tokens.js';
+export { mathSyntax } from './components/text-editor/syntaxes/math/index.js';
 export { mdxSyntax } from './components/text-editor/syntaxes/mdx/index.js';
 export { parseLiteral } from './components/text-editor/syntaxes/mdx/literals.js';
 export {

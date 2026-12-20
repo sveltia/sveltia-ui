@@ -7,6 +7,7 @@
   import { saveSelection } from './editing/selection.js';
   import { initEditor } from './core.js';
   import { mergeUnregisters } from './utils.js';
+  import { editClickedMath } from './syntaxes/math/dialog.js';
 
   /**
    * @import { ExportDetail } from './conversion/update.js';
@@ -105,6 +106,10 @@
   const onClick = (event) => {
     if (/** @type {HTMLElement} */ (event.target)?.closest('a')) {
       event.preventDefault();
+    }
+
+    if (!disabled && !readonly) {
+      editClickedMath(editorStore, event);
     }
   };
 

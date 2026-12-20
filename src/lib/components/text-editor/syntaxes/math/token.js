@@ -246,3 +246,10 @@ export const readMathToken = (text, start) => {
 
   return end === -1 ? null : { type: 'expression', start, end };
 };
+
+/**
+ * Check if the given source is an equation and nothing else.
+ * @param {string} source Source.
+ * @returns {boolean} Result.
+ */
+export const isMathSource = (source) => readMathToken(source, 0)?.end === source.length;

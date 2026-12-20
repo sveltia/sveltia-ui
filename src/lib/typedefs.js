@@ -604,6 +604,13 @@
  */
 
 /**
+ * @typedef {object} TextEditorMathRequest
+ * @property {string} source Source of the equation to change, delimiters included, or an empty
+ * string to write a new one.
+ * @property {string} selectedText Text selected where a new equation goes, which it replaces.
+ */
+
+/**
  * @typedef {object} TextEditorConfig
  * @property {TextEditorMode[]} modes Enabled modes.
  * @property {TextEditorNodeType[]} enabledButtons Enabled buttons for the
@@ -623,6 +630,8 @@
  * `TextEditorSyntax`. Ignored with the other formats.
  * @property {boolean} [math] Whether to keep the TeX math in the `markdown` or `mdx` value intact:
  * `$…$` and `$$…$$`. Ignored with the `html` format. Default: `false`.
+ * @property {(equation: TextEditorMathRequest) => Promise<string | undefined>} [editMath] Function
+ * that lets the user write or change an equation.
  * @property {boolean} [multiline] Whether the content can span multiple paragraphs and lines. With
  * `false`, it’s kept in a single paragraph without line breaks. Default: `true`.
  */

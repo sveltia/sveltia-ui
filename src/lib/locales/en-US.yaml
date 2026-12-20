@@ -168,6 +168,8 @@ text_editor:
   delete_table: Delete Table
   # Horizontal rule button aria-label
   insert_horizontal_rule: Insert Horizontal Rule
+  # Equation button aria-label
+  insert_equation: Insert Equation
   # Alignment menu button and menu aria-labels
   alignment_options: Alignment Options
   show_alignment_options: Show Alignment Options

@@ -23,6 +23,7 @@
   import InsertHorizontalRuleButton from './insert-horizontal-rule-button.svelte';
   import InsertItemButton from './insert-item-button.svelte';
   import InsertLinkButton from './insert-link-button.svelte';
+  import InsertMathButton from './insert-math-button.svelte';
   import InsertTableButton from './insert-table-button.svelte';
   import { arrangeToolbar } from './menus.js';
   import TableActionMenu from './table-action-menu.svelte';
@@ -92,7 +93,7 @@
   const canUseHtmlOnlyButtons = $derived(isHtml && editorStore.useRichText);
 
   // The store holds the configuration normalized
-  const { hasTable, hasHorizontalRule } = $derived(
+  const { hasTable, hasHorizontalRule, math } = $derived(
     getEditorSetup(/** @type {NormalizedEditorConfig} */ (editorStore.config)),
   );
   const canAlign = $derived(
@@ -146,6 +147,7 @@
       inlineButtons: canFormat ? inlineLevelButtons : [],
       hasTable,
       hasHorizontalRule: hasHorizontalRule && !inMarkdownTable,
+      hasMath: math && !!editorStore.config.editMath,
       components,
     }),
   );
@@ -197,6 +199,8 @@
         <InsertTableButton inMenu bind:this={actionComponents[entry.id]} />
       {:else if entry.type === 'horizontal-rule'}
         <InsertHorizontalRuleButton inMenu bind:this={actionComponents[entry.id]} />
+      {:else if entry.type === 'math'}
+        <InsertMathButton inMenu bind:this={actionComponents[entry.id]} />
       {:else if entry.type === 'format'}
         <FormatTextButton type={entry.format} inMenu bind:this={actionComponents[entry.id]} />
       {/if}
@@ -241,6 +245,9 @@
       {/if}
       {#if layout.showHorizontalRuleButton}
         <InsertHorizontalRuleButton />
+      {/if}
+      {#if layout.showMathButton}
+        <InsertMathButton />
       {/if}
       {#each layout.buttonComponents as button (button.id)}
         <InsertItemButton component={button} />
