@@ -78,7 +78,7 @@
     <Menu ariaLabel={label}>
       {#each entries as entry (entry.id)}
         {#if entry.type === 'component'}
-          {@const { component } = entry}
+          {const { component } = $derived(entry)}
           <MenuItem
             label={component.label}
             onclick={() => {
@@ -92,8 +92,8 @@
             {/snippet}
           </MenuItem>
         {:else}
-          {@const { labelKey, icon: itemIcon } = AVAILABLE_BUTTONS[entry.id]}
-          {@const itemLabel = _(`_sui.text_editor.${labelKey}`)}
+          {const { labelKey, icon: itemIcon } = $derived(AVAILABLE_BUTTONS[entry.id])}
+          {const itemLabel = $derived(_(`_sui.text_editor.${labelKey}`))}
           {#if entry.type === 'format' || entry.type === 'link'}
             <!--
               The menu checks the item chosen on its own, which is wrong if nothing was changed, so

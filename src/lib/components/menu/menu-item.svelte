@@ -140,7 +140,7 @@
     {/snippet}
     <!-- eslint-disable-next-line svelte/no-useless-children-snippet -->
     {#snippet children()}
-      <div role="none" class="content" class:label={!!label} dir={label ? labelDir : undefined}>
+      <div role="none" class={['content', { label: !!label }]} dir={label ? labelDir : undefined}>
         {#if label}
           {label}
         {:else}

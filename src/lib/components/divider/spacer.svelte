@@ -21,7 +21,7 @@
   } = $props();
 </script>
 
-<div {...restProps} role="none" class="sui spacer {className}" class:flex></div>
+<div {...restProps} role="none" class={['sui spacer', className, { flex }]}></div>
 
 <style lang="scss">
   .spacer {

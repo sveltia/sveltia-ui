@@ -228,9 +228,7 @@
     hidden={!open}
     role="none"
     {popover}
-    class="content {className} {contentType}"
-    class:touch
-    class:nested={!!parentDialogElement}
+    class={['content', className, contentType, { touch, nested: !!parentDialogElement }]}
     style:inset={popupInstance?.style.inset}
     style:z-index={popupInstance?.style.zIndex}
     style:min-width={popupInstance?.style.minWidth}

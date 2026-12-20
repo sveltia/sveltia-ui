@@ -77,12 +77,12 @@
 
 <div
   role="none"
-  class="sui {mask === 'type' ? 'password-input' : 'secret-input'} {className}"
-  class:flex
-  class:disabled
-  class:readonly
-  class:show={mask === 'css' && show}
-  class:has-label-above={!!labelAbove}
+  class={[
+    'sui',
+    mask === 'type' ? 'password-input' : 'secret-input',
+    className,
+    { flex, disabled, readonly, show: mask === 'css' && show, 'has-label-above': !!labelAbove },
+  ]}
   {hidden}
 >
   {#if labelAbove}

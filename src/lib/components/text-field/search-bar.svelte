@@ -67,10 +67,7 @@
 
 <div
   role={hidden ? undefined : 'none'}
-  class="sui search-bar {className}"
-  class:flex
-  class:disabled
-  class:readonly
+  class={['sui search-bar', className, { flex, disabled, readonly }]}
   {hidden}
   aria-hidden={hidden}
 >

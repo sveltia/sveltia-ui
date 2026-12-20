@@ -187,8 +187,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   role="none"
-  class="table-cell-menu-button"
-  class:rtl={position?.rtl}
+  class={['table-cell-menu-button', { rtl: position?.rtl }]}
   hidden={!show}
   {style}
   bind:this={container}
@@ -197,7 +196,7 @@
   }}
 >
   {#if show && cellKey}
-    {@const key = cellKey}
+    {const key = $derived(cellKey)}
     <MenuButton
       iconic
       size="small"

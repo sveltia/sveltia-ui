@@ -387,12 +387,17 @@
 -->
 <div
   role="none"
-  class="sui combobox {className}"
-  class:editable
-  class:ghost={!editable && variant === 'ghost'}
-  class:small={!editable && size === 'small'}
-  class:readonly
-  class:has-label-above={!!labelAbove}
+  class={[
+    'sui combobox',
+    className,
+    {
+      editable,
+      ghost: !editable && variant === 'ghost',
+      small: !editable && size === 'small',
+      readonly,
+      'has-label-above': !!labelAbove,
+    },
+  ]}
   {hidden}
   onfocusin={() => {
     editableMode.focused = true;
@@ -423,7 +428,7 @@
       {...restProps}
       role="combobox"
       id={comboboxId}
-      class:selected={value !== undefined}
+      class={[{ selected: value !== undefined }]}
       tabindex={disabled ? -1 : 0}
       aria-expanded={isPopupOpen}
       {...getWidgetStateAttrs({ hidden, disabled, readonly, required, invalid })}

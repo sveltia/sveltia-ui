@@ -100,8 +100,7 @@
 -->
 <span
   role="none"
-  class="sui radio {className}"
-  class:disabled
+  class={['sui radio', className, { disabled }]}
   {hidden}
   onclick={(event) => {
     if (!(/** @type {HTMLElement} */ (event.target).matches('button'))) {

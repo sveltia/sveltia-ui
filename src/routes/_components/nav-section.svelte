@@ -23,7 +23,7 @@
   <h3>{title}</h3>
   <ul>
     {#each pages as { key, label, disabled } (key)}
-      {@const current = page.url.pathname === `/components/${key}`}
+      {const current = $derived(page.url.pathname === `/components/${key}`)}
       <li>
         {#if disabled}
           {label}

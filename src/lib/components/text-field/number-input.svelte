@@ -190,12 +190,11 @@
 
 <div
   role="none"
-  class="sui number-input {className}"
-  class:flex
-  class:disabled
-  class:readonly
-  class:stepper={stepEnabled}
-  class:has-label-above={!!labelAbove}
+  class={[
+    'sui number-input',
+    className,
+    { flex, disabled, readonly, stepper: stepEnabled, 'has-label-above': !!labelAbove },
+  ]}
   {hidden}
 >
   {#if labelAbove}

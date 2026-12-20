@@ -344,9 +344,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   role="none"
-  class="block-handle"
-  class:rtl={position?.rtl}
-  class:dragging={drag.dragging}
+  class={['block-handle', { rtl: position?.rtl, dragging: drag.dragging }]}
   hidden={!show}
   {style}
   bind:this={container}

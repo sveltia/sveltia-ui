@@ -90,11 +90,7 @@
 
 <div
   role="none"
-  class="sui checkbox {className}"
-  class:checked
-  class:indeterminate
-  class:disabled
-  class:readonly
+  class={['sui checkbox', className, { checked, indeterminate, disabled, readonly }]}
   {hidden}
   onclick={(event) => {
     event.preventDefault();

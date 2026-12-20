@@ -313,8 +313,7 @@
   aria-readonly={readonly}
   aria-required={required}
   aria-invalid={invalid}
-  class="lexical-root"
-  class:code={editorStore.config.isCodeEditor}
+  class={['lexical-root', { code: editorStore.config.isCodeEditor }]}
   id={`${editorStore.editorId}-lexical-root`}
   contenteditable={editable}
   {hidden}

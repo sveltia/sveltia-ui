@@ -343,11 +343,10 @@
   {...restProps}
   {...dialogAttrs}
   open
-  class="sui text-editor"
-  class:flex
-  class:single-line={!multiline}
-  class:minimal
-  class:has-block-handle={hasBlockHandle}
+  class={[
+    'sui text-editor',
+    { flex, 'single-line': !multiline, minimal, 'has-block-handle': hasBlockHandle },
+  ]}
   {hidden}
   style:--sui-text-editor-toolbar-height="{editorStore.toolbarHeight}px"
   {@attach attachFullscreen(editorStore)}

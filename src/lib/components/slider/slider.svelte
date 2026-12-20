@@ -386,7 +386,7 @@
 
 <!-- A thumb, by its index in `values`, which is `0` for a single-thumb slider -->
 {#snippet thumb(/** @type {number} */ index)}
-  {@const thumbValue = multiThumb ? values?.[index] : value}
+  {const thumbValue = $derived(multiThumb ? values?.[index] : value)}
   <div
     role="slider"
     tabindex={disabled ? -1 : 0}
@@ -418,11 +418,7 @@
   {...restProps}
   role={labelAbove && multiThumb ? 'group' : 'none'}
   aria-labelledby={labelAbove && multiThumb ? `${uid}-label` : undefined}
-  class="sui slider {className}"
-  class:disabled
-  class:readonly
-  class:invalid
-  class:empty
+  class={['sui slider', className, { disabled, readonly, invalid, empty }]}
   {hidden}
 >
   {#if labelAbove}

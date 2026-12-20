@@ -140,7 +140,7 @@
 </script>
 
 {#if rendered}
-  <div role="none" class="sui option {className}" class:wrap {hidden}>
+  <div role="none" class={['sui option', className, { wrap }]} {hidden}>
     <Button
       {...restProps}
       role="option"

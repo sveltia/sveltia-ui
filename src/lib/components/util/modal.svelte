@@ -468,11 +468,11 @@
       {...restProps}
       inert={!setOpenClass}
       {role}
-      class="sui modal {className}"
-      class:backdrop={showBackdrop}
-      class:non-modal={!modal}
-      class:open={setOpenClass}
-      class:active={setActiveClass}
+      class={[
+        'sui modal',
+        className,
+        { backdrop: showBackdrop, 'non-modal': !modal, open: setOpenClass, active: setActiveClass },
+      ]}
       onpointerdown={({ target }) => {
         pointerDownTarget = target;
       }}

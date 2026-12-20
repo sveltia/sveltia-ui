@@ -135,8 +135,7 @@
 
 <div
   role="none"
-  class="sui select-tags {className}"
-  class:disabled={disabled || readonly}
+  class={['sui select-tags', className, { disabled: disabled || readonly }]}
   {hidden}
   bind:this={wrapperElement}
 >
@@ -155,8 +154,8 @@
   -->
   <span role="grid" aria-label={_('_sui.select_tags.selected_options')}>
     {#each values as value, index (value)}
-      {@const option = optionMap.get(value)}
-      {@const label = option?.label || option?.value || value}
+      {const option = $derived(optionMap.get(value))}
+      {const label = $derived(option?.label || option?.value || value)}
       <!--
         The drag handlers are the pointer path only; the keyboard path is the focusable label cell
         below, so the row itself stays out of the tab order
@@ -165,11 +164,16 @@
       <span
         role="row"
         draggable={!disabled && !readonly}
-        class:drag-source={dragIndex === index}
-        class:drop-before={dropIndex === index && dragIndex !== index && dragIndex !== index - 1}
-        class:drop-after={dropIndex === values.length &&
-          index === values.length - 1 &&
-          dragIndex !== values.length - 1}
+        class={[
+          {
+            'drag-source': dragIndex === index,
+            'drop-before': dropIndex === index && dragIndex !== index && dragIndex !== index - 1,
+            'drop-after':
+              dropIndex === values.length &&
+              index === values.length - 1 &&
+              dragIndex !== values.length - 1,
+          },
+        ]}
         ondragstart={(event) => {
           dragIndex = index;
 

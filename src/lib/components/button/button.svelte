@@ -88,10 +88,7 @@
     }
   }
   {...restProps}
-  class={['sui', 'button', variant, size, className]}
-  class:iconic
-  class:pill
-  class:flex
+  class={[['sui', 'button', variant, size, className], { iconic, pill, flex }]}
   {type}
   {name}
   {value}

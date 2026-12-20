@@ -138,12 +138,11 @@
 
 <div
   role="none"
-  class="sui text-area {className}"
-  class:flex
-  class:disabled
-  class:readonly
-  class:highlighted={!!highlightedTokens}
-  class:has-label-above={!!labelAbove}
+  class={[
+    'sui text-area',
+    className,
+    { flex, disabled, readonly, highlighted: !!highlightedTokens, 'has-label-above': !!labelAbove },
+  ]}
   {hidden}
 >
   {#if labelAbove}
@@ -165,21 +164,20 @@
     disabled={disabled || undefined}
     readonly={readonly || undefined}
     {...getWidgetStateAttrs({ hidden, disabled, readonly, required, invalid })}
-    class:auto-resize={autoResize}></textarea>
+    class={[{ 'auto-resize': autoResize }]}></textarea>
   {#if highlightedTokens}
     <!-- Line breaks are only allowed within tags, as any whitespace would end up in the text -->
     <!-- prettier-ignore -->
     <div
       bind:this={cloneElement}
-      class="clone"
-      class:auto-resize={autoResize}
+      class={['clone', { 'auto-resize': autoResize }]}
       aria-hidden="true"
       {dir}
     >{#each highlightedTokens as token, index (index)}<span
           style:color={token.color}
-          class:bold={token.bold}
-          class:underline={token.underline}
-          class:strikethrough={token.strikethrough}
+          class={[
+            { bold: token.bold, underline: token.underline, strikethrough: token.strikethrough },
+          ]}
         >{token.content}</span
       >{/each}</div>
   {:else if autoResize}

@@ -121,12 +121,11 @@
 
 <div
   role="none"
-  class="sui text-input {className}"
-  class:flex
-  class:monospace
-  class:disabled
-  class:readonly
-  class:has-label-above={!!labelAbove}
+  class={[
+    'sui text-input',
+    className,
+    { flex, monospace, disabled, readonly, 'has-label-above': !!labelAbove },
+  ]}
   {hidden}
 >
   {#if labelAbove}
@@ -160,7 +159,7 @@
     <EmojiAutocomplete {element} />
   {/if}
   {#if label && showInlineLabel && !labelAbove}
-    <span id="{id}-label" class="label" class:hidden={!!value} aria-hidden="true">
+    <span id="{id}-label" class={['label', { hidden: !!value }]} aria-hidden="true">
       <TruncatedText>
         {label}
       </TruncatedText>

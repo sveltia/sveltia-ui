@@ -247,11 +247,11 @@
   aria-controls={ctx.paneDefs[handleIndex]?.id}
   aria-disabled={disabled || undefined}
   aria-label={getAccessibleName({ ariaLabel, props: restProps })}
-  class="sui resizable-handle {className}"
-  class:horizontal={isHorizontal}
-  class:vertical={!isHorizontal}
-  class:disabled
-  class:dragging
+  class={[
+    'sui resizable-handle',
+    className,
+    { horizontal: isHorizontal, vertical: !isHorizontal, disabled, dragging },
+  ]}
   onpointerdown={onPointerDown}
   onkeydown={onKeyDown}
   onblur={onBlur}

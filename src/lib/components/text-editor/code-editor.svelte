@@ -130,9 +130,7 @@
 <div
   {...restProps}
   role="none"
-  class="sui code-editor"
-  class:flex
-  class:wrap
+  class={['sui code-editor', { flex, wrap }]}
   {hidden}
   style:--sui-text-editor-toolbar-height="{editorStore.toolbarHeight}px"
 >

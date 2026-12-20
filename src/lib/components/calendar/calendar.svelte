@@ -221,11 +221,15 @@
       </div>
     {/each}
     {#each dayList as { day } (toDateString(day))}
-      {@const dateString = toDateString(day)}
+      {const dateString = $derived(toDateString(day))}
       <div
         role="none"
-        class:other-month={day.getUTCMonth() !== firstDay.getUTCMonth()}
-        class:today={dateString === todayString}
+        class={[
+          {
+            'other-month': day.getUTCMonth() !== firstDay.getUTCMonth(),
+            today: dateString === todayString,
+          },
+        ]}
       >
         <Button
           role="option"

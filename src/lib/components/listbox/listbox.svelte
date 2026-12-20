@@ -83,8 +83,7 @@
 <div
   {...restProps}
   role="listbox"
-  class="sui listbox {className}"
-  class:filtered
+  class={['sui listbox', className, { filtered }]}
   tabindex={disabled ? -1 : 0}
   {hidden}
   {...getWidgetStateAttrs({ hidden, disabled, readonly, required, invalid })}
