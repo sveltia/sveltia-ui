@@ -2,7 +2,11 @@
  * Hiding the syntax in Markdown from the Markdown import, and restoring it.
  */
 
-import { SYNTAX_END_PLACEHOLDER, SYNTAX_START_PLACEHOLDER } from '../../placeholder-chars.js';
+import {
+  neutralizePlaceholderReferences,
+  SYNTAX_END_PLACEHOLDER,
+  SYNTAX_START_PLACEHOLDER,
+} from '../../placeholder-chars.js';
 import { findCodeBlocks, getCodeBlocks, splitLines } from '../code-blocks.js';
 import { getLineIndents, LIST_ITEM_REGEX } from '../line-indents.js';
 import { SETEXT_UNDERLINE_REGEX, TABLE_ROW_REGEX } from '../block-structure.js';
@@ -391,6 +395,25 @@ export const unmaskSyntax = (text) =>
   text.includes(SYNTAX_START_PLACEHOLDER)
     ? text.replace(GLOBAL_MASKED_SYNTAX_REGEX, (_match, letters) => decodeSyntax(letters))
     : text;
+
+/**
+ * Regular expression to match a backslash escape in a link title, as Lexical decodes them.
+ */
+const TITLE_ESCAPE_REGEX = /\\([!-/:-@[-`{-~])/g;
+
+/**
+ * Restore the syntax replaced with {@link maskSyntax} in the title of a link, decoding the Markdown
+ * escapes in it. Lexical has decoded those in the rest of the title but couldn’t see the ones in
+ * the syntax, and the export escapes the whole title again. A character reference is part of the
+ * syntax, like the `&#10;` in a string, so it’s kept as written.
+ * @param {string} title Title as imported by Lexical.
+ * @returns {string} Title with the source of the syntax.
+ * @see https://spec.commonmark.org/0.31.2/#backslash-escapes
+ */
+export const unmaskSyntaxInLinkTitle = (title) =>
+  title.replace(GLOBAL_MASKED_SYNTAX_REGEX, (_match, letters) =>
+    neutralizePlaceholderReferences(decodeSyntax(letters)).replace(TITLE_ESCAPE_REGEX, '$1'),
+  );
 
 /**
  * Remove the random key from the given Markdown. All the encoded syntax is restored by the time the

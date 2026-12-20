@@ -86,6 +86,16 @@ describe('A syntax other than MDX', () => {
     await expect(roundTrip(markdown)).resolves.toBe(markdown);
   });
 
+  it('does not add escapes to a link title with syntax', async () => {
+    const titles = ['{{ \\"x\\" }}', 'a \\"b\\" {{ \\"x\\" }} \\\\ c', "{{ 'a\\\\b' }}"];
+
+    const markdown = titles
+      .map((title) => `[t](u "${title}")\n\n| [t](u "${title}") |\n| --- |\n| a |`)
+      .join('\n\n');
+
+    expect(await roundTrip(markdown)).toBe(markdown);
+  });
+
   it('keeps tags over lines, in quotes, lists and tables', async () => {
     const markdown = [
       '> {% if a %}\n>\n> b\n>\n> {% endif %}',

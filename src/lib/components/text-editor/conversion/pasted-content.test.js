@@ -425,6 +425,14 @@ describe('a link title outside its link', () => {
     await convertMarkdownToLexical(editor, output, enabledTransformers);
     expect(editor.read(() => exportMarkdown(enabledTransformers))).toBe(output);
   });
+
+  it('has its backticks counted without those in syntax', async () => {
+    const { read } = await open('[a]({{ x }} "{{ \\"`\\" }} \\`")');
+    const output = read();
+
+    expect((await open(output)).read()).toBe(output);
+    expect(output).toContain('[a]({{ x }}');
+  });
 });
 
 describe('an indented line that would make a table', () => {

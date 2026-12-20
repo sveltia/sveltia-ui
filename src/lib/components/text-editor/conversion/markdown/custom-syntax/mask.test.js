@@ -6,6 +6,7 @@ import {
   encodeSyntax,
   maskSyntax,
   unmaskSyntax,
+  unmaskSyntaxInLinkTitle,
   unmaskSyntaxInTableCell,
   unmaskOriginalSyntax,
 } from './mask.js';
@@ -64,5 +65,19 @@ describe('unmaskOriginalSyntax()', () => {
 describe('unmaskSyntaxInTableCell()', () => {
   it('escapes the pipes and joins the lines', () => {
     expect(unmaskSyntaxInTableCell(`a | ${encodeSyntax('{b |\n  c}')}`)).toBe('a | {b \\| c}');
+  });
+});
+
+describe('unmaskSyntaxInLinkTitle()', () => {
+  it('decodes the escapes in the syntax only, keeping the references', () => {
+    const title = `a\\"b ${encodeSyntax('{\\"c\\\\d\\n &#65;&#x42;&amp;}')}`;
+
+    expect(unmaskSyntaxInLinkTitle(title)).toBe('a\\"b {"c\\d\\n &#65;&#x42;&amp;}');
+  });
+
+  it('replaces the references to placeholders', () => {
+    const source = encodeSyntax('&#0;&#55296;&#x110000;&#xFDD2;');
+
+    expect(unmaskSyntaxInLinkTitle(source)).toBe('&#0;&#55296;&#x110000;\uFFFD');
   });
 });

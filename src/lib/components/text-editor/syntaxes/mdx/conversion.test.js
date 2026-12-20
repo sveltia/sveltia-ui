@@ -179,6 +179,12 @@ describe('MDX round trip', () => {
     await expect(roundTrip(markdown)).resolves.toBe(markdown);
   });
 
+  it('does not add escapes to a link title with an expression', async () => {
+    const markdown = '[t](u "{\'a\\\\b\'} and {\'\\"c\\"\'}")';
+
+    expect(await roundTrip(markdown)).toBe(markdown);
+  });
+
   it('keeps the braces in a link reference definition', async () => {
     await expect(roundTrip('[a][b]\n\n[b]: /x{y "t"')).resolves.toBe('[a][b]\n\n[b]: /x{y "t"');
   });

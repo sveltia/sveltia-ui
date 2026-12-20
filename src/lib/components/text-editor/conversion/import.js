@@ -29,7 +29,7 @@ import {
 } from './markdown/index.js';
 import { HIDDEN_CHARS } from './markdown/placeholders.js';
 import { findCodeBlocks, parseOpeningFence } from './markdown/code-blocks.js';
-import { maskSyntax } from './markdown/custom-syntax/mask.js';
+import { maskSyntax, unmaskSyntaxInLinkTitle } from './markdown/custom-syntax/mask.js';
 import { getSourceLines, withSourceLines } from './markdown/custom-syntax/source-lines.js';
 import { neutralizePlaceholders } from './placeholder-chars.js';
 import { loadCodeHighlighter } from '../shiki/preload.js';
@@ -93,7 +93,9 @@ const removePlaceholders = (nodes) => {
         if (title) {
           // A character hidden from Lexical isn’t read as escaped, so the backslash of its
           // escape is still there, and would be escaped again on each save
-          const newTitle = removeImportPlaceholders(title.replace(ESCAPED_HIDDEN_CHAR_REGEX, ''));
+          const newTitle = removeImportPlaceholders(
+            unmaskSyntaxInLinkTitle(title).replace(ESCAPED_HIDDEN_CHAR_REGEX, ''),
+          );
 
           if (newTitle !== title) {
             link.setTitle(newTitle);
