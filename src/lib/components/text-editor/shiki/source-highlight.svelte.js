@@ -6,6 +6,7 @@
 import { unique } from '@sveltia/utils/array';
 import { untrack } from 'svelte';
 import { parseOpeningFence } from '../conversion/markdown/code-blocks.js';
+import { MAX_HIGHLIGHT_LENGTH } from './constants.js';
 import { highlightCodeToTokens } from './engine.js';
 import { loadCodeHighlighter } from './preload.js';
 import { getCodeTheme, onCodeThemeChange } from './theme.js';
@@ -13,12 +14,6 @@ import { getCodeTheme, onCodeThemeChange } from './theme.js';
 /**
  * @import { HighlightedToken } from '#lib/typedefs.js';
  */
-
-/**
- * Maximum length of the Markdown or HTML source to highlight in the plain text mode. The whole
- * source is tokenized on every keystroke, so highlighting a longer one would make typing sluggish.
- */
-export const MAX_HIGHLIGHT_LENGTH = 20_000;
 
 /**
  * Get the languages used in the fenced code blocks of the given Markdown source, read from the

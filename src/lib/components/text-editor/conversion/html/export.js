@@ -51,6 +51,23 @@ const ALLOWED_ATTRIBUTES = {
 const ALIGNABLE_TAGS = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'li'];
 
 /**
+ * Add `noopener` to the `rel` of a link opening in a new tab, so the page it opens can’t reach the
+ * one the link is on.
+ * @param {Element} link Link element.
+ */
+const addNoOpener = (link) => {
+  if (link.getAttribute('target')?.toLowerCase() !== '_blank') {
+    return;
+  }
+
+  const tokens = link.getAttribute('rel')?.split(/\s+/).filter(Boolean) ?? [];
+
+  if (!tokens.some((token) => token.toLowerCase() === 'noopener')) {
+    link.setAttribute('rel', [...tokens, 'noopener'].join(' '));
+  }
+};
+
+/**
  * Remove the attributes not listed in {@link ALLOWED_ATTRIBUTES} from the given element, as well as
  * any style but the text alignment of a block listed in {@link ALIGNABLE_TAGS}.
  * @param {Element} element Element.
@@ -70,6 +87,10 @@ const removeExtraAttributes = (element) => {
 
   if (textAlign) {
     /** @type {HTMLElement} */ (element).style.textAlign = textAlign;
+  }
+
+  if (element.localName === 'a') {
+    addNoOpener(element);
   }
 };
 

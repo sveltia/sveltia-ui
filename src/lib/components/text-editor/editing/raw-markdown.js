@@ -608,9 +608,11 @@ export const insertComponent = async (
 };
 
 /**
- * Line breaks, along with the spaces and tabs around them, to replace with a single space.
+ * Line breaks, along with the spaces and tabs around them, to replace with a single space. A match
+ * only starts at the beginning of a run of spaces and tabs, so a long run without a line break
+ * isn’t scanned again from each of its characters, which would take quadratic time.
  */
-const LINE_BREAK_REGEX = /[ \t]*(?:\r?\n[ \t]*)+/g;
+const LINE_BREAK_REGEX = /(?<![ \t])[ \t]*(?:\r?\n[ \t]*)+/g;
 
 /**
  * Join the lines of the given value with spaces, for a single-line editor, keeping the caret where

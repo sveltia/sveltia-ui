@@ -15,6 +15,7 @@ import {
   setBlockType,
   toggleInlineFormat,
 } from './raw-markdown.js';
+import { expectLinearTime } from '#lib/test-utils/complexity.js';
 
 /**
  * @import { RawTextEdit, RawTextState } from './raw-markdown.js';
@@ -423,6 +424,20 @@ describe('joinLines', () => {
     });
     expect(joinLines({ value: 'One\nTwo', caret: 2 })).toEqual({ value: 'One Two', caret: 2 });
     expect(joinLines({ value: 'One', caret: 3 })).toEqual({ value: 'One', caret: 3 });
+  });
+
+  it('leaves spaces without a line break as they are', () => {
+    const value = '  One \t Two  ';
+
+    expect(joinLines({ value, caret: value.length })).toEqual({ value, caret: value.length });
+  });
+
+  it('takes linear time on a long run of spaces', () => {
+    expectLinearTime(
+      (size) => `a${' '.repeat(size)}b`,
+      (value) => joinLines({ value, caret: value.length }),
+      2000,
+    );
   });
 });
 

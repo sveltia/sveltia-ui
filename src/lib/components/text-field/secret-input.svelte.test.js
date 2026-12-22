@@ -104,4 +104,21 @@ describe('SecretInput', () => {
     expect(label.element().tagName).toBe('LABEL');
     expect(label.element().getAttribute('for')).toBe(screen.container.querySelector('input')?.id);
   });
+
+  it('keeps the attributes that stop the secret from being remembered', async () => {
+    const screen = await render(SecretInput, {
+      ariaLabel: 'Token',
+      autocomplete: 'on',
+      autocapitalize: 'words',
+      autocorrect: 'on',
+      spellcheck: true,
+    });
+
+    const input = /** @type {HTMLInputElement} */ (screen.container.querySelector('input'));
+
+    expect(input.getAttribute('autocomplete')).toBe('off');
+    expect(input.getAttribute('autocapitalize')).toBe('off');
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    expect(input.getAttribute('spellcheck')).toBe('false');
+  });
 });

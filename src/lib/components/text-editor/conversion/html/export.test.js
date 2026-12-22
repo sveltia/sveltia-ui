@@ -270,3 +270,21 @@ describe('text alignment in HTML', () => {
     expect(await roundTrip(html)).toBe(html);
   });
 });
+
+describe('a link opening in a new tab', () => {
+  it.each([
+    ['target="_blank"', 'noopener', '_blank'],
+    ['target="_BLANK" rel="nofollow"', 'nofollow noopener', '_BLANK'],
+    ['target="_blank" rel="opener NoOpener"', 'opener NoOpener', '_blank'],
+    ['target="_self"', null, '_self'],
+    ['rel="nofollow"', 'nofollow', null],
+  ])('is exported with `noopener`: %s', async (attributes, rel, target) => {
+    const html = await roundTrip(`<p><a href="https://example.com" ${attributes}>a</a></p>`);
+    const link = new DOMParser().parseFromString(html ?? '', 'text/html').querySelector('a');
+
+    expect(link?.getAttribute('rel')).toBe(rel);
+    expect(link?.getAttribute('target')).toBe(target);
+    // Exporting the result again changes nothing
+    expect(await roundTrip(html ?? '')).toBe(html);
+  });
+});

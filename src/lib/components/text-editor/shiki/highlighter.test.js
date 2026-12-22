@@ -58,6 +58,8 @@ vi.mock('./lexical.js', async () => {
 });
 
 // eslint-disable-next-line import/first
+import { MAX_HIGHLIGHT_LENGTH } from './constants.js';
+// eslint-disable-next-line import/first
 import { isCodeLanguageLoaded, loadCodeLanguage, loadCodeTheme, loadEngine } from './engine.js';
 // eslint-disable-next-line import/first
 import { getHighlightNodes } from './lexical.js';
@@ -971,5 +973,31 @@ describe('shikiTokenizer', () => {
     insertCodeBlock(editor, 'const a');
 
     expect(getHighlightNodes).not.toHaveBeenCalled();
+  });
+});
+
+describe('a long code block', () => {
+  beforeEach(() => {
+    engineState.engineLoaded = true;
+  });
+
+  it.each([
+    [MAX_HIGHLIGHT_LENGTH, 1],
+    [MAX_HIGHLIGHT_LENGTH + 1, 0],
+  ])('is highlighted only up to the limit, at %i characters', (length, calls) => {
+    const editor = createTestEditor();
+
+    insertCodeBlock(editor, 'a'.repeat(length));
+    vi.mocked(getHighlightNodes).mockClear();
+
+    editor.update(
+      () => {
+        shikiTokenizer.tokenize(firstBlock(), 'javascript');
+      },
+      { discrete: true },
+    );
+
+    expect(getHighlightNodes).toHaveBeenCalledTimes(calls);
+    expect(readCodeBlock(editor).text).toHaveLength(length);
   });
 });

@@ -37,7 +37,7 @@ import {
   registerListCommands,
   registerTabIndentation,
 } from './editing/commands.js';
-import { registerGuards } from './editing/guards.js';
+import { registerGuards, registerStyleGuard } from './editing/guards.js';
 import { registerSyntaxEditing, registerSyntaxShortcuts } from './editing/syntax.js';
 import { registerMathEditing } from './syntaxes/math/editing.js';
 import { $isTypingMath, MATH_SHORTCUT } from './syntaxes/math/shortcut.js';
@@ -280,6 +280,7 @@ const registerEditorListeners = (
     math ? registerMathEditing(editor, { multiline }) : undefined,
     registerListCommands(editor, enabledButtons),
     isCodeEditor ? undefined : registerGuards(editor, { format, enabledButtons }),
+    registerStyleGuard(editor),
   );
 
   const valueExport = registerValueExport(editor, enabledTransformers, format, onExport);

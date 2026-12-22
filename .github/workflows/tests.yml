@@ -2,6 +2,9 @@ name: Tests
 
 on: push
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     name: CI
@@ -26,11 +29,13 @@ jobs:
             command: pnpm build
     steps:
       - name: Checkout the branch
-        uses: actions/checkout@v7.0.1
-      - name: Install pnpm and Node.js
-        uses: pnpm/setup@v3.2.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: latest
+          persist-credentials: false
+      - name: Install pnpm and Node.js
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          version: 12.21.0
           runtime: node@26
           cache: true
       # The browsers are cached per runner image and Playwright version, which together pin their
@@ -44,7 +49,7 @@ jobs:
       - name: Cache the browsers
         id: browser-cache
         if: ${{ matrix.task.browser }}
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-browsers-${{ env.ImageOS }}-${{ steps.playwright.outputs.version }}

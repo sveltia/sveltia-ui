@@ -34,6 +34,7 @@ import {
   TextNode,
 } from 'lexical';
 import { getBackgroundUpdateTags } from '../background-update.js';
+import { MAX_HIGHLIGHT_LENGTH } from './constants.js';
 import {
   isCodeLanguageLoaded,
   isCodeThemeLoaded,
@@ -64,16 +65,23 @@ export const shikiTokenizer = {
   defaultLanguage: DEFAULT_CODE_LANGUAGE,
   defaultTheme: CODE_THEME_LIGHT,
   /**
-   * Convert a code node’s content into Lexical nodes.
+   * Convert a code node’s content into Lexical nodes. Code longer than `MAX_HIGHLIGHT_LENGTH` is
+   * left unhighlighted.
    * @param {CodeNodeType} codeNode Code node to tokenize.
    * @param {string} [language] Language identifier.
    * @returns {LexicalNode[]} Lexical nodes.
    */
   tokenize(codeNode, language) {
     const lang = language || this.defaultLanguage;
+    const code = codeNode.getTextContent();
 
-    if (lang === null || isPlainLanguage(lang) || !isEngineLoaded()) {
-      return plainifyCodeContent(codeNode.getTextContent());
+    if (
+      lang === null ||
+      isPlainLanguage(lang) ||
+      !isEngineLoaded() ||
+      code.length > MAX_HIGHLIGHT_LENGTH
+    ) {
+      return plainifyCodeContent(code);
     }
 
     return getHighlightNodes(codeNode, lang);

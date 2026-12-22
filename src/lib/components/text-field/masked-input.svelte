@@ -3,6 +3,16 @@
   Internal base of `<PasswordInput>` and `<SecretInput>`: a text field whose value is masked, with a
   Show/Hide button.
 -->
+<script module>
+  /**
+   * Whether the browser can mask a value with CSS. Otherwise the `css` mask falls back to
+   * `type="password"`, so the value is never shown in clear. The server can’t tell, so it assumes
+   * support.
+   */
+  const supportsCssMask =
+    typeof CSS === 'undefined' || CSS.supports('-webkit-text-security', 'disc');
+</script>
+
 <script>
   import { _ } from '@sveltia/i18n';
   import { getLabelAboveText } from '../../services/label.js';
@@ -90,14 +100,14 @@
   {/if}
   <!-- With the `css` mask, the field is masked with CSS rather than `type="password"`, so opt out
   of the features that would remember the secret, like autofill history and the keyboard’s learned
-  words -->
+  words. These come after the rest props, so a consumer can’t weaken them by accident -->
   <TextInput
     dir="ltr"
-    {...mask === 'css' ? { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off' } : {}}
     {...restProps}
     {id}
     bind:value
-    {...mask === 'type' ? { type: show ? 'text' : 'password' } : {}}
+    {...mask === 'css' ? { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off' } : {}}
+    {...mask === 'type' || !supportsCssMask ? { type: show ? 'text' : 'password' } : {}}
     spellcheck="false"
     {flex}
     {monospace}

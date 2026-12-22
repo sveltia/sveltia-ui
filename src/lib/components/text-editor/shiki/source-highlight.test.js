@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getCodeFenceLanguages, MAX_HIGHLIGHT_LENGTH } from './source-highlight.svelte.js';
+import { MAX_HIGHLIGHT_LENGTH } from './constants.js';
+import { getCodeFenceLanguages } from './source-highlight.svelte.js';
 
 describe('getCodeFenceLanguages', () => {
   it('gets the unique languages of the fenced code blocks in order', () => {

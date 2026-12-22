@@ -44,6 +44,7 @@ const { editorState, mockState, rootState } = (() => {
     _rootListeners: /** @type {any[]} */ ([]),
     _updateListeners: /** @type {any[]} */ ([]),
     _transforms: /** @type {any[]} */ ([]),
+    _nodes: new Map(),
     registerNodeTransform(/** @type {any} */ klass, /** @type {any} */ listener) {
       this._transforms.push({ klass, listener });
 

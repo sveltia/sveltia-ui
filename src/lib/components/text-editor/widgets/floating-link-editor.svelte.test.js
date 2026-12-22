@@ -702,7 +702,7 @@ describe('FloatingLinkEditor (in TextEditor)', () => {
       getPopupButton('Update').click();
       await vi.waitFor(() => {
         expect(store.inputValue).toBe(
-          '<p>See <a href="https://example.com/" target="_blank">Example</a> here</p>',
+          '<p>See <a href="https://example.com/" target="_blank" rel="noopener">Example</a> here</p>',
         );
       });
 

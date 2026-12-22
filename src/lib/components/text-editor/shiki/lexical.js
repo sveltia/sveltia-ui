@@ -19,6 +19,7 @@ import {
 } from 'lexical';
 import { getBackgroundUpdateTags } from '../background-update.js';
 import { getTokenStyle, isCodeLanguageLoaded, tokenizeCode } from './engine.js';
+import { sanitizeHighlightStyle } from './style.js';
 
 /**
  * @import { CodeNode } from '@lexical/code-core';
@@ -117,7 +118,9 @@ const mapTokensToLexicalStructure = (tokens, diff) => {
         }
       }
 
-      const style = getTokenStyle(token);
+      // Sanitized as `registerStyleGuard()` does, so the guard doesn’t change it, which would make
+      // the highlighter replace the node again, over and over
+      const style = sanitizeHighlightStyle(getTokenStyle(token));
 
       tokenizeRawText(text, {
         /**

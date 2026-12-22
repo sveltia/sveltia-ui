@@ -10,3 +10,9 @@ minimumReleaseAge: 1440
 
 minimumReleaseAgeExclude:
   - '@sveltia/*'
+
+# cspell:ignore htmlparser domutils
+# `htmlparser2`, which `postcss-html` uses for Stylelint, depends on a `domutils` with known
+# vulnerabilities. Remove this once `postcss-html` moves to a newer `htmlparser2`
+overrides:
+  'htmlparser2>domutils': ^4.1.2
