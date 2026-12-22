@@ -11,7 +11,9 @@ import {
 import { withLineCache } from './code-blocks.js';
 import { splitMultilineFormatting } from './formatting.js';
 import { hideTagsInCodeSpans } from './hidden-tags.js';
+import { joinMultilineLinks } from './multiline-links.js';
 import { addImportPlaceholders, HIDDEN_CHAR_PLACEHOLDER_REGEX } from './placeholders.js';
+import { LINE_BREAK_PLACEHOLDER } from '../placeholder-chars.js';
 
 export { restoreTildeFences, trimBlankBlockquoteLines } from './block-conversion.js';
 export { hideTagsInLinks } from './hidden-tags.js';
@@ -36,23 +38,29 @@ export const convertBlockSyntax = (value, { hasCodeBlocks, hasHeadings }) =>
 
 /**
  * Get the Markdown Lexical reads as CommonMark does, from Markdown converted with
- * {@link convertBlockSyntax}. Formatting that spans line breaks is split into one per line first,
- * as Lexical reads Markdown line by line, so the placeholders that follow are added to the final
+ * {@link convertBlockSyntax}. The lines of an image or a link over lines are joined first; see
+ * `joinMultilineLinks()`. Then formatting that spans line breaks is split into one per line, as
+ * Lexical reads Markdown line by line, so the placeholders that follow are added to the final
  * lines: they mark the backslashes, the tabs in code spans and raw HTML. Blank blockquote lines
  * are then padded, so they are not imported as literal `>` text. The placeholders are removed from
  * the imported text with `removeImportPlaceholders()`.
  * @param {string} value Markdown.
- * @returns {{ markdown: string, hasPlaceholders: boolean }} Markdown to import, and whether any
- * placeholder has been added.
+ * @returns {{ markdown: string, hasPlaceholders: boolean, joinedLines: string[] }} Markdown to
+ * import, whether any placeholder has been added, and the lines that have been joined, as they
+ * were, at the index of each joined line.
  */
 export const toLexicalMarkdown = (value) =>
   withLineCache(() => {
-    const splitValue = hideTagsInCodeSpans(splitMultilineFormatting(value));
+    const { markdown: joinedValue, joinedLines } = joinMultilineLinks(value);
+    const splitValue = hideTagsInCodeSpans(splitMultilineFormatting(joinedValue));
     const markedValue = addImportPlaceholders(splitValue);
 
     return {
       markdown: padBlankBlockquoteLines(markedValue),
       hasPlaceholders:
-        markedValue !== splitValue || HIDDEN_CHAR_PLACEHOLDER_REGEX.test(markedValue),
+        markedValue !== splitValue ||
+        markedValue.includes(LINE_BREAK_PLACEHOLDER) ||
+        HIDDEN_CHAR_PLACEHOLDER_REGEX.test(markedValue),
+      joinedLines,
     };
   });

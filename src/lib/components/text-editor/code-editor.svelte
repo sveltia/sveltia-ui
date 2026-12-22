@@ -6,6 +6,7 @@
 <script>
   import { _ } from '@sveltia/i18n';
   import { setContext } from 'svelte';
+  import { getTextBoxLabelAttrs } from '../../services/label.js';
   import Alert from '../alert/alert.svelte';
   import Switch from '../switch/switch.svelte';
   import Toast from '../toast/toast.svelte';
@@ -69,11 +70,18 @@
    * Labelling attributes for the editable text box. They’re pulled out of `restProps` because the
    * rest goes on the presentational wrapper, where ARIA would ignore them.
    */
-  const labelAttrs = $derived({
-    'aria-label': ariaLabel ?? ariaLabelAttr,
-    'aria-labelledby': ariaLabelledby ?? ariaLabelledbyAttr,
-    'aria-describedby': ariaDescribedby ?? ariaDescribedbyAttr,
-  });
+  const labelAttrs = $derived(
+    getTextBoxLabelAttrs({
+      ariaLabel,
+      ariaLabelledby,
+      ariaDescribedby,
+      props: {
+        'aria-label': ariaLabelAttr,
+        'aria-labelledby': ariaLabelledbyAttr,
+        'aria-describedby': ariaDescribedbyAttr,
+      },
+    }),
+  );
 
   const editorStore = createEditorStore();
 

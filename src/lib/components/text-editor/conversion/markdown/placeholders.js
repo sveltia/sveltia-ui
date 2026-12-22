@@ -11,6 +11,7 @@ import {
   BACKTICK_PLACEHOLDER,
   BRACE_PLACEHOLDER,
   LESS_THAN_PLACEHOLDER,
+  LINE_BREAK_PLACEHOLDER,
 } from '../placeholder-chars.js';
 import { findHtmlBlockLines, findLinkDefinitionLines } from './block-structure.js';
 import { mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
@@ -197,6 +198,7 @@ export const removeImportPlaceholders = (text) =>
   unmaskSyntax(text)
     .replaceAll(ESCAPED_BACKSLASH_PLACEHOLDER, '')
     .replaceAll(HTML_BLOCK_PLACEHOLDER, '')
+    .replaceAll(LINE_BREAK_PLACEHOLDER, '\n')
     .replace(GLOBAL_HIDDEN_CHAR_PLACEHOLDER_REGEX, (placeholder) => HIDDEN_CHAR_MAP[placeholder])
     .replaceAll(CODE_TAB_PLACEHOLDER, '\t')
     .replaceAll(CODE_SPACE_PLACEHOLDER, ' ');

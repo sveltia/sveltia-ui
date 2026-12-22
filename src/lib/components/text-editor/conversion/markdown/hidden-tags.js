@@ -69,9 +69,81 @@ const countCells = (row) =>
     .split(/(?<!\\)\|/).length;
 
 /**
+ * @typedef {object} MarkdownParagraph
+ * @property {number[]} indexes Indexes of its lines.
+ * @property {boolean} isCode Whether it’s an indented code block.
+ */
+
+/**
+ * Group the lines of a part of a Markdown string outside fenced code blocks into paragraphs,
+ * reading each line without its blockquote markers. Other blocks over lines, like a list item,
+ * count as well. A line that starts with a pipe is only a table row after a delimiter row.
+ * @param {string[]} lines Lines.
+ * @returns {{ prefixes: string[], contents: string[], paragraphs: MarkdownParagraph[] }} Blockquote
+ * prefix of each line, each line without it, and the paragraphs, in order.
+ */
+export const findParagraphs = (lines) => {
+  let isInTable = false;
+
+  /**
+   * Check if a line continues the paragraph before it.
+   * @param {number} index Index of the line.
+   * @param {object} context Context.
+   * @param {string[]} context.contents Lines without their blockquote markers.
+   * @param {string[]} context.prefixes Blockquote markers of each line.
+   * @param {number} context.level Blockquote level of the paragraph.
+   * @returns {boolean} Result.
+   */
+  const canContinue = (index, { contents, prefixes, level }) => {
+    const content = contents[index];
+    const isSameQuote = isInSameBlockquote(level, prefixes[index]);
+
+    // A delimiter row comes right after the header row. A row is in the same blockquote, not a
+    // lazy continuation line
+    isInTable =
+      isSameQuote &&
+      getBlockquoteLevel(prefixes[index]) === level &&
+      ((TABLE_DELIMITER_ROW_REGEX.test(content) &&
+        contents[index - 1].includes('|') &&
+        countCells(content) === countCells(contents[index - 1])) ||
+        (isInTable && !!content.trim()));
+
+    return (
+      isSameQuote &&
+      !isInTable &&
+      !endsParagraph(contents[index - 1]) &&
+      (!interruptsParagraph(content) || TABLE_ROW_LINE_REGEX.test(content))
+    );
+  };
+
+  const { prefixes, contents, paragraphs } = groupParagraphLines(lines, canContinue);
+  // Whether the last block that isn’t blank is in a list item, where an indented block is text
+  let isInListItem = false;
+
+  return {
+    prefixes,
+    contents,
+    paragraphs: paragraphs.map((indexes) => {
+      const first = contents[indexes[0]];
+
+      // A block that starts with an indented line is code
+      if (INDENTED_CODE_REGEX.test(first)) {
+        return { indexes, isCode: !isInListItem };
+      }
+
+      // A line in a list item after the first one is indented as well
+      if (first.trim()) {
+        isInListItem = LIST_ITEM_REGEX.test(first) || (isInListItem && /^[ \t]/.test(first));
+      }
+
+      return { indexes, isCode: false };
+    }),
+  };
+};
+
+/**
  * Apply a function to the paragraphs in a Markdown string, without the markers of the
- * blockquote they’re in. Other blocks over lines, like a list item, count as well. A line that
- * starts with a pipe is only a table row after a delimiter row.
+ * blockquote they’re in; see {@link findParagraphs}. Code is kept as is.
  * @param {string} value Markdown string.
  * @param {(paragraph: string) => string} callback Function that returns a processed paragraph. It
  * must keep the line breaks.
@@ -79,61 +151,15 @@ const countCells = (row) =>
  */
 const mapParagraphs = (value, callback) =>
   mapOutsideCodeBlocks(value, (part) => {
-    let isInTable = false;
+    const { prefixes, contents, paragraphs } = findParagraphs(part.split('\n'));
 
-    /**
-     * Check if a line continues the paragraph before it.
-     * @param {number} index Index of the line.
-     * @param {object} context Context.
-     * @param {string[]} context.contents Lines without their blockquote markers.
-     * @param {string[]} context.prefixes Blockquote markers of each line.
-     * @param {number} context.level Blockquote level of the paragraph.
-     * @returns {boolean} Result.
-     */
-    const canContinue = (index, { contents, prefixes, level }) => {
-      const content = contents[index];
-      const isSameQuote = isInSameBlockquote(level, prefixes[index]);
+    return paragraphs
+      .flatMap(({ indexes, isCode }) => {
+        const paragraph = indexes.map((index) => contents[index]);
 
-      // A delimiter row comes right after the header row. A row is in the same blockquote, not a
-      // lazy continuation line
-      isInTable =
-        isSameQuote &&
-        getBlockquoteLevel(prefixes[index]) === level &&
-        ((TABLE_DELIMITER_ROW_REGEX.test(content) &&
-          contents[index - 1].includes('|') &&
-          countCells(content) === countCells(contents[index - 1])) ||
-          (isInTable && !!content.trim()));
-
-      return (
-        isSameQuote &&
-        !isInTable &&
-        !endsParagraph(contents[index - 1]) &&
-        (!interruptsParagraph(content) || TABLE_ROW_LINE_REGEX.test(content))
-      );
-    };
-
-    const grouped = groupParagraphLines(part.split('\n'), canContinue);
-    // Whether the last block that isn’t blank is in a list item, where an indented block is text
-    let isInListItem = false;
-
-    return grouped.paragraphs
-      .flatMap((indexes) => {
-        const paragraph = indexes.map((index) => grouped.contents[index]);
-        const [first] = paragraph;
-
-        if (INDENTED_CODE_REGEX.test(first)) {
-          // A block that starts with an indented line is code, which is kept as is
-          return isInListItem ? callback(paragraph.join('\n')).split('\n') : paragraph;
-        }
-
-        // A line in a list item after the first one is indented as well
-        if (first.trim()) {
-          isInListItem = LIST_ITEM_REGEX.test(first) || (isInListItem && /^[ \t]/.test(first));
-        }
-
-        return callback(paragraph.join('\n')).split('\n');
+        return isCode ? paragraph : callback(paragraph.join('\n')).split('\n');
       })
-      .map((content, index) => `${grouped.prefixes[index]}${content}`)
+      .map((content, index) => `${prefixes[index]}${content}`)
       .join('\n');
   });
 

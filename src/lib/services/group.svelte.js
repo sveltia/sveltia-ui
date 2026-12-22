@@ -2,88 +2,19 @@ import { isRTL } from '@sveltia/i18n';
 import { generateElementId } from '@sveltia/utils/element';
 import { CompositeWidget, createWidgetAttachment } from './composite-widget.svelte.js';
 import { setFocusedMember } from './focus.js';
-import { scrollIntoViewIfNeeded, scrollPanelIntoView } from './scroll.js';
-import { getItemLabel, getSearchTerms, matchesSearchTerms, normalize } from './text.js';
+import { GROUP_CONFIG } from './group-config.js';
+import { MemberFilter } from './member-filter.js';
+import { DeferredScroll } from './scroll.js';
+import { getItemLabel } from './text.js';
 import { isPrintableKey } from './type-ahead.js';
 import { handleMenuKey } from './menu.js';
 import {
-  getArrowKeys,
-  getGridTargetIndex,
-  getLinearTargetIndex,
+  getColumnCount,
+  getGridArrowTarget,
+  getListArrowTarget,
   hasModifier,
   INACTIVE_MEMBER_SELECTOR,
-  isDisabled,
 } from './navigation.js';
-
-/**
- * @type {{ [role: string]: {
- * orientation: 'vertical' | 'horizontal',
- * childRoles: string[],
- * childSelectedAttr: 'aria-selected' | 'aria-checked',
- * focusChild: boolean
- * selectFirst: boolean
- * controlsPanel: boolean
- * rovingTabStop: 'selected' | 'first'
- * } }}
- */
-const config = {
-  grid: {
-    orientation: 'vertical',
-    childRoles: ['row'],
-    childSelectedAttr: 'aria-selected',
-    focusChild: true,
-    // Rows are data, not a choice the widget has to make on the user’s behalf: nothing is
-    // selected until the user selects it. The first row is only the tab stop.
-    selectFirst: false,
-    controlsPanel: false,
-    rovingTabStop: 'selected',
-  },
-  listbox: {
-    orientation: 'vertical',
-    childRoles: ['option'],
-    childSelectedAttr: 'aria-selected',
-    focusChild: false,
-    selectFirst: false,
-    controlsPanel: false,
-    rovingTabStop: 'selected',
-  },
-  menu: {
-    orientation: 'vertical',
-    childRoles: ['menuitem', 'menuitemcheckbox', 'menuitemradio'],
-    childSelectedAttr: 'aria-checked',
-    focusChild: true,
-    selectFirst: false,
-    controlsPanel: false,
-    rovingTabStop: 'first',
-  },
-  menubar: {
-    orientation: 'horizontal',
-    childRoles: ['menuitem', 'menuitemcheckbox', 'menuitemradio'],
-    childSelectedAttr: 'aria-checked',
-    focusChild: true,
-    selectFirst: false,
-    controlsPanel: false,
-    rovingTabStop: 'first',
-  },
-  radiogroup: {
-    orientation: 'horizontal',
-    childRoles: ['radio'],
-    childSelectedAttr: 'aria-checked',
-    focusChild: true,
-    selectFirst: false,
-    controlsPanel: false,
-    rovingTabStop: 'selected',
-  },
-  tablist: {
-    orientation: 'horizontal',
-    childRoles: ['tab'],
-    childSelectedAttr: 'aria-selected',
-    focusChild: true,
-    selectFirst: true,
-    controlsPanel: true,
-    rovingTabStop: 'selected',
-  },
-};
 
 /**
  * Check whether the given member can hold a selected state. A plain menu item is an action, not a
@@ -108,17 +39,10 @@ export class Group extends CompositeWidget {
   selectionObserver = undefined;
 
   /**
-   * Timer for the pending {@link scrollIntoViewLater} call, if any.
-   * @type {ReturnType<typeof setTimeout> | undefined}
+   * Scheduler of the delayed {@link scrollIntoViewLater} calls.
+   * @type {DeferredScroll}
    */
-  #scrollTimer = undefined;
-
-  /**
-   * Listeners watching for the user turning elsewhere before the pending
-   * {@link scrollIntoViewLater} call runs, if any.
-   * @type {AbortController | undefined}
-   */
-  #scrollListeners = undefined;
+  #deferredScroll;
 
   /**
    * Memoized member lists, discarded whenever the widget’s subtree changes. See {@link #members}.
@@ -134,21 +58,10 @@ export class Group extends CompositeWidget {
   #searchTerms = undefined;
 
   /**
-   * Normalized search value of each member, kept alongside the raw value it was derived from so it
-   * can be reused until the member’s label actually changes. Filtering runs over every member on
-   * every keystroke, and `normalize()` is not free — it decomposes the string and strips the
-   * diacritics.
-   * @type {WeakMap<HTMLElement, { raw: string, normalized: string }>}
+   * Filter applying the search terms to the members.
+   * @type {MemberFilter}
    */
-  #searchValueCache = new WeakMap();
-
-  /**
-   * Hidden state each member was last told about, so the filter can skip the members whose state
-   * hasn’t moved. The DOM is deliberately not consulted for this: the listener updates a component,
-   * which renders asynchronously, so two keystrokes within a frame would read a stale attribute.
-   * @type {WeakMap<HTMLElement, boolean>}
-   */
-  #hiddenState = new WeakMap();
+  #memberFilter = new MemberFilter();
 
   /**
    * Whether {@link selectTarget} is clicking a radio button to have its component check it, so the
@@ -156,27 +69,6 @@ export class Group extends CompositeWidget {
    * @type {boolean}
    */
   #clickingRadio = false;
-
-  /**
-   * Get the normalized value a member is searched by, computing it only when the underlying raw
-   * value has changed since the last call.
-   * @param {HTMLElement} member Member element.
-   * @returns {string} Normalized search value.
-   */
-  #getNormalizedSearchValue(member) {
-    const raw = member.dataset.searchValue ?? getItemLabel(member);
-    const cached = this.#searchValueCache.get(member);
-
-    if (cached?.raw === raw) {
-      return cached.normalized;
-    }
-
-    const normalized = normalize(raw);
-
-    this.#searchValueCache.set(member, { raw, normalized });
-
-    return normalized;
-  }
 
   /**
    * Get the panel a member controls, if the group owns such panels. See {@link controlsPanel}.
@@ -211,6 +103,7 @@ export class Group extends CompositeWidget {
   constructor(parent, { clickToSelect = true } = {}) {
     super(parent);
 
+    this.#deferredScroll = new DeferredScroll(parent);
     this.role = /** @type {string} */ (parent.getAttribute('role'));
     this.multi = this.parent.getAttribute('aria-multiselectable') === 'true';
     this.id = generateElementId(this.role);
@@ -225,7 +118,7 @@ export class Group extends CompositeWidget {
       selectFirst,
       controlsPanel,
       rovingTabStop,
-    } = config[this.role];
+    } = GROUP_CONFIG[this.role];
 
     this.orientation = this.grid
       ? 'horizontal'
@@ -411,22 +304,11 @@ export class Group extends CompositeWidget {
   }
 
   /**
-   * Count the columns of a grid layout from where the members sit, rather than from their widths:
-   * a row of a data grid spans the full width, a tile in a grid listbox doesn’t, and a header row
-   * may have no box at all.
+   * Number of members per visual row of a grid layout. See {@link getColumnCount}.
    * @returns {number} Number of members per visual row, at least 1.
    */
   get columnCount() {
-    // Members without a layout box don’t occupy a column
-    const laidOut = this.allMembers.filter((member) => member.getClientRects().length);
-    const firstTop = laidOut[0]?.getBoundingClientRect().top;
-
-    const count = laidOut.findIndex(
-      (member) => Math.abs(member.getBoundingClientRect().top - firstTop) > 1,
-    );
-
-    // Everything on one visual row when nothing wraps
-    return Math.max(1, count === -1 ? laidOut.length : count);
+    return getColumnCount(this.allMembers);
   }
 
   /**
@@ -732,78 +614,14 @@ export class Group extends CompositeWidget {
   }
 
   /**
-   * Scroll the given elements into view after a short delay, replacing any pending scroll, so a
-   * key held down doesn’t queue a scroll for every member it passes and jump back to an old one. A
-   * panel is only brought into view within its `<TabPanels>` container, see
-   * {@link scrollPanelIntoView}. The members are left where they are once the user turns elsewhere
-   * in the meantime, by scrolling, or by pressing or moving focus outside the group, as scrolling
-   * them back into view would then pull the page or list away from what the user is doing, and
-   * close a popup opened there.
+   * Scroll the given elements into view after a short delay, replacing any pending scroll. See
+   * {@link DeferredScroll#schedule}.
    * @param {object} elements Elements to scroll into view.
    * @param {HTMLElement[]} [elements.members] Members of the group, scrolled into view as needed.
    * @param {HTMLElement[]} [elements.panels] Panels the members control.
    */
-  scrollIntoViewLater({ members = [], panels = [] }) {
-    this.#cancelScroll();
-
-    let scrollMembers = true;
-
-    if (members.length) {
-      const listeners = new AbortController();
-
-      /**
-       * Keep the members where they are when the user scrolls anywhere, or presses or focuses
-       * something outside the group. A press on the group itself rather than a member, which is
-       * on its scrollbar or between members, counts as outside.
-       * @param {Event} event `wheel`, `touchmove`, `pointerdown` or `focusin` event.
-       */
-      const onUserAction = (event) => {
-        const { type } = event;
-        // The document sees an event from a shadow tree as coming from its host, so check where
-        // it really comes from
-        const [origin] = event.composedPath();
-
-        if (
-          type === 'wheel' ||
-          type === 'touchmove' ||
-          (type === 'pointerdown' && origin === this.parent) ||
-          !this.parent.contains(/** @type {Node} */ (origin))
-        ) {
-          scrollMembers = false;
-          listeners.abort();
-        }
-      };
-
-      // Listen on the group’s own document, which may not be the one this script runs in
-      ['wheel', 'touchmove', 'pointerdown', 'focusin'].forEach((type) => {
-        this.parent.ownerDocument.addEventListener(type, onUserAction, {
-          capture: true,
-          passive: true,
-          signal: listeners.signal,
-        });
-      });
-
-      this.#scrollListeners = listeners;
-    }
-
-    this.#scrollTimer = globalThis.setTimeout(() => {
-      this.#cancelScroll();
-      panels.forEach(scrollPanelIntoView);
-
-      if (scrollMembers) {
-        members.forEach(scrollIntoViewIfNeeded);
-      }
-    }, 300);
-  }
-
-  /**
-   * Cancel the pending {@link scrollIntoViewLater} call, if any.
-   */
-  #cancelScroll() {
-    globalThis.clearTimeout(this.#scrollTimer);
-    this.#scrollTimer = undefined;
-    this.#scrollListeners?.abort();
-    this.#scrollListeners = undefined;
+  scrollIntoViewLater(elements) {
+    this.#deferredScroll.schedule(elements);
   }
 
   /**
@@ -965,60 +783,27 @@ export class Group extends CompositeWidget {
     const { allMembers, activeMembers } = this;
 
     if (!this.grid) {
-      const index = currentTarget ? activeMembers.indexOf(currentTarget) : -1;
-      const count = activeMembers.length;
-
-      // A radio group moves with all four arrows whatever its orientation, as native radio buttons
-      // do and as the Radio Group pattern expects: Down and Right go to the next radio, Up and Left
-      // to the previous one, with the inline arrows mirrored for RTL.
-      if (this.role === 'radiogroup') {
-        const inlineIndex = getLinearTargetIndex({
-          key,
-          index,
-          count,
-          ...getArrowKeys('horizontal', rtl),
-        });
-
-        return activeMembers[
-          inlineIndex === -1
-            ? getLinearTargetIndex({ key, index, count, ...getArrowKeys('vertical', rtl) })
-            : inlineIndex
-        ];
-      }
-
-      const keys = getArrowKeys(this.orientation, rtl);
-
-      return activeMembers[getLinearTargetIndex({ key, index, count, ...keys })];
+      return getListArrowTarget({
+        key,
+        currentMember: currentTarget,
+        members: activeMembers,
+        orientation: this.orientation,
+        // A radio group moves with all four arrows whatever its orientation
+        bothAxes: this.role === 'radiogroup',
+        rtl,
+      });
     }
 
     const { columnCount } = this;
-    // Members filtered out by a search take no cell in the layout, so they’re left out of the index
-    // the same way they’re left out of the column count. A disabled member still takes its cell,
-    // and stays in.
-    const members = allMembers.filter((member) => member.getAttribute('aria-hidden') !== 'true');
-    const index = currentTarget ? members.indexOf(currentTarget) : -1;
-    // With nothing focused yet, the arrows start from either end of the active members
-    const list = index === -1 ? activeMembers : members;
-    const keys = getArrowKeys('horizontal', rtl);
-    let targetIndex = index;
-    /** @type {HTMLElement | undefined} */
-    let newTarget;
 
-    // Step over a disabled member in the same direction: the inline arrows on to the next member,
-    // the vertical arrows on to the next row in the same column. Each step moves further along or
-    // returns `-1`, so this ends at the edge of the grid at the latest.
-    do {
-      targetIndex = getGridTargetIndex({
-        key,
-        index: targetIndex,
-        count: list.length,
-        columnCount,
-        ...keys,
-      });
-      newTarget = list[targetIndex];
-    } while (newTarget && isDisabled(newTarget));
-
-    return newTarget;
+    return getGridArrowTarget({
+      key,
+      currentMember: currentTarget,
+      allMembers,
+      activeMembers,
+      columnCount,
+      rtl,
+    });
   }
 
   /**
@@ -1027,7 +812,7 @@ export class Group extends CompositeWidget {
    */
   destroy() {
     super.destroy();
-    this.#cancelScroll();
+    this.#deferredScroll.cancel();
     this.observer.disconnect();
     this.selectionObserver?.disconnect();
   }
@@ -1057,32 +842,13 @@ export class Group extends CompositeWidget {
   }
 
   /**
-   * Filter the members by the given search terms, hiding those that don’t match every term, and
-   * report the result with a `Filter` event.
+   * Filter the members by the given search terms. See {@link MemberFilter#apply}.
    * @param {string} searchTerms Search terms.
    */
   #filter(searchTerms) {
-    const terms = getSearchTerms(searchTerms);
     const { allMembers, parent } = this;
 
-    const matched = allMembers
-      .map((member) => {
-        const hidden = !matchesSearchTerms(this.#getNormalizedSearchValue(member), terms);
-
-        // Only report an actual change. Every keystroke runs this over every member, and the
-        // listener on the other end drives a component update
-        if (this.#hiddenState.get(member) !== hidden) {
-          this.#hiddenState.set(member, hidden);
-          member.dispatchEvent(new CustomEvent('Toggle', { detail: { hidden } }));
-        }
-
-        return hidden;
-      })
-      .filter((hidden) => !hidden).length;
-
-    parent.dispatchEvent(
-      new CustomEvent('Filter', { detail: { matched, total: allMembers.length } }),
-    );
+    this.#memberFilter.apply({ parent, allMembers, searchTerms });
   }
 }
 

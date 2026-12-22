@@ -7,6 +7,7 @@ import { GLOBAL_MASKED_SYNTAX_REGEX, unmaskSyntax } from '../markdown/custom-syn
 import {
   getImportedLines,
   getOriginalLines,
+  importExpandedLines,
   isConvertedLine,
   unmaskImportedLine,
 } from '../markdown/custom-syntax/source-lines.js';
@@ -22,7 +23,6 @@ import { fitInlineSource } from './syntax-escape.js';
  * Transformer,
  * } from '@lexical/markdown';
  * @import { LexicalNode } from 'lexical';
- * @import { UnmaskedLines } from '../markdown/custom-syntax/source-lines.js';
  */
 
 /**
@@ -104,58 +104,30 @@ const matchUnmasked = (text, regExp) => {
 
 /**
  * Make the function that imports a component spanning lines get the lines with the syntax
- * restored.
+ * restored. It imports the lines as they are in the Markdown. If the component doesn’t match them,
+ * and starts with a heading or a code block that has been converted, it tries the converted lines,
+ * as its pattern can be for a `#` heading or a backtick fence. A fence with backticks after it can
+ * only be written with tildes, so it’s left to `CODE`.
  * @param {LineImporter} importComponent Original function.
  * @returns {LineImporter} Function.
  */
-const createLineImporter = (importComponent) => {
+const createLineImporter =
+  (importComponent) =>
   /**
-   * Import the given lines.
+   * Import a component.
    * @param {Parameters<LineImporter>[0]} args Arguments.
-   * @param {UnmaskedLines} unmaskedLines Lines with the syntax restored.
    * @returns {ReturnType<LineImporter>} Result.
    */
-  const importLines = (args, { lines, starts }) => {
-    const size = args.rootNode.getChildrenSize();
-
-    const result = importComponent({
-      ...args,
-      lines,
-      startLineIndex: starts[args.startLineIndex],
-    });
-
-    if (!result) {
-      return result;
-    }
-
-    const [imported, endLineIndex] = result;
-    const index = starts.indexOf(endLineIndex + 1);
-
-    if (index !== -1) {
-      return [imported, index - 1];
-    }
-
-    // The match ends within a piece of syntax, so it’s not an instance of the component
-    args.rootNode.splice(size, args.rootNode.getChildrenSize() - size, []);
-
-    return null;
-  };
-
-  // Import the lines as they are in the Markdown. If the component doesn’t match them, and starts
-  // with a heading or a code block that has been converted, try the converted lines, as its pattern
-  // can be for a `#` heading or a backtick fence. A fence with backticks after it can only be
-  // written with tildes, so it’s left to `CODE`
-  return (args) => {
+  (args) => {
     const { lines, startLineIndex } = args;
-    const result = importLines(args, getOriginalLines());
+    const result = importExpandedLines(importComponent, args, getOriginalLines());
 
     return result ||
       !isConvertedLine(startLineIndex) ||
       lines[startLineIndex].includes(INFO_BACKTICK)
       ? result
-      : importLines(args, getImportedLines(lines));
+      : importExpandedLines(importComponent, args, getImportedLines(lines));
   };
-};
 
 /**
  * Make the function that creates a component from the lines between its first and last ones get the

@@ -39,6 +39,7 @@ describe('toLexicalMarkdown', () => {
     expect(toLexicalMarkdown('**a\nb**\n\n> c\n>\n> d')).toEqual({
       markdown: '**a**\n**b**\n\n> c\n> \n> d',
       hasPlaceholders: false,
+      joinedLines: [],
     });
   });
 
@@ -48,6 +49,7 @@ describe('toLexicalMarkdown', () => {
         .map((line) => `${HTML_BLOCK_PLACEHOLDER}${line}`)
         .join('\n'),
       hasPlaceholders: true,
+      joinedLines: [],
     });
   });
 });

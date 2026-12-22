@@ -3,7 +3,6 @@
  */
 
 import { $generateNodesFromDOM as generateNodesFromDOM } from '@lexical/html';
-import { $isLinkNode as isLinkNode } from '@lexical/link';
 import {
   HEADING,
   $convertFromMarkdownString as convertFromMarkdownString,
@@ -14,30 +13,25 @@ import {
   $getRoot as getRoot,
   $getSelection as getSelection,
   HISTORY_MERGE_TAG,
-  $isElementNode as isElementNode,
-  $isTextNode as isTextNode,
 } from 'lexical';
 import { IMPORT_UPDATE_TAG } from '../constants.js';
 import { $appendBlocks } from './blocks.js';
 import { MARKDOWN_IMPORT_OPTIONS } from './import-options.js';
+import { removePlaceholders } from './imported-placeholders.js';
 import { exportHtml, findUnsupportedNode, getCodeLanguage } from './html/index.js';
-import {
-  convertBlockSyntax,
-  hideTagsInLinks,
-  toLexicalMarkdown,
-  removeImportPlaceholders,
-} from './markdown/index.js';
-import { HIDDEN_CHARS } from './markdown/placeholders.js';
+import { convertBlockSyntax, hideTagsInLinks, toLexicalMarkdown } from './markdown/index.js';
 import { findCodeBlocks, parseOpeningFence } from './markdown/code-blocks.js';
-import { maskSyntax, unmaskSyntaxInLinkTitle } from './markdown/custom-syntax/mask.js';
-import { getSourceLines, withSourceLines } from './markdown/custom-syntax/source-lines.js';
+import { maskSyntax } from './markdown/custom-syntax/mask.js';
+import {
+  getSourceLines,
+  withJoinedLines,
+  withSourceLines,
+} from './markdown/custom-syntax/source-lines.js';
 import { neutralizePlaceholders } from './placeholder-chars.js';
 import { loadCodeHighlighter } from '../shiki/preload.js';
 import { CODE } from './transformers/code.js';
 import { getTransformerSyntax } from './transformers/syntax-node.js';
-import { getImportedRawSyntax } from './transformers/raw-syntax.js';
 import { exportMarkdown } from './update.js';
-import { trustLinkPart } from './transformers/trusted-links.js';
 
 /**
  * @import { LexicalEditor, LexicalNode } from 'lexical';
@@ -53,61 +47,6 @@ import { trustLinkPart } from './transformers/trusted-links.js';
  * @property {SourceLine[]} sourceLines Source of each line of {@link markdown} with syntax, for the
  * editor components; see `withSourceLines()`. Empty for other Markdown.
  */
-
-/**
- * Regular expression to match the backslash before the placeholder of a hidden character.
- */
-const ESCAPED_HIDDEN_CHAR_REGEX = new RegExp(
-  `\\\\(?=[${HIDDEN_CHARS.map(([, placeholder]) => placeholder).join('')}])`,
-  'g',
-);
-
-/**
- * Remove the placeholders added by `addImportPlaceholders()` from the imported nodes: the text, the
- * Markdown of raw syntax, and the URL and title of a link. The text of raw syntax is restored from
- * the Markdown it was imported from, as Lexical has removed its escapes, which are not escapes in
- * raw HTML; see `RAW_HTML`.
- * @param {LexicalNode[]} nodes Imported nodes.
- */
-const removePlaceholders = (nodes) => {
-  nodes
-    .flatMap((node) => (isElementNode(node) ? node.getAllTextNodes() : node))
-    .filter((node) => isTextNode(node))
-    .forEach((node) => {
-      const text = node.getTextContent();
-      const newText = removeImportPlaceholders(getImportedRawSyntax(node) ?? text);
-      const link = node.getParent();
-
-      if (newText !== text) {
-        node.setTextContent(newText);
-      }
-
-      if (isLinkNode(link)) {
-        const url = link.getURL();
-        const title = link.getTitle();
-
-        if (removeImportPlaceholders(url) !== url) {
-          link.setURL(removeImportPlaceholders(url));
-        }
-
-        if (title) {
-          // A character hidden from Lexical isn’t read as escaped, so the backslash of its
-          // escape is still there, and would be escaped again on each save
-          const newTitle = removeImportPlaceholders(
-            unmaskSyntaxInLinkTitle(title).replace(ESCAPED_HIDDEN_CHAR_REGEX, ''),
-          );
-
-          if (newTitle !== title) {
-            link.setTitle(newTitle);
-          }
-        }
-
-        // The link is from the Markdown of the value, or typed or pasted as Markdown by the user
-        trustLinkPart(link.getURL());
-        trustLinkPart(link.getTitle());
-      }
-    });
-};
 
 /**
  * Get the programming languages used in the code blocks of Markdown: the leading word of the info
@@ -177,9 +116,13 @@ export const $importMarkdown = (
   enabledTransformers,
   { toRoot = false } = {},
 ) => {
-  const { markdown: preparedValue, hasPlaceholders } = toLexicalMarkdown(markdown);
+  const { markdown: preparedValue, hasPlaceholders, joinedLines } = toLexicalMarkdown(markdown);
 
-  const nodes = withSourceLines(sourceLines, () => {
+  /**
+   * Convert the prepared Markdown to nodes.
+   * @returns {LexicalNode[]} Nodes.
+   */
+  const $convert = () => {
     if (!toRoot) {
       return generateNodesFromMarkdownString(
         preparedValue,
@@ -196,7 +139,9 @@ export const $importMarkdown = (
     );
 
     return getRoot().getChildren();
-  });
+  };
+
+  const nodes = withSourceLines(sourceLines, () => withJoinedLines(joinedLines, $convert));
 
   // The text of raw HTML and raw syntax is restored as well. The lines of an HTML block have a
   // placeholder. Other raw syntax, like an autolink or a definition label, only differs from its

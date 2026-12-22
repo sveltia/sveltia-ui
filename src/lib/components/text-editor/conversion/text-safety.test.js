@@ -24,6 +24,8 @@ import { exportMarkdown } from './update.js';
  */
 
 const TAG = 'img src="x" onerror="alert(1)" />';
+/** {@link TAG} with its quotes escaped, as in a link title written in double quotes. */
+const ESCAPED_TAG = TAG.replaceAll('"', '\\"');
 const STATEMENT = 'import x from "https://example.com/x.js"';
 
 /**
@@ -235,7 +237,9 @@ describe('Text next to other syntax', () => {
       '[a\\](javascript:b)\n[c\\]: [d\\](javascript:b)',
     ],
     ['a definition with a tab', `[a]: \`<b>\`\`&#9;c`, `[a]: \`<b>\`\`&#9;c`],
-    ['a link title over lines', `[a](b 'c\n<${TAG}')`, `[a\\](b 'c\n\\<${TAG}')`],
+    // A title over lines is read as one, in which a tag is inert. The title is written in double
+    // quotes, so those in it are escaped
+    ['a link title over lines', `[a](b 'c\n<${TAG}')`, `[a](b "c\n\\<${ESCAPED_TAG}")`],
     ['a link destination on a new line', `[a](\n<${TAG})`, `[a\\](\n\\<${TAG})`],
     ['code over lines in a blockquote', `> a\`b\n> <${TAG}\` c`, `> a\\\`b\n> \\<${TAG}\\\` c`],
     ['a code span over table-like lines', `\`<${TAG}\n| b\``, `\\\`\\<${TAG}\n| b\\\``],
@@ -243,7 +247,7 @@ describe('Text next to other syntax', () => {
     [
       'a link title with a parenthesis over lines',
       `[a](/x 'b)c\n<${TAG}')`,
-      `[a\\](/x 'b)c\n\\<${TAG}')`,
+      `[a](/x "b)c\n\\<${ESCAPED_TAG}")`,
     ],
     [
       'a link title with a table-like line',
@@ -265,12 +269,17 @@ describe('Text next to other syntax', () => {
   });
 
   it.each([
+    // The line break of a title with syntax is written as a reference, which keeps it on one line
     [
       'an expression in a link title over lines',
       '[a](/x "b\n{alert(1)}")',
-      '[a\\](/x "b\n\\{alert(1)\\}")',
+      '[a](/x "b&#10;{alert(1)}")',
     ],
-    ['a tag in a link title over lines', `[a](/x 'b)c\n<${TAG}')`, `[a\\](/x 'b)c\n\\<${TAG}')`],
+    [
+      'a tag in a link title over lines',
+      `[a](/x 'b)c\n<${TAG}')`,
+      `[a](/x "b)c&#10;<${ESCAPED_TAG}")`,
+    ],
     ['a link destination with a backtick', '[a](/`) `<B />`', '[a](/\\`) `<B />`'],
   ])('stays inert in MDX with %s', async (_label, markdown, result) => {
     await expect(convert('mdx', markdown)).resolves.toBe(result);

@@ -27,6 +27,7 @@ import { createCommand } from 'lexical';
 import { CODE } from './conversion/transformers/code.js';
 import { WHITESPACE_INLINE_CODE } from './conversion/transformers/inline-code.js';
 import { LINK } from './conversion/transformers/link.js';
+import { IMAGE_IN_LINK, LINK_WITH_IMAGE } from './conversion/transformers/linked-image.js';
 import { TASK_LIST } from './conversion/transformers/task-list.js';
 
 /**
@@ -320,7 +321,8 @@ export const TRANSFORMER_MAP = {
   strikethrough: [STRIKETHROUGH],
   // TEXT_MATCH_TRANSFORMERS
   // Unlike Lexical’s, it keeps the formats of the whole link text outside the link
-  link: [LINK],
+  // Before `LINK`, which would take an image in a link text for a link
+  link: [LINK_WITH_IMAGE, IMAGE_IN_LINK, LINK],
 };
 
 /**

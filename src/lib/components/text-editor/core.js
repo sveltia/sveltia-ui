@@ -31,6 +31,7 @@ import { createTableTransformer } from './conversion/transformers/table.js';
 import { registerSingleLine } from './editing/single-line.js';
 import { getEditorSetup, normalizeConfig } from './config.js';
 import { removePlaceholdersFromMatch } from './conversion/editor-components.js';
+import { expandJoinedLines } from './conversion/markdown/custom-syntax/source-lines.js';
 import {
   registerCodeEditorCommands,
   registerListCommands,
@@ -171,6 +172,7 @@ const getEnabledTransformers = ({
   const componentTransformers = components
     .map(({ transformer }) => removePlaceholdersFromMatch(transformer))
     .map((transformer) => (syntax ? matchSyntaxSource(transformer) : transformer))
+    .map((transformer) => expandJoinedLines(transformer))
     .map((transformer) => keepComponentFormat(transformer, getFormatExportNode));
 
   const syntaxTransformers = syntax ? [createSyntaxTransformer(syntax)] : [];

@@ -85,3 +85,24 @@ export const getAccessibleName = ({ ariaLabel, props }) =>
  */
 export const getLabelAboveText = ({ showLabelAbove, props }) =>
   showLabelAbove ? getAccessibleName({ ariaLabel: props.ariaLabel, props }) : undefined;
+
+/**
+ * Get the labelling attributes of the editable text box in a `<TextEditor>` or `<CodeEditor>`, each
+ * given as a prop or as a plain ARIA attribute. Unlike {@link getAccessibleName}, the prop takes
+ * precedence even when it’s empty.
+ * @param {object} args Arguments.
+ * @param {string | undefined} args.ariaLabel The `ariaLabel` prop.
+ * @param {string | undefined} args.ariaLabelledby The `ariaLabelledby` prop.
+ * @param {string | undefined} args.ariaDescribedby The `ariaDescribedby` prop.
+ * @param {Record<string, any>} args.props Other props, which may hold the `aria-*` attributes.
+ * @returns {{
+ * 'aria-label': string | undefined,
+ * 'aria-labelledby': string | undefined,
+ * 'aria-describedby': string | undefined,
+ * }} Attributes.
+ */
+export const getTextBoxLabelAttrs = ({ ariaLabel, ariaLabelledby, ariaDescribedby, props }) => ({
+  'aria-label': ariaLabel ?? props['aria-label'],
+  'aria-labelledby': ariaLabelledby ?? props['aria-labelledby'],
+  'aria-describedby': ariaDescribedby ?? props['aria-describedby'],
+});

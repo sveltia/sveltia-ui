@@ -3,6 +3,7 @@ import {
   getAccessibleName,
   getLabelAboveText,
   getModalLabelAttrs,
+  getTextBoxLabelAttrs,
   getToggleLabelAttrs,
   getWidgetStateAttrs,
 } from './label.js';
@@ -128,5 +129,18 @@ describe('getAccessibleName', () => {
     expect(getAccessibleName({ ariaLabel: '', props: { 'aria-label': 'Attr' } })).toBe('Attr');
     expect(getAccessibleName({ ariaLabel: '', props: { 'aria-label': '' } })).toBe(undefined);
     expect(getAccessibleName({ ariaLabel: undefined, props: {} })).toBe(undefined);
+  });
+});
+
+describe('getTextBoxLabelAttrs', () => {
+  it('should prefer each prop to its attribute, even when empty', () => {
+    expect(
+      getTextBoxLabelAttrs({
+        ariaLabel: '',
+        ariaLabelledby: undefined,
+        ariaDescribedby: 'prop',
+        props: { 'aria-label': 'Attr', 'aria-labelledby': 'id', 'aria-describedby': 'attr' },
+      }),
+    ).toEqual({ 'aria-label': '', 'aria-labelledby': 'id', 'aria-describedby': 'prop' });
   });
 });

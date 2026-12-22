@@ -33,6 +33,7 @@ import { encodeSyntax, unmaskSyntaxInTableCell } from '../markdown/custom-syntax
 import { getTransformerSyntax, SYNTAX_TABLE_CELL } from './syntax-node.js';
 import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { LINK } from './link.js';
+import { IMAGE_IN_LINK, LINK_WITH_IMAGE } from './linked-image.js';
 import { RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
 
 /**
@@ -372,7 +373,9 @@ export const createTableTransformer = (cellTransformers = []) => {
   /** @type {Transformer[]} */
   const transformers = [
     ...cellTransformers,
-    ...TRANSFORMERS.map((transformer) => (transformer === LEXICAL_LINK ? LINK : transformer)),
+    ...TRANSFORMERS.flatMap((transformer) =>
+      transformer === LEXICAL_LINK ? [LINK_WITH_IMAGE, IMAGE_IN_LINK, LINK] : transformer,
+    ),
     WHITESPACE_INLINE_CODE,
     RAW_HTML,
     RAW_SYNTAX,

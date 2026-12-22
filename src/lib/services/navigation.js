@@ -1,6 +1,7 @@
 /**
  * Arrow key navigation shared by the composite widgets. These functions only map a key and the
- * current position to a new position; finding the members and moving focus is up to the caller.
+ * current position to a new position, reading the members’ layout and state where needed; finding
+ * the members and moving focus is up to the caller.
  */
 
 /**
@@ -108,4 +109,110 @@ export const getGridTargetIndex = ({ key, index, count, columnCount, prevKey, ne
   }
 
   return -1;
+};
+
+/**
+ * Count the columns of a grid layout from where the members sit, rather than from their widths:
+ * a row of a data grid spans the full width, a tile in a grid listbox doesn’t, and a header row
+ * may have no box at all.
+ * @param {HTMLElement[]} members All the members, in order.
+ * @returns {number} Number of members per visual row, at least 1.
+ */
+export const getColumnCount = (members) => {
+  // Members without a layout box don’t occupy a column
+  const laidOut = members.filter((member) => member.getClientRects().length);
+  const firstTop = laidOut[0]?.getBoundingClientRect().top;
+
+  const count = laidOut.findIndex(
+    (member) => Math.abs(member.getBoundingClientRect().top - firstTop) > 1,
+  );
+
+  // Everything on one visual row when nothing wraps
+  return Math.max(1, count === -1 ? laidOut.length : count);
+};
+
+/**
+ * Get the member an arrow key moves to in a list, wrapping around at either end.
+ * @param {object} args Arguments.
+ * @param {string} args.key Pressed key.
+ * @param {HTMLElement | undefined} args.currentMember Current member, if any.
+ * @param {HTMLElement[]} args.members Enabled and visible members, in order.
+ * @param {string} args.orientation `horizontal` or `vertical`.
+ * @param {boolean} args.bothAxes Whether all four arrows move, whatever the orientation.
+ * @param {boolean} args.rtl Whether the layout runs right to left.
+ * @returns {HTMLElement | undefined} Member to move to, if any.
+ */
+export const getListArrowTarget = ({ key, currentMember, members, orientation, bothAxes, rtl }) => {
+  const index = currentMember ? members.indexOf(currentMember) : -1;
+  const count = members.length;
+
+  // A radio group moves with all four arrows whatever its orientation, as native radio buttons
+  // do and as the Radio Group pattern expects: Down and Right go to the next radio, Up and Left
+  // to the previous one, with the inline arrows mirrored for RTL.
+  if (bothAxes) {
+    const inlineIndex = getLinearTargetIndex({
+      key,
+      index,
+      count,
+      ...getArrowKeys('horizontal', rtl),
+    });
+
+    return members[
+      inlineIndex === -1
+        ? getLinearTargetIndex({ key, index, count, ...getArrowKeys('vertical', rtl) })
+        : inlineIndex
+    ];
+  }
+
+  const keys = getArrowKeys(orientation, rtl);
+
+  return members[getLinearTargetIndex({ key, index, count, ...keys })];
+};
+
+/**
+ * Get the member an arrow key moves to in a grid layout, stepping over the disabled ones.
+ * @param {object} args Arguments.
+ * @param {string} args.key Pressed key.
+ * @param {HTMLElement | undefined} args.currentMember Current member, if any.
+ * @param {HTMLElement[]} args.allMembers All the members, in order.
+ * @param {HTMLElement[]} args.activeMembers Enabled and visible members, in order.
+ * @param {number} args.columnCount Number of members per visual row.
+ * @param {boolean} args.rtl Whether the layout runs right to left.
+ * @returns {HTMLElement | undefined} Member to move to, if any.
+ */
+export const getGridArrowTarget = ({
+  key,
+  currentMember,
+  allMembers,
+  activeMembers,
+  columnCount,
+  rtl,
+}) => {
+  // Members filtered out by a search take no cell in the layout, so they’re left out of the index
+  // the same way they’re left out of the column count. A disabled member still takes its cell,
+  // and stays in.
+  const members = allMembers.filter((member) => member.getAttribute('aria-hidden') !== 'true');
+  const index = currentMember ? members.indexOf(currentMember) : -1;
+  // With nothing focused yet, the arrows start from either end of the active members
+  const list = index === -1 ? activeMembers : members;
+  const keys = getArrowKeys('horizontal', rtl);
+  let targetIndex = index;
+  /** @type {HTMLElement | undefined} */
+  let newTarget;
+
+  // Step over a disabled member in the same direction: the inline arrows on to the next member,
+  // the vertical arrows on to the next row in the same column. Each step moves further along or
+  // returns `-1`, so this ends at the edge of the grid at the latest.
+  do {
+    targetIndex = getGridTargetIndex({
+      key,
+      index: targetIndex,
+      count: list.length,
+      columnCount,
+      ...keys,
+    });
+    newTarget = list[targetIndex];
+  } while (newTarget && isDisabled(newTarget));
+
+  return newTarget;
 };

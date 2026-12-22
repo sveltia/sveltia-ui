@@ -84,6 +84,17 @@ export const BRACE_PLACEHOLDER = '\uFDDC';
 export const BACKTICK_PLACEHOLDER = '\uFDDD';
 
 /**
+ * Placeholder put in place of a line break within an image or a link, which Lexical can’t read as
+ * it reads Markdown line by line; see `joinMultilineLinks()`.
+ */
+export const LINE_BREAK_PLACEHOLDER = '\uFDDE';
+
+/**
+ * Temporary mark of a line break that `joinMultilineLinks()` removes, to count them.
+ */
+export const LINE_JOIN_PLACEHOLDER = '\uFDDF';
+
+/**
  * Regular expression to match any character that is, or can become, a placeholder.
  */
 const PLACEHOLDER_REGEX = /[\uFDD0-\uFDEF]/g;

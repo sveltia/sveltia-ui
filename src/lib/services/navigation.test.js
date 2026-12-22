@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   getArrowKeys,
+  getColumnCount,
+  getGridArrowTarget,
   getGridTargetIndex,
   getLinearTargetIndex,
+  getListArrowTarget,
   hasModifier,
   isDisabled,
   isReadOnly,
@@ -141,5 +144,74 @@ describe('isDisabled and isReadOnly', () => {
     element.setAttribute('aria-readonly', 'false');
     expect(isDisabled(element)).toBe(true);
     expect(isReadOnly(element)).toBe(false);
+  });
+});
+
+/**
+ * Create members with a layout box at the given vertical positions.
+ * @param {(number | null)[]} tops Top of each member, or `null` for a member with no box.
+ * @returns {HTMLElement[]} Elements.
+ */
+const makeMembers = (tops) =>
+  tops.map((top) => {
+    const element = document.createElement('div');
+
+    vi.spyOn(element, 'getClientRects').mockReturnValue(
+      /** @type {any} */ (top === null ? [] : [{}]),
+    );
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(
+      /** @type {DOMRect} */ ({ top: top ?? 0 }),
+    );
+
+    return element;
+  });
+
+describe('getColumnCount', () => {
+  it('counts the members on the first visual row, skipping those without a box', () => {
+    expect(getColumnCount(makeMembers([null, 0, 0, 10, 10]))).toBe(2);
+    expect(getColumnCount(makeMembers([0, 0, 0]))).toBe(3);
+    expect(getColumnCount([])).toBe(1);
+  });
+});
+
+describe('getListArrowTarget', () => {
+  const members = makeMembers([0, 0, 0]);
+
+  const base = {
+    currentMember: members[0],
+    members,
+    orientation: 'horizontal',
+    bothAxes: false,
+    rtl: false,
+  };
+
+  it('moves along the orientation only, unless both axes move', () => {
+    expect(getListArrowTarget({ ...base, key: 'ArrowRight' })).toBe(members[1]);
+    expect(getListArrowTarget({ ...base, key: 'ArrowDown' })).toBeUndefined();
+    expect(getListArrowTarget({ ...base, key: 'ArrowDown', bothAxes: true })).toBe(members[1]);
+    expect(getListArrowTarget({ ...base, key: 'ArrowRight', rtl: true })).toBe(members[2]);
+  });
+});
+
+describe('getGridArrowTarget', () => {
+  it('steps over disabled members and leaves hidden ones out', () => {
+    const allMembers = makeMembers([0, 0, 0, 0]);
+
+    allMembers[1].setAttribute('aria-hidden', 'true');
+    allMembers[2].setAttribute('aria-disabled', 'true');
+
+    const args = {
+      currentMember: allMembers[0],
+      allMembers,
+      activeMembers: [allMembers[0], allMembers[3]],
+      columnCount: 3,
+      rtl: false,
+    };
+
+    expect(getGridArrowTarget({ ...args, key: 'ArrowRight' })).toBe(allMembers[3]);
+    expect(getGridArrowTarget({ ...args, key: 'ArrowLeft' })).toBeUndefined();
+    expect(getGridArrowTarget({ ...args, key: 'ArrowUp', currentMember: undefined })).toBe(
+      allMembers[3],
+    );
   });
 });

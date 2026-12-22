@@ -754,6 +754,19 @@ describe('TextEditor Markdown round trip', () => {
     expect(await roundTrip('```js title=x\ncode')).toBe('```js title=x\ncode\n```');
   });
 
+  it('keeps a link around images, and a line break in an image or a link title', async () => {
+    const markdown = [
+      '[![a](/a.png) text](/l)',
+      '[![a](/a.svg)](/x) [![b](/b.svg)](/y)',
+      '[![Build](/b.svg)][link]',
+      '![first\nsecond](/a.png "third\nfourth")',
+      '[a](/l "fifth\nsixth")',
+      '[link]: https://example.com',
+    ].join('\n\n');
+
+    expect(await roundTrip(markdown)).toBe(markdown);
+  });
+
   it('keeps formatting across a line break at the start and the end of the value', async () => {
     expect(await roundTrip('**a\nb** c\n\nd _e\nf_')).toBe('**a**\n**b** c\n\nd _e_\n_f_');
   });

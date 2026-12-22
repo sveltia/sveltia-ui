@@ -90,7 +90,7 @@ export const rawSyntaxState = createState('suiRawSyntax', {
  * a space until the text is restored from the Markdown; see `removePlaceholders()`.
  * @param {TextNode} node Text node.
  */
-const markRawSyntax = (node) => {
+export const markRawSyntax = (node) => {
   const markdown = node.getTextContent();
   const text = markdown.replace(/&#(?:0*9|[xX]0*9);/g, ' ');
 
@@ -99,6 +99,16 @@ const markRawSyntax = (node) => {
   if (text !== markdown) {
     node.setTextContent(text);
   }
+};
+
+/**
+ * Mark a text node as raw syntax that can’t be typed into. Text typed next to it goes into a node
+ * of its own, which is escaped, instead of becoming part of the raw syntax.
+ * @param {TextNode} node Text node.
+ */
+export const markRawToken = (node) => {
+  markRawSyntax(node);
+  node.setMode('token');
 };
 
 /**

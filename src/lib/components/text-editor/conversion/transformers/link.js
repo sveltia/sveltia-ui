@@ -1,13 +1,23 @@
 import { $isAutoLinkNode as isAutoLinkNode, $isLinkNode as isLinkNode } from '@lexical/link';
 import { LINK as LEXICAL_LINK } from '@lexical/markdown';
-import { $isLineBreakNode as isLineBreakNode, $isTextNode as isTextNode } from 'lexical';
+import {
+  $getState as getState,
+  $isLineBreakNode as isLineBreakNode,
+  $isTextNode as isTextNode,
+  createState,
+  $isDecoratorNode as isDecoratorNode,
+  TEXT_TYPE_TO_FORMAT,
+} from 'lexical';
 
 import { getLinkSyntax } from '../../syntaxes/link-syntax.js';
+import { interruptsParagraph, TABLE_DELIMITER_ROW_REGEX } from '../markdown/block-structure.js';
+import { mapCodeSpans } from '../markdown/code-spans.js';
 import { unmaskSyntax } from '../markdown/custom-syntax/mask.js';
 import { joinSourceLines } from '../markdown/custom-syntax/source.js';
 import { findDestinationTokens, findSyntaxTokens } from '../markdown/custom-syntax/tokens.js';
 import { WHITESPACE_OR_PUNCTUATION_REGEX } from '../markdown/syntax.js';
 import { neutralizePlaceholderReferences } from '../placeholder-chars.js';
+import { getNodeFormat } from './component-format.js';
 import { $getEditorSyntax as getEditorSyntax } from './syntax-node.js';
 
 /**
@@ -30,6 +40,19 @@ const FORMAT_DELIMITERS = {
 };
 
 /**
+ * State of a link node holding its title if it was imported with line breaks written as such, so
+ * they’re written the same way, rather than as character references.
+ */
+export const titleLineBreakState = createState('suiTitleLineBreaks', {
+  /**
+   * Parse the state value.
+   * @param {unknown} value Value.
+   * @returns {string} Title, or an empty string.
+   */
+  parse: (value) => (typeof value === 'string' ? value : ''),
+});
+
+/**
  * Regular expression to match a format delimiter at the start of a string.
  */
 const DELIMITER_REGEX = /^(?:\*\*|__|~~|\*|_)/;
@@ -47,7 +70,8 @@ const getExportedText = (node) =>
  * Get the formats a link can be wrapped with instead of having them in its text, like `**[a](b)**`
  * instead of `[**a**](b)`: the ones every text node in the link has. Lexical puts the delimiters in
  * the link text, so the Markdown would change every time it’s exported. They’re only moved out if
- * the link text is all text with no whitespace at either end, other than in inline code, and the
+ * the link text is all text and editor components, like images, with no whitespace at either end,
+ * other than in inline code, and the
  * character on either side of the link is whitespace or punctuation, which the delimiters need to
  * open and close emphasis there. If the text next to the link has any of the formats, it must be
  * whitespace, or the delimiters of the link and the text would meet.
@@ -60,7 +84,11 @@ const getOuterFormats = (node) => {
 
   if (
     !children.length ||
-    !children.every((child) => isTextNode(child) && /\S/.test(getExportedText(child))) ||
+    !children.every((child) => isTextNode(child) || isDecoratorNode(child)) ||
+    // Whitespace can only be between the ends, like that between two images
+    [children[0], children.at(-1)].some(
+      (child) => !isDecoratorNode(child) && !/\S/.test(getExportedText(child)),
+    ) ||
     /^\s/.test(getExportedText(children[0])) ||
     /\s$/.test(getExportedText(children.at(-1)))
   ) {
@@ -68,7 +96,8 @@ const getOuterFormats = (node) => {
   }
 
   const formats = /** @type {TextFormatType[]} */ (Object.keys(FORMAT_DELIMITERS)).filter(
-    (format) => children.every((child) => /** @type {TextNode} */ (child).hasFormat(format)),
+    // eslint-disable-next-line no-bitwise -- a format is a bit field
+    (format) => children.every((child) => getNodeFormat(child) & TEXT_TYPE_TO_FORMAT[format]),
   );
 
   /**
@@ -136,6 +165,32 @@ const stripDelimiters = (markdown, formats) => {
   }
 
   return { text: markdown.slice(delimiters.length, -closing.length), delimiters };
+};
+
+/**
+ * Remove the delimiters that close the formats of a whole link text and open them again around
+ * whitespace, like `** **` in `![a](b)** **![c](d)`. An editor component is exported with the
+ * delimiters of its own format, which don’t go on over the whitespace next to it.
+ * @param {string} text Link text without the delimiters around it.
+ * @param {string} delimiters Opening delimiters.
+ * @returns {string} Link text.
+ */
+const joinFormattedPieces = (text, delimiters) => {
+  const closing = [...delimiters].reverse().join('');
+
+  const pattern = new RegExp(
+    `${closing.replace(/\*/g, '\\*')}(\\s+)${delimiters.replace(/\*/g, '\\*')}`,
+    'g',
+  );
+
+  return mapCodeSpans(text, {
+    /**
+     * Join the formats over the whitespace in a piece of text.
+     * @param {string} piece Text outside code spans.
+     * @returns {string} Text.
+     */
+    outside: (piece) => piece.replace(pattern, '$1'),
+  });
 };
 
 /**
@@ -266,6 +321,36 @@ const isInTableCell = (node) =>
   node.getParents().some((parent) => parent.getType() === 'tablecell');
 
 /**
+ * Write the line breaks in the title of an exported link as they were imported, rather than as
+ * character references. A title that has been changed since is left alone, as is one with syntax,
+ * one with a line that could end the paragraph, which a reference in the Markdown can add, and a
+ * link in a table cell or a heading, which are a single line.
+ * @param {string} markdown Exported link.
+ * @param {LinkNode} node Link node.
+ * @returns {string} Link.
+ */
+const restoreTitleLineBreaks = (markdown, node) => {
+  const title = node.getTitle();
+  const syntax = getLinkSyntax(getEditorSyntax());
+
+  if (
+    !title ||
+    getState(node, titleLineBreakState) !== title ||
+    (syntax && findSyntaxTokens(title, syntax).tokens.length) ||
+    title
+      .split('\n')
+      .slice(1)
+      .some((line) => interruptsParagraph(line) || TABLE_DELIMITER_ROW_REGEX.test(line)) ||
+    isInTableCell(node) ||
+    node.getParents().some((parent) => parent.getType() === 'heading')
+  ) {
+    return markdown;
+  }
+
+  return markdown.replace(EXPORTED_TITLE_REGEX, (exported) => exported.replaceAll('&#10;', '\n'));
+};
+
+/**
  * Export the link with the given URL, which has syntax, as it is: the URL is the destination as
  * written, which Lexical would escape, and wrap in angle brackets if it has whitespace.
  * @param {LinkNode} node Link node.
@@ -356,7 +441,7 @@ export const LINK = {
 
       delimiters = stripped?.delimiters;
 
-      return stripped?.text ?? text;
+      return stripped ? joinFormattedPieces(stripped.text, stripped.delimiters) : text;
     };
 
     let markdown = isLinkNode(node) ? exportLinkWithSyntax(node, exportLinkChildren) : undefined;
@@ -365,7 +450,9 @@ export const LINK = {
       const exported = LEXICAL_LINK.export?.(node, exportLinkChildren, exportFormat);
 
       markdown =
-        exported && isLinkNode(node) ? restoreTitle(exported, node) : (exported ?? undefined);
+        exported && isLinkNode(node)
+          ? restoreTitleLineBreaks(restoreTitle(exported, node), node)
+          : (exported ?? undefined);
     }
 
     return markdown && delimiters

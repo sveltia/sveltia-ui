@@ -50,7 +50,7 @@ const PUNCTUATION_REGEX = /[\p{P}\p{S}]/u;
  * @param {LexicalNode} node Text node or any other inline node.
  * @returns {number} Format, or `0` if there’s none.
  */
-const getNodeFormat = (node) =>
+export const getNodeFormat = (node) =>
   (isTextNode(node) ? node.getFormat() : getState(node, componentFormatState)) &
   (IS_BOLD | IS_ITALIC | IS_STRIKETHROUGH);
 
