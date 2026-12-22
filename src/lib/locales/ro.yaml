@@ -63,14 +63,14 @@ copy_button:
 # Split button component
 split_button:
   # Wrapper aria-label, e.g. “Save Options” when primary button is “Save”
-  x_options: 'Opțiuni pentru {$name}'
+  x_options: Opțiuni pentru {$name}
   # Dropdown toggle aria-label
   more_options: Mai multe opțiuni
 
 # Combobox component
 combobox:
   # Placeholder when no option is selected
-  select_an_option: Selectați o opțiune…
+  select_an_option: Selectează o opțiune…
   # Filter input aria-label
   filter_options: Filtrează opțiunile
   # Empty state message when filter has no matches
@@ -130,11 +130,11 @@ text_editor:
   heading_6: Titlu 6
   bulleted_list: Listă cu marcatori
   numbered_list: Listă numerotată
-  task_list: Listă de activități
+  task_list: Listă de sarcini
   blockquote: Citat
   code_block: Bloc de cod
   # Inline style button aria-labels
-  bold: Aldin
+  bold: Îngroșat
   italic: Cursiv
   underline: Subliniat
   strikethrough: Tăiat
@@ -177,7 +177,7 @@ text_editor:
   align_left: Aliniază la stânga
   align_center: Aliniază la centru
   align_right: Aliniază la dreapta
-  align_justify: Aliniază la ambele margini
+  align_justify: Aliniază stânga-dreapta
   # Markdown mode toggle button aria-label
   edit_in_markdown: Editează în Markdown
   # HTML mode toggle button aria-label
@@ -187,7 +187,7 @@ text_editor:
   # Fullscreen mode toggle button aria-label while in fullscreen mode
   exit_fullscreen: Ieși din modul ecran complet
   # Error message when rich text conversion fails
-  converter_error: Nu se poate activa modul de text îmbogățit. Folosiți în schimb editorul de text simplu.
+  converter_error: Nu se poate activa modul de text îmbogățit. Folosește în schimb editorul de text simplu.
   # Language selector aria-label
   language: Limbă
   # Plain text mode option in language selector
