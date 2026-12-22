@@ -1,0 +1,201 @@
+# Dialog action button labels
+ok: OK
+cancel: Anulează
+close: Închide
+
+# Button to clear content, e.g. search input or calendar date
+clear: Șterge
+
+# Text editor dialog buttons for link/image insertion
+insert: Inserează
+update: Actualizează
+remove: Elimină
+
+# Combobox dropdown toggle button aria-labels
+collapse: Restrânge
+expand: Extinde
+
+# Infobar/toast dismiss button label
+dismiss: Închide
+
+# Alert & infobar status, read out by screen readers before the message (visually hidden)
+alert:
+  error: Eroare
+  warning: Avertisment
+  info: Informație
+  success: Succes
+
+# Role descriptions, read out by screen readers in place of the generic “group” role
+role_descriptions:
+  disclosure: element extensibil
+  option_group: grup de opțiuni
+  menu_item_group: grup de elemente de meniu
+  checkbox_group: grup de casete de selectare
+  table_head: antetul tabelului
+  table_body: corpul tabelului
+  table_foot: subsolul tabelului
+  grid_head: antetul grilei
+  grid_body: corpul grilei
+  grid_foot: subsolul grilei
+
+# Emoji suggestion listbox aria-label, shared by the text fields and the text editor
+emoji_suggestions: Sugestii de emoji
+
+# Calendar component
+calendar:
+  # View switcher group aria-labels and navigation button aria-labels
+  year: An
+  previous_decade: Deceniul anterior
+  next_decade: Deceniul următor
+  month: Lună
+  previous_month: Luna anterioară
+  next_month: Luna următoare
+  # “Today” button label in footer
+  today: Astăzi
+
+# Copy button component
+copy_button:
+  # Button aria-label
+  copy: Copiază
+  # Shown for a moment once the text has been copied
+  copied: Copiat
+
+# Split button component
+split_button:
+  # Wrapper aria-label, e.g. “Save Options” when primary button is “Save”
+  x_options: Opțiuni pentru {$name}
+  # Dropdown toggle aria-label
+  more_options: Mai multe opțiuni
+
+# Combobox component
+combobox:
+  # Placeholder when no option is selected
+  select_an_option: Selectează o opțiune…
+  # Filter input aria-label
+  filter_options: Filtrează opțiunile
+  # Empty state message when filter has no matches
+  no_matching_options: Nu s-au găsit opțiuni corespunzătoare
+
+# Number input component
+number_input:
+  # Spin button aria-labels for incrementing/decrementing the number value
+  increase: Mărește
+  decrease: Micșorează
+  # Description of the allowed range when the number can’t be stepped, e.g. “From 1 to 10”
+  range: De la {$min} la {$max}
+  # Description of the minimum value when the number can’t be stepped
+  min: Minim {$min}
+  # Description of the maximum value when the number can’t be stepped
+  max: Maxim {$max}
+
+# Password input component
+password_input:
+  # Visibility toggle button aria-labels
+  show_password: Afișează parola
+  hide_password: Ascunde parola
+
+# Secret input component (API keys, tokens, etc.)
+secret_input:
+  # Visibility toggle button aria-labels
+  show_secret: Afișează cheia secretă
+  hide_secret: Ascunde cheia secretă
+
+# Select tags component (multi-select)
+select_tags:
+  # Listbox aria-label
+  selected_options: Opțiuni selectate
+  # Remove button aria-label, e.g. “Remove Option 1”
+  remove_x: Elimină {$name}
+
+# Slider component
+slider:
+  # Read out by screen readers in place of the value of a slider that has none
+  no_value: Fără valoare
+
+# Text editor component
+text_editor:
+  # Toolbar aria-labels
+  text_editor: Editor de text
+  code_editor: Editor de cod
+  # Block style menu button and menu aria-labels
+  text_style_options: Opțiuni de formatare a textului
+  show_text_style_options: Afișează opțiunile de formatare a textului
+  # Block style menu items
+  paragraph: Paragraf
+  heading_1: Titlu 1
+  heading_2: Titlu 2
+  heading_3: Titlu 3
+  heading_4: Titlu 4
+  heading_5: Titlu 5
+  heading_6: Titlu 6
+  bulleted_list: Listă cu marcatori
+  numbered_list: Listă numerotată
+  task_list: Listă de sarcini
+  blockquote: Citat
+  code_block: Bloc de cod
+  # Inline style button aria-labels
+  bold: Îngroșat
+  italic: Cursiv
+  underline: Subliniat
+  strikethrough: Tăiat
+  code: Cod
+  link: Link
+  # Link dialog title
+  insert_link: Inserează un link
+  # Floating link editor button aria-labels
+  edit_link: Editează linkul
+  remove_link: Elimină linkul
+  # Link dialog input field labels
+  text: Text
+  url: URL
+  # Link dialog checkbox label and floating link editor button aria-label
+  open_in_new_tab: Deschide într-o filă nouă
+  # Table dialog title
+  insert_table: Inserează un tabel
+  # Table dialog input field labels
+  rows: Rânduri
+  columns: Coloane
+  # Table menu button and menu aria-labels
+  table_options: Opțiuni pentru tabel
+  show_table_options: Afișează opțiunile pentru tabel
+  # Table menu items
+  insert_row_above: Inserează un rând deasupra
+  insert_row_below: Inserează un rând dedesubt
+  insert_column_left: Inserează o coloană la stânga
+  insert_column_right: Inserează o coloană la dreapta
+  delete_row: Șterge rândul
+  delete_column: Șterge coloana
+  delete_table: Șterge tabelul
+  # Horizontal rule button aria-label
+  insert_horizontal_rule: Inserează o linie orizontală
+  # Equation button aria-label
+  insert_equation: Inserează o ecuație
+  # Alignment menu button and menu aria-labels
+  alignment_options: Opțiuni de aliniere
+  show_alignment_options: Afișează opțiunile de aliniere
+  # Alignment menu items
+  align_left: Aliniază la stânga
+  align_center: Aliniază la centru
+  align_right: Aliniază la dreapta
+  align_justify: Aliniază stânga-dreapta
+  # Markdown mode toggle button aria-label
+  edit_in_markdown: Editează în Markdown
+  # HTML mode toggle button aria-label
+  edit_in_html: Editează în HTML
+  # Fullscreen mode toggle button aria-label
+  enter_fullscreen: Activează modul ecran complet
+  # Fullscreen mode toggle button aria-label while in fullscreen mode
+  exit_fullscreen: Ieși din modul ecran complet
+  # Error message when rich text conversion fails
+  converter_error: Nu se poate activa modul de text îmbogățit. Folosește în schimb editorul de text simplu.
+  # Language selector aria-label
+  language: Limbă
+  # Plain text mode option in language selector
+  plain_text: Text simplu
+  # Switch for line wrapping
+  wrap_long_lines: Încadrează liniile lungi
+  # Block handle button and menu aria-labels, and menu items
+  block_options: Opțiuni pentru bloc
+  show_block_options: Afișează opțiunile pentru bloc
+  move_up: Mută în sus
+  move_down: Mută în jos
