@@ -2,7 +2,7 @@
  * Entry point for the standalone Shiki engine chunk built by `scripts/build-shiki-engine.js`.
  *
  * This is the complete set of Shiki APIs the vendored highlighter needs. It is never imported
- * directly by the library — only bundled into `dist/shiki-engine.js` and loaded at runtime — so
+ * directly by the library — only bundled into `dist/src/shiki-engine.js` and loaded at runtime — so
  * Shiki stays a development dependency and never reaches a consumer’s bundle.
  *
  * Everything is imported through the `shiki` package rather than from `@shikijs/*` directly,

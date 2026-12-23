@@ -27,8 +27,8 @@ export default defineConfig({
         // Test fixtures
         '**/*.test.svelte',
         // Build-time inputs rather than library runtime code: `engine-entry.js` is bundled into
-        // `dist/shiki-engine.js` by esbuild and never imported, and `generated.js` and `version.js`
-        // are generated
+        // `dist/src/shiki-engine.js` by Rolldown and never imported, and `generated.js` and
+        // `version.js` are generated
         '**/text-editor/shiki/engine-entry.js',
         '**/text-editor/shiki/generated.js',
         '**/text-editor/shiki/version.js',

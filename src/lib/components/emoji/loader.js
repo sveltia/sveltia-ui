@@ -5,7 +5,7 @@ import { getUiAssetURL } from '../../services/cdn.js';
  * which has no imports of its own, so it loads from a CDN as it is.
  * @returns {string} URL.
  */
-export const getEmojiDataURL = () => getUiAssetURL('dist/components/emoji/generated.js');
+export const getEmojiDataURL = () => getUiAssetURL('dist/src/components/emoji/generated.js');
 
 /**
  * Loader in effect. The data is fetched from a CDN the first time an emoji shortcode is typed by

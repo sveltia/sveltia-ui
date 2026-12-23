@@ -31,7 +31,7 @@ describe('emoji data loader', () => {
     const { UI_VERSION } = await import('../../services/version.js');
 
     expect(getEmojiDataURL()).toBe(
-      `https://unpkg.com/@sveltia/ui@${UI_VERSION}/dist/components/emoji/generated.js`,
+      `https://unpkg.com/@sveltia/ui@${UI_VERSION}/dist/src/components/emoji/generated.js`,
     );
   });
 });

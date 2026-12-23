@@ -2,7 +2,7 @@
 
 /**
  * Version of Shiki whose grammars and themes are fetched at runtime. Must stay in sync with the
- * version bundled into `dist/shiki-engine.js`, because grammar and theme payloads are only
+ * version bundled into `dist/src/shiki-engine.js`, because grammar and theme payloads are only
  * guaranteed to be compatible with the matching engine.
  */
 export const SHIKI_VERSION = "4.7.0";

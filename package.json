@@ -19,36 +19,36 @@
   },
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "svelte": "./dist/index.js",
-      "default": "./dist/index.js"
+      "types": "./dist/types/index.d.ts",
+      "svelte": "./dist/src/index.js",
+      "default": "./dist/src/index.js"
     },
-    "./locales/*": "./dist/locales/*",
+    "./locales/*": "./dist/src/locales/*",
     "./self-hosted": {
-      "types": "./dist/self-hosted/index.d.ts",
-      "default": "./dist/self-hosted/index.js"
+      "types": "./dist/types/self-hosted/index.d.ts",
+      "default": "./dist/src/self-hosted/index.js"
     },
     "./shiki-engine": {
-      "types": "./dist/shiki-engine.d.ts",
-      "default": "./dist/shiki-engine.js"
+      "types": "./dist/types/shiki-engine.d.ts",
+      "default": "./dist/src/shiki-engine.js"
     }
   },
-  "svelte": "./dist/index.js",
+  "svelte": "./dist/src/index.js",
   "typesVersions": {
     ">4.0": {
       "index": [
-        "./dist/index.d.ts"
+        "./dist/types/index.d.ts"
       ]
     }
   },
   "files": [
     "dist",
     "!dist/**/*.test.*",
-    "!dist/test-utils"
+    "!dist/*/test-utils"
   ],
   "scripts": {
-    "build": "npm run generate:shiki && npm run generate:fonts && svelte-kit sync && svelte-package && node scripts/build-shiki-engine.js",
-    "build:watch": "svelte-kit sync && svelte-package --watch",
+    "build": "npm run generate:shiki && npm run generate:fonts && svelte-kit sync && node scripts/prepare-package.js && node scripts/build-shiki-engine.js && svelte-package --input .svelte-kit/lib --preserve-output",
+    "build:watch": "svelte-kit sync && node scripts/prepare-package.js && node scripts/build-shiki-engine.js && (node --watch-path=src/lib scripts/prepare-package.js & svelte-package --input .svelte-kit/lib --preserve-output --watch)",
     "check": "pnpm run --no-bail '/^check:.*/'",
     "check:audit": "pnpm audit --ignore-registry-errors",
     "check:cspell": "cspell --no-progress",

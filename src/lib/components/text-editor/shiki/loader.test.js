@@ -57,7 +57,9 @@ describe('default loader URLs', () => {
     const { getEngineURL } = await importLoader();
     const { UI_VERSION } = await import('../../../services/version.js');
 
-    expect(getEngineURL()).toBe(`https://unpkg.com/@sveltia/ui@${UI_VERSION}/dist/shiki-engine.js`);
+    expect(getEngineURL()).toBe(
+      `https://unpkg.com/@sveltia/ui@${UI_VERSION}/dist/src/shiki-engine.js`,
+    );
   });
 
   it('pins grammars and themes to the Shiki version the engine was built from', async () => {

@@ -15,7 +15,7 @@ const SHIKI_CDN_BASE_URL = 'https://unpkg.com/@shikijs';
  * because its dependency graph is preserved module by module.
  * @returns {string} URL.
  */
-export const getEngineURL = () => getUiAssetURL('dist/shiki-engine.js');
+export const getEngineURL = () => getUiAssetURL('dist/src/shiki-engine.js');
 
 /**
  * Get the URL of a syntax highlighting grammar.
