@@ -3,6 +3,7 @@
  * headings, the HTML blocks and the lines that end a paragraph.
  */
 
+import { HTML_BLOCK_PLACEHOLDER } from '../placeholder-chars.js';
 import {
   ATX_HEADING_MARKER,
   CODE_FENCE,
@@ -13,6 +14,7 @@ import {
   MARKER_END,
   SETEXT_UNDERLINE,
   THEMATIC_BREAK,
+  WHITESPACE_OR_PUNCTUATION,
 } from './syntax.js';
 
 /**
@@ -186,6 +188,43 @@ const LINK_DEFINITION_REGEX = new RegExp(
 );
 
 /**
+ * Regular expression source to match a `*` that closes italic text, as per the CommonMark flanking
+ * rules.
+ */
+const ITALIC_CLOSING = [
+  String.raw`(?<!\s)(?:(?<!${WHITESPACE_OR_PUNCTUATION})\*|\*(?=${WHITESPACE_OR_PUNCTUATION}|$))`,
+  String.raw`(?!\*)`,
+].join('');
+
+/**
+ * Regular expression to match the start of an abbreviation definition, like `*[HTML]: Hyper Text`,
+ * which kramdown and PHP Markdown Extra read. A bullet list item has a space after the `*`. A line
+ * whose next `*` closes the first one, like `*[Note]:* text`, starts with italic text instead. The
+ * `**` of bold text is skipped.
+ * @see https://kramdown.gettalong.org/syntax.html#abbreviations
+ */
+export const ABBREVIATION_DEFINITION_REGEX = new RegExp(
+  String.raw`^ {0,3}\*(?!(?:[^*\\]|\\.|\*\*)*${ITALIC_CLOSING})${DEFINITION_LABEL}`,
+  'u',
+);
+
+/**
+ * Placeholder put at the start of an abbreviation definition, and of the text after syntax in it.
+ * It’s the one for an HTML block twice, so it’s removed along with it, but the definition can be
+ * told from a line of an HTML block.
+ */
+export const ABBREVIATION_PLACEHOLDER = HTML_BLOCK_PLACEHOLDER.repeat(2);
+
+/**
+ * Regular expression to match italic text at the start of a line, which can go on in the next lines
+ * of the paragraph.
+ */
+const LINE_START_ITALIC_REGEX = new RegExp(
+  String.raw` {0,3}\*(?:[^*\\\n]|\\[^\n]|\\?\n(?![ \t]*(?:\n|$))|\*\*)*${ITALIC_CLOSING}`,
+  'uy',
+);
+
+/**
  * Regular expression to match the delimiter row of a table, like `| --- | :-: |`. It has a pipe, so
  * a line like `--` isn’t one.
  * @see https://github.github.com/gfm/#delimiter-row
@@ -253,6 +292,35 @@ export const findLinkDefinitionLines = (lines) => {
  */
 export const interruptsParagraph = (line) =>
   !line.trim() || PARAGRAPH_INTERRUPTION_REGEX.test(line);
+
+/**
+ * Check if one of the lines in a range of a Markdown string is an abbreviation definition. A line
+ * that only starts like one is italic text if its first `*` is closed on a later line.
+ * @param {string} value Markdown string.
+ * @param {number} start Start of the first line.
+ * @param {number} end End of the range, which can be within the last line.
+ * @returns {boolean} Result.
+ */
+export const hasAbbreviationDefinition = (value, start, end) => {
+  const lineEnd = value.indexOf('\n', end);
+  let nextLineStart = start;
+
+  return value
+    .slice(start, lineEnd === -1 ? undefined : lineEnd)
+    .split('\n')
+    .some((line) => {
+      LINE_START_ITALIC_REGEX.lastIndex = nextLineStart;
+      nextLineStart += line.length + 1;
+
+      if (!ABBREVIATION_DEFINITION_REGEX.test(line)) {
+        return false;
+      }
+
+      const [italic] = LINE_START_ITALIC_REGEX.exec(value) ?? [];
+
+      return !italic || italic.split('\n').slice(1).some(interruptsParagraph);
+    });
+};
 
 /**
  * Find the lines of a part of a Markdown string that are in an HTML block, which is raw HTML,

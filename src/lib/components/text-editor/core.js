@@ -25,6 +25,11 @@ import { keepComponentFormat } from './conversion/transformers/component-format.
 import { getFormatExportNode } from './conversion/transformers/inline-code.js';
 import { matchSyntaxSource } from './conversion/transformers/syntax-components.js';
 import { RAW_CODE_SPAN, RAW_HTML, RAW_SYNTAX } from './conversion/transformers/raw-syntax.js';
+import {
+  RAW_LIQUID_LINK,
+  registerLiquidLinkEditing,
+} from './conversion/transformers/liquid-link.js';
+import { getLinkSyntax } from './syntaxes/link-syntax.js';
 import { EscapedCharNode } from './conversion/transformers/escaped-char-node.js';
 import { $ensureParagraphAfterTable, $normalizeTableHeaders } from './editing/table.js';
 import { createTableTransformer } from './conversion/transformers/table.js';
@@ -178,6 +183,8 @@ const getEnabledTransformers = ({
   const syntaxTransformers = syntax ? [createSyntaxTransformer(syntax)] : [];
   // A syntax with math also locks math as it’s typed
   const mathTransformers = math ? [MATH_SHORTCUT] : [];
+  // A configured syntax reads Liquid-like code itself. Math alone isn’t one
+  const liquidTransformers = isCodeEditor || getLinkSyntax(syntax) ? [] : [RAW_LIQUID_LINK];
 
   return [
     ...componentTransformers,
@@ -186,6 +193,7 @@ const getEnabledTransformers = ({
     // Raw HTML comes before the editor’s own syntax, so a line of an HTML block that starts like a
     // link, for example, is still raw HTML. Only an editor component takes precedence
     ...(isCodeEditor ? [] : [RAW_HTML]),
+    ...liquidTransformers,
     ...(isCodeEditor || enabledButtons.includes('code') ? [] : [RAW_CODE_SPAN]),
     ...pickForButtons(TRANSFORMER_MAP, enabledButtons),
     ...(isCodeEditor ? [CODE] : []),
@@ -201,6 +209,7 @@ const getEnabledTransformers = ({
                 ({ type }) => type === 'text-match',
               )
             ),
+            liquidTransformers,
           ),
         ]
       : []),
@@ -280,6 +289,10 @@ const registerEditorListeners = (
     math ? registerMathEditing(editor, { multiline }) : undefined,
     registerListCommands(editor, enabledButtons),
     isCodeEditor ? undefined : registerGuards(editor, { format, enabledButtons }),
+    // Raw syntax is only exported to Markdown
+    format !== 'html' && enabledTransformers.includes(RAW_LIQUID_LINK)
+      ? registerLiquidLinkEditing(editor)
+      : undefined,
     registerStyleGuard(editor),
   );
 

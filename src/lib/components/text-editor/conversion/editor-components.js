@@ -103,6 +103,11 @@ const cleanMatch = (match) => {
 };
 
 /**
+ * Regular expression to match the placeholder at the start of a line, if any.
+ */
+const LINE_PLACEHOLDER_REGEX = new RegExp(`^${HTML_BLOCK_PLACEHOLDER}*`);
+
+/**
  * Make a regular expression match the text after the placeholder at the start of a line of an HTML
  * block, if any, so the pattern of an editor component, like `^<aside>`, still matches the line.
  * @param {RegExp} regExp Regular expression without the `g` flag.
@@ -118,7 +123,9 @@ const skipHtmlBlockPlaceholder = (regExp, isLineStart) => {
    * @returns {RegExpMatchArray | null} Match.
    */
   const match = (text) => {
-    const offset = text.startsWith(HTML_BLOCK_PLACEHOLDER) ? 1 : 0;
+    // An abbreviation definition has the placeholder twice; see `ABBREVIATION_PLACEHOLDER`
+    const [placeholder] = /** @type {RegExpMatchArray} */ (text.match(LINE_PLACEHOLDER_REGEX));
+    const offset = placeholder.length;
     const result = text.slice(offset).match(regExp);
 
     if (!result || !offset) {
@@ -128,7 +135,7 @@ const skipHtmlBlockPlaceholder = (regExp, isLineStart) => {
     result.input = text;
 
     if (isLineStart && result.index === 0) {
-      result[0] = `${HTML_BLOCK_PLACEHOLDER}${result[0]}`;
+      result[0] = `${placeholder}${result[0]}`;
     } else {
       // The pattern has no `g` flag, so the match has an index
       /** @type {number} */ (result.index) += offset;

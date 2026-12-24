@@ -13,7 +13,7 @@ import {
 } from '../markdown/link-image-syntax.js';
 import { INLINE_HTML_REGEX, UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
 import { LINK } from './link.js';
-import { markRawToken } from './raw-syntax.js';
+import { markRawToken } from './raw-syntax-nodes.js';
 
 /**
  * @import { TextMatchTransformer } from '@lexical/markdown';

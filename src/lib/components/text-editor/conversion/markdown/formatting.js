@@ -6,6 +6,7 @@
 import {
   findHtmlBlockLines,
   endsParagraph,
+  hasAbbreviationDefinition,
   interruptsParagraph,
   TABLE_ROW_LINE_REGEX,
 } from './block-structure.js';
@@ -452,17 +453,17 @@ export const splitMultilineFormatting = (value) =>
             }
 
             const lines = splitFormattedLines(text);
-
+            const lineStart = current.lastIndexOf('\n', offset - 1) + 1;
             // The formatting can only continue on a line in the same blockquote as the first one
-            const level = getBlockquoteLevel(
-              getBlockquotePrefix(current.slice(current.lastIndexOf('\n', offset - 1) + 1, offset)),
-            );
+            const level = getBlockquoteLevel(getBlockquotePrefix(current.slice(lineStart, offset)));
 
             // A line with only markers, like `**` in `_**\n**_` of `**_(a)_**\n**_(b)_**`, means
             // the match runs from the closing marker of one line to the opening marker of the next,
             // which isn’t formatting. Splitting it would add markers that match again, without end
             if (
               lines.some(({ text: lineText }) => /^[*_~]+$/.test(lineText)) ||
+              // A marker in an abbreviation definition is literal
+              hasAbbreviationDefinition(current, lineStart, offset + match.length) ||
               lines
                 .slice(1)
                 .some(

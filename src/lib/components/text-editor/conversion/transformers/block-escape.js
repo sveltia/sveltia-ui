@@ -19,7 +19,8 @@ import {
 import { RAW_TEXT_PLACEHOLDER } from '../placeholder-chars.js';
 import { getFormatExportNode } from './inline-code.js';
 import { getCachedResult, getCacheKey, getOrCacheResult } from './export-cache.js';
-import { getImportedRawSyntax, getRawSyntax } from './raw-syntax.js';
+import { getRawSyntax } from './raw-syntax.js';
+import { getImportedRawSyntax } from './raw-syntax-nodes.js';
 
 /**
  * @import { TextMatchTransformer } from '@lexical/markdown';
@@ -464,6 +465,22 @@ const isLinkResource = (node) => {
 };
 
 /**
+ * Check if the text of the given node ends with a `!` that would make an image of the link after
+ * it, which is raw syntax, like `[a]({% link b.md %})`. A footnote reference can’t be an image.
+ * @param {TextNode} node Text node.
+ * @returns {boolean} Result.
+ */
+const isBeforeRawLink = (node) => {
+  const next = node.getNextSibling();
+
+  return (
+    node.getTextContent().endsWith('!') &&
+    isTextNode(next) &&
+    /^\[(?!\^)/.test(getRawSyntax(next) ?? '')
+  );
+};
+
+/**
  * Check if the text of the given text node needs tidying up by the transformer below: it has a
  * character whose escape or reference is tidied up, or block syntax at the start of a line.
  * @param {TextNode} node Text node that isn’t inline code or raw syntax.
@@ -477,6 +494,7 @@ const needsTextTidyingUp = (node, needsEscape) => {
   return (
     TIDIED_CHAR_REGEX.test(text) ||
     isLinkResource(node) ||
+    isBeforeRawLink(node) ||
     (ADDRESS_REGEX.test(text) && isActiveCode(node.getNextSibling())) ||
     needsEscape(text) ||
     (isAtBlockSyntaxStart(node) && escapeBlockSyntax(text) !== text) ||
@@ -592,6 +610,11 @@ export const createSyntaxEscape = ({
           ? next.getTextContent()[0]
           : undefined,
       );
+    }
+
+    // After a formatted text, like `**Wow!**`, there’s a marker in between
+    if (markdown.endsWith('!') && isBeforeRawLink(node)) {
+      markdown = `${markdown.slice(0, -1)}\\!`;
     }
 
     if (isActiveCode(next)) {

@@ -6,7 +6,9 @@ import {
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
 
-import { getImportedRawSyntax, getRawSyntax, RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
+import { ABBREVIATION_PLACEHOLDER } from '../markdown/block-structure.js';
+import { getRawSyntax, RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
+import { getImportedRawSyntax } from './raw-syntax-nodes.js';
 
 /**
  * Get the text matched as raw syntax in the given text.
@@ -48,6 +50,14 @@ describe('RAW_SYNTAX', () => {
     expect(match('-5 degrees')).toBeUndefined();
     expect(match('#hashtag')).toBeUndefined();
     expect(match('*italic*')).toBeUndefined();
+  });
+});
+
+describe('RAW_HTML with an abbreviation definition', () => {
+  it('matches the whole line, so it isn’t read as italics', () => {
+    const line = `${ABBREVIATION_PLACEHOLDER}*[A]: b *c*`;
+
+    expect(line.match(/** @type {RegExp} */ (RAW_HTML.importRegExp))?.[0]).toBe(line);
   });
 });
 

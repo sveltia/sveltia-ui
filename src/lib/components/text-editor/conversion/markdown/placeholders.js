@@ -13,10 +13,16 @@ import {
   LESS_THAN_PLACEHOLDER,
   LINE_BREAK_PLACEHOLDER,
 } from '../placeholder-chars.js';
-import { findHtmlBlockLines, findLinkDefinitionLines } from './block-structure.js';
+import { hasOpenDestination, hasUnsafeLink } from '../link-safety.js';
+import {
+  ABBREVIATION_DEFINITION_REGEX,
+  ABBREVIATION_PLACEHOLDER,
+  findHtmlBlockLines,
+  findLinkDefinitionLines,
+} from './block-structure.js';
 import { mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
-import { unmaskSyntax } from './custom-syntax/mask.js';
+import { MASKED_SYNTAX_REGEX, unmaskSyntax } from './custom-syntax/mask.js';
 import { countBackslashesBefore, INLINE_HTML_REGEX } from './syntax.js';
 
 /**
@@ -114,51 +120,6 @@ const markCodeSpanWhitespace = (line) => {
 };
 
 /**
- * Mark the lines of the HTML blocks in a part of a Markdown string with a placeholder at the start,
- * so they’re imported as raw HTML, without the Markdown syntax being read; see `RAW_HTML`. So are
- * the link reference definitions, which an escape or a decoded character would change. Their
- * tabs, and those in the inline HTML of the other lines, are replaced with a placeholder, as
- * Lexical would otherwise split the raw HTML into separate nodes around a tab node.
- * @param {string} part Part of a Markdown string outside fenced code blocks.
- * @returns {string} Processed part.
- * @see https://spec.commonmark.org/0.31.2/#html-blocks
- * @see https://github.com/sveltia/sveltia-cms/issues/1106
- */
-const markHtml = (part) => {
-  const lines = part.split('\n');
-  const htmlBlockLines = findHtmlBlockLines(lines);
-  const definitionLines = findLinkDefinitionLines(lines);
-
-  return lines
-    .map((line, index) => {
-      if (htmlBlockLines[index] || definitionLines[index]) {
-        return `${HTML_BLOCK_PLACEHOLDER}${line.replaceAll('\t', CODE_TAB_PLACEHOLDER)}`;
-      }
-
-      return line.includes('\t')
-        ? line.replace(GLOBAL_INLINE_HTML_REGEX, (tag) =>
-            tag.replaceAll('\t', CODE_TAB_PLACEHOLDER),
-          )
-        : line;
-    })
-    .join('\n');
-};
-
-/**
- * Add placeholders to a Markdown string, so Lexical reads it as CommonMark does; see
- * `markLineEndBackslashes()` and `markCodeSpanWhitespace()`.
- * Lines in fenced code blocks are left untouched. The placeholders are removed from the imported
- * text with `removeImportPlaceholders()`.
- * @param {string} value Markdown string to process.
- * @returns {string} Processed Markdown string.
- */
-export const addImportPlaceholders = (value) =>
-  mapLinesOutsideCodeBlocks(
-    /<|\]:/.test(value) ? mapOutsideCodeBlocks(value, markHtml) : value,
-    (line) => markCodeSpanWhitespace(markLineEndBackslashes(line)),
-  );
-
-/**
  * Hidden characters and their placeholders; see `hideTagsInLinks()` and `hideTagsInCodeSpans()`.
  * @type {[string, string][]}
  */
@@ -202,3 +163,84 @@ export const removeImportPlaceholders = (text) =>
     .replace(GLOBAL_HIDDEN_CHAR_PLACEHOLDER_REGEX, (placeholder) => HIDDEN_CHAR_MAP[placeholder])
     .replaceAll(CODE_TAB_PLACEHOLDER, '\t')
     .replaceAll(CODE_SPACE_PLACEHOLDER, ' ');
+
+/**
+ * Regular expression to match the syntax encoded by `maskSyntax()` that has text after it.
+ */
+const SYNTAX_BEFORE_TEXT_REGEX = new RegExp(
+  `${MASKED_SYNTAX_REGEX.source}(?=.)(?!${MASKED_SYNTAX_REGEX.source})`,
+  'g',
+);
+
+/**
+ * Check if the given line is an abbreviation definition that can be saved as is. One with a link
+ * that runs a script, or that goes on in the next line, is read like any other text, so the link is
+ * removed or escaped.
+ * @param {string} line Line.
+ * @returns {boolean} Result.
+ */
+const isSafeAbbreviationDefinition = (line) => {
+  if (!ABBREVIATION_DEFINITION_REGEX.test(line)) {
+    return false;
+  }
+
+  const text = removeImportPlaceholders(line);
+
+  return !hasUnsafeLink(text) && !hasOpenDestination(text);
+};
+
+/**
+ * Mark the lines of the HTML blocks in a part of a Markdown string with a placeholder at the start,
+ * so they’re imported as raw HTML, without the Markdown syntax being read; see `RAW_HTML`. So are
+ * the link reference definitions, which an escape or a decoded character would change, and the
+ * abbreviation definitions, whose `*` would otherwise be escaped, or taken for italics. Their
+ * tabs, and those in the inline HTML of the other lines, are replaced with a placeholder, as
+ * Lexical would otherwise split the raw HTML into separate nodes around a tab node.
+ * @param {string} part Part of a Markdown string outside fenced code blocks.
+ * @returns {string} Processed part.
+ * @see https://spec.commonmark.org/0.31.2/#html-blocks
+ * @see https://github.com/sveltia/sveltia-cms/issues/1106
+ */
+const markHtml = (part) => {
+  const lines = part.split('\n');
+  const htmlBlockLines = findHtmlBlockLines(lines);
+  const definitionLines = findLinkDefinitionLines(lines);
+
+  return lines
+    .map((line, index) => {
+      const isRawLine = htmlBlockLines[index] || definitionLines[index];
+
+      if (isRawLine || isSafeAbbreviationDefinition(line)) {
+        const rawLine = line.replaceAll('\t', CODE_TAB_PLACEHOLDER);
+
+        return isRawLine
+          ? `${HTML_BLOCK_PLACEHOLDER}${rawLine}`
+          : // The syntax in it is imported as such, so it’s still syntax once the text is edited
+            `${ABBREVIATION_PLACEHOLDER}${rawLine.replace(
+              SYNTAX_BEFORE_TEXT_REGEX,
+              `$&${ABBREVIATION_PLACEHOLDER}`,
+            )}`;
+      }
+
+      return line.includes('\t')
+        ? line.replace(GLOBAL_INLINE_HTML_REGEX, (tag) =>
+            tag.replaceAll('\t', CODE_TAB_PLACEHOLDER),
+          )
+        : line;
+    })
+    .join('\n');
+};
+
+/**
+ * Add placeholders to a Markdown string, so Lexical reads it as CommonMark does; see
+ * `markLineEndBackslashes()` and `markCodeSpanWhitespace()`.
+ * Lines in fenced code blocks are left untouched. The placeholders are removed from the imported
+ * text with `removeImportPlaceholders()`.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ */
+export const addImportPlaceholders = (value) =>
+  mapLinesOutsideCodeBlocks(
+    /<|\]:/.test(value) ? mapOutsideCodeBlocks(value, markHtml) : value,
+    (line) => markCodeSpanWhitespace(markLineEndBackslashes(line)),
+  );

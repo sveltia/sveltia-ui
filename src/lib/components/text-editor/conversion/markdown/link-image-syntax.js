@@ -34,7 +34,7 @@ export const LINK_RESOURCE_SOURCE = [
 /**
  * Regular expression source to match the alt text of an image, which can have balanced brackets.
  */
-const IMAGE_ALT = String.raw`(?:[^\[\]\\]|\\[^]|\[(?:[^\[\]\\]|\\[^])*\])*`;
+export const IMAGE_ALT = String.raw`(?:[^\[\]\\]|\\[^]|\[(?:[^\[\]\\]|\\[^])*\])*`;
 
 /**
  * Regular expression source to match the parentheses after the alt text of an image, with the

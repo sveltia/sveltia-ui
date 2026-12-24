@@ -36,11 +36,11 @@
   import Button from '../../button/button.svelte';
   import Icon from '../../icon/icon.svelte';
   import { OPEN_LINK_EDITOR_COMMAND } from '../constants.js';
+  import { isSafeLinkURL } from '../conversion/link-safety.js';
   import {
     $findSelectedLink as findSelectedLink,
     getLinkAnchorRect,
     isLinkableURL,
-    isSafeLinkURL,
     isUsableLinkURL,
   } from '../editing/link.js';
   import { refocusEditor } from '../toolbar/actions.js';

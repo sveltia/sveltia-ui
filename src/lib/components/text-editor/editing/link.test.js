@@ -37,7 +37,7 @@ vi.mock('lexical', () => getMock('lexical'));
 import { ElementNode } from 'lexical';
 import { editorState, resetEditorMocks, selectionState } from '#lib/test-utils/editor-mocks.js';
 import { initEditor } from '../core.js';
-import { isLinkableURL, isSafeLinkURL, isUsableLinkURL } from './link.js';
+import { isLinkableURL, isUsableLinkURL } from './link.js';
 
 // eslint-disable-next-line no-script-url -- Testing that it’s rejected
 const SCRIPT_URL = 'javascript:alert(1)';
@@ -452,35 +452,6 @@ describe('link commands', () => {
 
     expect(result).toBe(false);
     dispose();
-  });
-
-  it.each([
-    'https://example.com',
-    'http://example.com',
-    'mailto:a@example.com',
-    'tel:123',
-    '/about',
-    '#top',
-    'page.html',
-    '?q=1',
-    '/search?a=1&b=2',
-    '#a&b',
-  ])('should allow %s', (url) => {
-    expect(isSafeLinkURL(url)).toBe(true);
-  });
-
-  it.each([
-    SCRIPT_URL,
-    ' JavaScript:alert(1)',
-    'java\tscript:alert(1)',
-    '\u0001javascript:alert(1)',
-    'data:text/html,x',
-    'vbscript:x',
-    '&#106;avascript:alert(1)',
-    'javascript&colon;alert(1)',
-    'javascript\\:alert(1)',
-  ])('should reject %j', (url) => {
-    expect(isSafeLinkURL(url)).toBe(false);
   });
 });
 

@@ -11,6 +11,7 @@ import {
 } from 'lexical';
 import { $isListItemNode as isListItemNode, $isListNode as isListNode } from '@lexical/list';
 
+import { ABBREVIATION_DEFINITION_REGEX } from '../markdown/block-structure.js';
 import { getLineIndents } from '../markdown/line-indents.js';
 import {
   fitSyntaxSource,
@@ -28,7 +29,8 @@ import {
   getTransformerSyntax,
   $isSyntaxNode as isSyntaxNode,
 } from './syntax-node.js';
-import { getImportedRawSyntax, getRawSyntax } from './raw-syntax.js';
+import { getRawSyntax } from './raw-syntax.js';
+import { getImportedRawSyntax } from './raw-syntax-nodes.js';
 
 /**
  * @import { TextMatchTransformer, Transformer } from '@lexical/markdown';
@@ -54,6 +56,7 @@ const isAfterBlock = (lineBreak) => {
   const line = getNodesBeforeOnLine(lineBreak);
   const [last] = line;
   const first = line.at(-1);
+  const firstRawSyntax = (isTextNode(first) && getRawSyntax(first)) || '';
 
   return (
     !first ||
@@ -61,9 +64,9 @@ const isAfterBlock = (lineBreak) => {
     isSyntax(first) ||
     isSyntax(last) ||
     !last.getTextContent().trim() ||
-    // Other raw syntax, like a character reference, an autolink, a code span or a footnote, is part
-    // of the text
-    (isTextNode(first) && /^(?![&<`]|\[\^)/.test(getRawSyntax(first) ?? '&'))
+    // Other raw syntax, like a character reference, an autolink, a code span, a footnote or an
+    // abbreviation definition, is part of the text
+    (/^(?![&<`]|\[\^)./.test(firstRawSyntax) && !ABBREVIATION_DEFINITION_REGEX.test(firstRawSyntax))
   );
 };
 

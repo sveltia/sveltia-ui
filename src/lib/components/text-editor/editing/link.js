@@ -1,5 +1,5 @@
 /**
- * Links: the URL check, the link commands, and the helpers of the floating link editor.
+ * Links: the checks of user input, the link commands, and the helpers of the floating link editor.
  */
 
 import {
@@ -37,6 +37,7 @@ import {
   replaceDestinationTokens,
 } from '../conversion/markdown/custom-syntax/tokens.js';
 import { $getEditorSyntax as getEditorSyntax } from '../conversion/transformers/syntax-node.js';
+import { isSafeDestination, isSafeLinkURL } from '../conversion/link-safety.js';
 import { isTrustedLinkPart, trustLinkPart } from '../conversion/transformers/trusted-links.js';
 import { getLinkSyntax } from '../syntaxes/link-syntax.js';
 import { mergeUnregisters } from '../utils.js';
@@ -55,36 +56,6 @@ import { mergeUnregisters } from '../utils.js';
  */
 
 /**
- * URL schemes allowed in a link, the same as the ones Lexical renders as is.
- */
-const SAFE_LINK_URL_SCHEMES = ['http', 'https', 'mailto', 'sms', 'tel'];
-
-/**
- * Whether the given URL is safe to be used as a link, meaning it’s either relative or uses one of
- * the {@link SAFE_LINK_URL_SCHEMES}. This keeps a URL like `javascript:alert(1)` out of the
- * Markdown, where the site that renders it may not sanitize it.
- * @param {string} url URL.
- * @returns {boolean} Result.
- */
-export const isSafeLinkURL = (url) => {
-  // Browsers ignore control characters and spaces around a URL as well as tabs and newlines within
-  // it, e.g. `java\tscript:`, so strip them all before looking for the scheme
-  // eslint-disable-next-line no-control-regex
-  const normalizedURL = url.replace(/[\u0000-\u0020]/g, '');
-
-  // Markdown decodes character references and backslash escapes in a link destination, so a scheme
-  // can be hidden with them, e.g. `&#106;avascript:`, `javascript&colon;` or `javascript\:`. Reject
-  // any of them before the path, query or fragment.
-  if (/^[^/?#]*[&\\]/.test(normalizedURL)) {
-    return false;
-  }
-
-  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(normalizedURL)?.[1];
-
-  return !scheme || SAFE_LINK_URL_SCHEMES.includes(scheme.toLowerCase());
-};
-
-/**
  * Whether the given text is a URL that can be linked to: a full URL that is also safe, per
  * {@link isSafeLinkURL}. Used to turn selected or pasted text into a link only when it’s a URL.
  * @param {string} text Text.
@@ -99,31 +70,6 @@ export const isLinkableURL = (text) => isURL(text) && isSafeLinkURL(text);
  * @returns {boolean} Result.
  */
 export const isUsableLinkURL = (url) => !!url.trim() && isSafeLinkURL(url);
-
-/**
- * Whether a destination written as it is in the Markdown is safe: Markdown decodes the backslash
- * escapes and character references in it, so the scheme is checked without them.
- * @param {string} destination Destination, without the syntax in it.
- * @returns {boolean} Result.
- */
-const isSafeDestination = (destination) => {
-  const decoded = destination
-    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
-    .replace(/&#(?:[Xx]([\dA-Fa-f]{1,6})|(\d{1,7}));/g, (_match, hex, decimal) =>
-      String.fromCodePoint(Math.min(parseInt(hex ?? decimal, hex ? 16 : 10), 0xfffd)),
-    )
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0020]/g, '');
-
-  // A named reference can stand for a colon
-  if (/^[^/?#]*&[A-Za-z][\dA-Za-z]*;/.test(decoded)) {
-    return false;
-  }
-
-  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(decoded)?.[1];
-
-  return !scheme || SAFE_LINK_URL_SCHEMES.includes(scheme.toLowerCase());
-};
 
 /**
  * Check if a URL or title could have syntax. It’s not read as Markdown, where a backtick or a

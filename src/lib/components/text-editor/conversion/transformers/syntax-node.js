@@ -14,7 +14,7 @@ import {
   $isEscapedCharNode,
   EscapedCharNode,
 } from './escaped-char-node.js';
-import { rawSyntaxState } from './raw-syntax.js';
+import { rawSyntaxState } from './raw-syntax-nodes.js';
 
 /**
  * @import { EditorConfig, ElementNode, LexicalEditor, LexicalNode, TextFormatType } from 'lexical';

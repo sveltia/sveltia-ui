@@ -32,3 +32,20 @@ export const getNodesBeforeOnLine = (node, isLast = () => false) => {
 
   return siblings;
 };
+
+/**
+ * Get the nodes on the line the given node is on, in order.
+ * @param {LexicalNode} node Node.
+ * @returns {LexicalNode[]} The node and its siblings on the line.
+ */
+export const getNodesOnLine = (node) => {
+  const nodes = [...getNodesBeforeOnLine(node).reverse(), node];
+  let next = node.getNextSibling();
+
+  while (next && !isLineBreakNode(next)) {
+    nodes.push(next);
+    next = next.getNextSibling();
+  }
+
+  return nodes;
+};

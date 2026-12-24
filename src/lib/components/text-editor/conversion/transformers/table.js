@@ -367,12 +367,13 @@ const encodeExport = (transformer) => ({
  * standard Markdown transformers and the given text match transformers, like those of the inline
  * editor components, which come first to take priority, as they do for the rest of the document.
  * @param {TextMatchTransformer[]} [cellTransformers] Additional transformers for the cell content.
+ * @param {TextMatchTransformer[]} [importTransformers] Additional transformers for the cell content
+ * of an imported table only. A row typed by the user doesn’t get them.
  * @returns {ElementTransformer}
  */
-export const createTableTransformer = (cellTransformers = []) => {
+export const createTableTransformer = (cellTransformers = [], importTransformers = []) => {
   /** @type {Transformer[]} */
-  const transformers = [
-    ...cellTransformers,
+  const baseTransformers = [
     ...TRANSFORMERS.flatMap((transformer) =>
       transformer === LEXICAL_LINK ? [LINK_WITH_IMAGE, IMAGE_IN_LINK, LINK] : transformer,
     ),
@@ -380,6 +381,9 @@ export const createTableTransformer = (cellTransformers = []) => {
     RAW_HTML,
     RAW_SYNTAX,
   ];
+
+  const transformers = [...cellTransformers, ...baseTransformers];
+  const cellImportTransformers = [...cellTransformers, ...importTransformers, ...baseTransformers];
 
   /** @type {Transformer[]} */
   const exportTransformers = [
@@ -411,7 +415,8 @@ export const createTableTransformer = (cellTransformers = []) => {
         return;
       }
 
-      const matchCells = mapToTableCells(textContent, transformers);
+      const importedTransformers = isImport ? cellImportTransformers : transformers;
+      const matchCells = mapToTableCells(textContent, importedTransformers);
 
       if (!matchCells) {
         return;

@@ -15,8 +15,14 @@ import { unmaskSyntaxInLinkTitle } from './markdown/custom-syntax/mask.js';
 import { removeImportPlaceholders } from './markdown/index.js';
 import { HIDDEN_CHARS } from './markdown/placeholders.js';
 import { LINE_BREAK_PLACEHOLDER } from './placeholder-chars.js';
+import { $splitAbbreviation } from './transformers/abbreviation.js';
 import { titleLineBreakState } from './transformers/link.js';
-import { getImportedRawSyntax, markRawSyntax, markRawToken } from './transformers/raw-syntax.js';
+import {
+  getImportedRawSyntax,
+  markRawSyntax,
+  markRawToken,
+  rawSyntaxState,
+} from './transformers/raw-syntax-nodes.js';
 import { trustLinkPart } from './transformers/trusted-links.js';
 
 /**
@@ -135,6 +141,22 @@ const removeLinkPlaceholders = (link) => {
 };
 
 /**
+ * Remove the spaces or the backslash of a hard line break from the end of the Markdown a text node
+ * was imported from, if it’s raw syntax. Lexical has moved them from the text to the line break
+ * node, which exports them, so they would otherwise be doubled on each save. The Markdown has to
+ * match the text, or the text would be taken as edited, and the syntax in it would be escaped.
+ * @param {TextNode} node Text node.
+ */
+const removeLineBreakMarker = (node) => {
+  const rawSyntax = getImportedRawSyntax(node);
+  const [marker] = rawSyntax?.match(/(?<! ) {2,}$|\\$/) ?? [];
+
+  if (rawSyntax && marker && !node.getTextContent().endsWith(marker)) {
+    setState(node, rawSyntaxState, rawSyntax.slice(0, -marker.length));
+  }
+};
+
+/**
  * Remove the placeholders added by `addImportPlaceholders()` from the imported nodes: the text, the
  * Markdown of raw syntax, and the URL and title of a link. The text of raw syntax is restored from
  * the Markdown it was imported from, as Lexical has removed its escapes, which are not escapes in
@@ -147,12 +169,16 @@ export const removePlaceholders = (nodes) => {
     .filter((node) => isTextNode(node))
     .flatMap(splitAtLineBreaks)
     .forEach((node) => {
+      removeLineBreakMarker(node);
+
       const text = node.getTextContent();
       const newText = removeImportPlaceholders(getImportedRawSyntax(node) ?? text);
 
       if (newText !== text) {
         node.setTextContent(newText);
       }
+
+      $splitAbbreviation(node);
     });
 
   getLinkNodes(nodes).forEach(removeLinkPlaceholders);

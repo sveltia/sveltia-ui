@@ -21,7 +21,7 @@ import { registerGuards } from '../editing/guards.js';
 import { registerLinkCommands } from '../editing/link.js';
 import { convertMarkdownToLexical } from './import.js';
 import { pasteMarkdown } from './paste.js';
-import { rawSyntaxState } from './transformers/raw-syntax.js';
+import { rawSyntaxState } from './transformers/raw-syntax-nodes.js';
 import { exportMarkdown } from './update.js';
 
 /**

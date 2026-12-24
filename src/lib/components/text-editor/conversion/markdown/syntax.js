@@ -161,7 +161,7 @@ export const INLINE_HTML_REGEX = new RegExp(
  * Regular expression source to match a URI scheme that runs a script or embeds content, in any
  * case, as a scheme is case-insensitive.
  */
-const UNSAFE_SCHEME_SOURCE = `(?:${['javascript', 'vbscript', 'data']
+export const UNSAFE_SCHEME_SOURCE = `(?:${['javascript', 'vbscript', 'data']
   .map((scheme) => scheme.replace(/[a-z]/g, (char) => `[${char}${char.toUpperCase()}]`))
   .join('|')})`;
 
@@ -264,3 +264,23 @@ export const matchCodeSpan = (text, index) => {
  * even within a paragraph: nothing but dashes with a pipe or a colon.
  */
 export const DELIMITER_ROW = String.raw`(?=[^\n]*-)(?=[^\n]*[|:])[|: \t-]+$`;
+
+/**
+ * Regular expression source to match a code span. It has a capture group.
+ */
+export const CODE_SPAN_SOURCE = [
+  `(?=\`)${UNESCAPED_LOOKBEHIND}(?<!${UNESCAPED_LOOKBEHIND}\`)`,
+  '(`+)(?!`)[^]*?(?<!`)\\1(?!`)',
+].join('');
+
+/**
+ * Regular expression sources to match what a text that is saved as is would be read as: inline
+ * HTML, an autolink, or a named or numeric character reference, which can have any number of digits
+ * in kramdown.
+ */
+export const HTML_OR_REFERENCE_SOURCES = [
+  INLINE_HTML_REGEX.source,
+  AUTOLINK_REGEX.source,
+  NAMED_CHARACTER_REFERENCE_REGEX.source,
+  String.raw`&#(?:\d+|[xX][\da-fA-F]+);`,
+];

@@ -11,11 +11,13 @@ let cache;
 
 /**
  * Kind of a cached result, which starts its key, so results of different kinds never share one:
+ * - `abbreviation`: whether the line a node is on is an abbreviation definition.
  * - `address`: whether a block has a web address or an editor component.
  * - `bracket`: whether the Markdown of an editor component ends with a bracket.
  * - `format`: whether a format can end on one side of an inline node.
  * - `html`: whether the document has raw HTML.
- * @typedef {'address' | 'bracket' | 'format' | 'html'} CacheKind
+ * - `liquid`: whether a text node is a part of a link with Liquid code.
+ * @typedef {'abbreviation' | 'address' | 'bracket' | 'format' | 'html' | 'liquid'} CacheKind
  */
 
 /**
