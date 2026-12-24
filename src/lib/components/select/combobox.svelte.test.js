@@ -1100,6 +1100,12 @@ describe('Combobox', () => {
 
       const content = /** @type {HTMLElement} */ (getListbox()?.closest('.content'));
 
+      // The content is unmounted after the closing transition, which can be over before the next
+      // key arrives in a slow browser. Without a transition, the dialog waits for its duration
+      Object.assign(/** @type {HTMLElement} */ (content.closest('dialog')).style, {
+        transitionProperty: 'none',
+        transitionDuration: '10s',
+      });
       await userEvent.keyboard('{Tab}');
       expect(content.inert).toBe(true);
       // Before the closing transition is over
