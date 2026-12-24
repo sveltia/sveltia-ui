@@ -4,4 +4,4 @@
  * Version of this package, which pins the files it fetches from a CDN by default, the prebuilt
  * Shiki engine chunk and the emoji data, for example, to this release. See `cdn.js`.
  */
-export const UI_VERSION = '0.111.0';
+export const UI_VERSION = '0.112.0';
