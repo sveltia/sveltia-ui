@@ -70,10 +70,13 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle
-          # The library, the bundle, and the locale files the tests serve in place of the CDN
+          # The library, the bundle, the npm build a test imports in Node.js, and the locale files the
+          # tests serve in place of the CDN
           path: |
             sveltia-ui.tgz
             package/dist/
+            package/npm/
+            !package/npm/**/*.map
             package/locales/
           overwrite: true
           retention-days: 7
