@@ -9,7 +9,7 @@ import {
   $isRootNode as isRootNode,
   $isTextNode as isTextNode,
 } from 'lexical';
-import { $isListItemNode as isListItemNode, $isListNode as isListNode } from '@lexical/list';
+import { $isListItemNode as isListItemNode } from '@lexical/list';
 
 import { ABBREVIATION_DEFINITION_REGEX } from '../markdown/block-structure.js';
 import { getLineIndents } from '../markdown/line-indents.js';
@@ -24,6 +24,7 @@ import { BLOCK_SYNTAX_ESCAPE, createSyntaxEscape, escapeBlockSyntax } from './bl
 import { getComponentFormat } from './component-format.js';
 import { createEscapeCheck } from './escape-check.js';
 import { getNodesBeforeOnLine } from './line-nodes.js';
+import { getListColumn } from './list-column.js';
 import {
   $getEditorSyntax,
   getTransformerSyntax,
@@ -167,23 +168,6 @@ export const fitInlineSource = (node, source) => {
   const parent = node.getParent();
   const isInLink = !!parent?.isInline();
   const block = isInLink ? /** @type {ElementNode} */ (parent).getParent() : parent;
-  let listColumn = 0;
-
-  if (isListItemNode(block)) {
-    const list = block.getParent();
-
-    const marker =
-      isListNode(list) && list.getListType() === 'number' ? `${block.getValue()}.` : '-';
-
-    // Any spaces after the one exported with the marker move the content. Unlike in Markdown, there
-    // is no indented code, which four of them or more would start
-    const { length: extraSpaces } = /** @type {RegExpMatchArray} */ (
-      block.getTextContent().match(/^ */)
-    )[0];
-
-    listColumn = block.getIndent() * 4 + marker.length + 1 + extraSpaces;
-  }
-
   const before = getLineContent(node, 'getPreviousSibling');
   const after = getLineContent(node, 'getNextSibling');
   const lineText = before.lastNode?.getTextContent() ?? '';
@@ -207,7 +191,7 @@ export const fitInlineSource = (node, source) => {
 
   return fitSyntaxSource(isMovedCode ? removeCodeIndent(source) : source, {
     isInHeading: block?.getType() === 'heading',
-    listColumn,
+    listColumn: isInTextContainer && !isListItemNode(block) ? 0 : getListColumn(block),
     lineIndent:
       isOnNextLine && !isInTextContainer ? getLineIndents([before.text])[0].indent : undefined,
     hasTextBefore: !isInTextContainer && (isFormatted || !!before.text.trim()),

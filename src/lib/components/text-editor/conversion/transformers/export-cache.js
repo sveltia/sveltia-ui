@@ -14,10 +14,13 @@ let cache;
  * - `abbreviation`: whether the line a node is on is an abbreviation definition.
  * - `address`: whether a block has a web address or an editor component.
  * - `bracket`: whether the Markdown of an editor component ends with a bracket.
+ * - `column`: the column of the list item a paragraph below a list is part of.
  * - `format`: whether a format can end on one side of an inline node.
  * - `html`: whether the document has raw HTML.
  * - `liquid`: whether a text node is a part of a link with Liquid code.
- * @typedef {'abbreviation' | 'address' | 'bracket' | 'format' | 'html' | 'liquid'} CacheKind
+ * - `list`: the block before a paragraph and any other indented ones, which can be a list.
+ * @typedef {'abbreviation' | 'address' | 'bracket' | 'column' | 'format' | 'html' | 'liquid' |
+ * 'list'} CacheKind
  */
 
 /**

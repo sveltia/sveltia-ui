@@ -369,6 +369,31 @@ describe('MDX editing', () => {
     expect(getMarkdown()).toBe('- a\n\n1.   ```\n     b\n     ```');
   });
 
+  it.each([
+    ['a list item', '- a\n\n  {b}', '  '],
+    ['a numbered list item', '1. a\n\n   {b}', '   '],
+    ['a list item with several paragraphs', '- a\n\n  b\n\n  {b}', '  '],
+    ['the outer item of a nested list', '- a\n    - b\n\n    {b}', '  '],
+    ['the inner item of a nested list', '- a\n    - b\n\n      {b}', '      '],
+    ['no list item, after a list', '- a\n\nb', ''],
+    ['no list item, without a list', 'a\n\n  b', ''],
+  ])('fits a tag merged into a paragraph of %s', async (_label, markdown, indent) => {
+    const { update, getMarkdown } = await openEditor(`${markdown}\n\n<A\n  c="d"\n/>`);
+
+    update(() => {
+      const next = /** @type {any} */ (getRoot().getLastChild());
+
+      next.getPreviousSibling().append(...next.getChildren());
+      next.remove();
+    });
+
+    const output = getMarkdown();
+
+    expect(output).toBe(`${markdown}<A\n${indent}  c="d"\n${indent}/>`);
+    expect(isValidMdx(output)).toBe(true);
+    await expect(roundTrip(output)).resolves.toBe(output);
+  });
+
   it('drops the format of a tag formatted apart from its counterpart', async () => {
     await expect(roundTrip('**<A>[b](/c)</A>**')).resolves.toBe('<A>**[b](/c)**</A>');
     await expect(roundTrip('**<A>b\n{c} <d/></A>**')).resolves.toBe('<A>**b**\n**{c} <d/>**</A>');
