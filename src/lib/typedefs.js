@@ -452,8 +452,9 @@
  * @typedef {object} TextEditorSyntaxIssue
  * @property {'unclosed_tag' | 'unopened_tag' | 'split_tag' | 'unreadable'} type Type: an opening
  * tag without a closing one, a closing tag without an opening one, a pair of tags that aren’t in
- * the same paragraph while either is in one, or any syntax that can’t be read, like an expression
- * that isn’t closed. The rich text mode isn’t available for the last one.
+ * the same paragraph, table cell, formatted text or link while either is in one, or any syntax that
+ * can’t be read, like an expression that isn’t closed. The rich text mode isn’t available for the
+ * last one.
  * @property {number} line Line number, starting with 1.
  * @property {string} [tag] Tag, like `<Callout>`.
  */
@@ -546,7 +547,8 @@
  * edited as usual, and its destination is the source of the token. Default: `false`, which skips
  * the destination of a link, so syntax in it isn’t read; for MDX, `{` or `<` there are text.
  * @property {boolean} [allowSplitTags] Whether an opening tag and its closing tag can be in
- * different paragraphs, which JSX tags can’t. Default: `false`.
+ * different paragraphs or table cells, or cross formatted text or a link, which JSX tags can’t.
+ * Default: `false`.
  * @property {TextEditorSyntaxTags} [tags] How to read and write a tag, for editor components that
  * are written as tags of the syntax.
  */

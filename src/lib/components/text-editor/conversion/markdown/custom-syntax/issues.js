@@ -2,9 +2,12 @@
  * Finding the problems with the tags and other syntax that make a site build fail.
  */
 
+import { withMath } from '../../../syntaxes/math/index.js';
 import { SYNTAX_FILL_PLACEHOLDER } from '../../placeholder-chars.js';
 import { getLineIndents } from '../line-indents.js';
-import { LIST_MARKER, MARKER_END, PARAGRAPH_INTERRUPTER } from '../syntax.js';
+import { PARAGRAPH_INTERRUPTER } from '../syntax.js';
+import { getContainerMarkers } from './inline-blocks.js';
+import { findInlineParents } from './inline-structure.js';
 import { findSyntaxTokens } from './tokens.js';
 
 /**
@@ -13,22 +16,10 @@ import { findSyntaxTokens } from './tokens.js';
  */
 
 /**
- * Regular expression to match the markers of the quotes and list items a line starts with.
- */
-const CONTAINER_MARKERS_REGEX = new RegExp(`^(?:[ \\t]*(?:>|${LIST_MARKER}${MARKER_END}))*`);
-/**
  * Regular expression to match a line that ends the paragraph before it: a blank line or the start
  * of another block.
  */
 const PARAGRAPH_END_REGEX = new RegExp(`\\n[ \\t>]*(?:\\n|${PARAGRAPH_INTERRUPTER})`);
-
-/**
- * Get the markers of the quotes and list items the given line starts with.
- * @param {string} line Line.
- * @returns {string} Markers with the whitespace around them.
- */
-const getContainerMarkers = (line) =>
-  /** @type {RegExpMatchArray} */ (line.match(CONTAINER_MARKERS_REGEX))[0];
 
 /**
  * Find the line that starts the innermost blockquote and the outermost list item each line is in.
@@ -72,15 +63,26 @@ const getContainers = (lines) => {
 };
 
 /**
- * Create a function to check if a pair of tags is split: one of them is part of a paragraph that
- * the other one isn’t in, or they’re not in the same list item or blockquote. This is easily caused
- * by pressing the Enter key within a pair of tags on the same line, or turning the line of a tag
- * into a list.
+ * Functions to check the tags in a value.
+ * @typedef {object} TagChecker
+ * @property {(tag: TextEditorSyntaxToken) => boolean} isText Function to check if a tag is only
+ * text in the URL or the title of a link.
+ * @property {(openTag: TextEditorSyntaxToken, closeTag: TextEditorSyntaxToken) => boolean} isSplit
+ * Function to check if a pair of tags is split.
+ */
+
+/**
+ * Create the functions to check the tags in the given value. A pair of tags is split if one of
+ * them is part of a paragraph that the other one isn’t in, or they’re not in the same list item or
+ * blockquote. This is easily caused by pressing the Enter key within a pair of tags on the same
+ * line, or turning the line of a tag into a list. The tags are also split if they’re not in the
+ * same table cell, formatted text or link, like `<B>a **b</B> c**`.
  * @param {string} value Markdown with the syntax.
  * @param {TextEditorSyntaxToken[]} tokens Syntax in the value.
- * @returns {(openTag: TextEditorSyntaxToken, closeTag: TextEditorSyntaxToken) => boolean} Function.
+ * @param {TextEditorSyntax} syntax Syntax.
+ * @returns {TagChecker} Functions.
  */
-const createSplitTagFinder = (value, tokens) => {
+const createTagChecker = (value, tokens, syntax) => {
   const lines = value.split('\n');
   const containers = getContainers(lines);
   /** Index of each line by the index of its first character. */
@@ -105,6 +107,14 @@ const createSplitTagFinder = (value, tokens) => {
   // End the last line as well
   maskedValue += `${value.slice(maskedValue.length)}\n`;
 
+  const inlineParents = findInlineParents(
+    value,
+    maskedValue,
+    tokens,
+    (lineStart) => containers[lineIndexes.get(lineStart)],
+    syntax,
+  );
+
   /**
    * Get the start of the line the given tag is on. If syntax over lines ends on the line, it’s that
    * of the line the syntax starts on.
@@ -114,8 +124,8 @@ const createSplitTagFinder = (value, tokens) => {
   const getLineStart = ({ start }) => maskedValue.lastIndexOf('\n', start - 1) + 1;
 
   /**
-   * Check if the given tag shares its line with text, so it’s part of a paragraph. A tag on a line
-   * with nothing but other syntax is a block on its own.
+   * Check if the given tag shares its line with text, including inline math, so it’s part of a
+   * paragraph. A tag on a line with nothing but other syntax is a block on its own.
    * @param {TextEditorSyntaxToken} tag Tag.
    * @returns {boolean} Result.
    */
@@ -127,17 +137,24 @@ const createSplitTagFinder = (value, tokens) => {
 
       textLines.set(
         lineStart,
-        !!line
-          .slice(getContainerMarkers(line).length)
-          .replaceAll(SYNTAX_FILL_PLACEHOLDER, '')
-          .trim(),
+        inlineParents.has(tag.start) ||
+          !!line
+            .slice(getContainerMarkers(line).length)
+            .replaceAll(SYNTAX_FILL_PLACEHOLDER, '')
+            .trim(),
       );
     }
 
     return textLines.get(lineStart);
   };
 
-  return (openTag, closeTag) => {
+  /**
+   * Check if the tags of the given pair, which are on different lines, are in different blocks.
+   * @param {TextEditorSyntaxToken} openTag Opening tag.
+   * @param {TextEditorSyntaxToken} closeTag Closing tag.
+   * @returns {boolean} Result.
+   */
+  const isSplitOverLines = (openTag, closeTag) => {
     const content = maskedValue.slice(openTag.end, closeTag.start);
 
     if (!content.includes('\n')) {
@@ -160,6 +177,23 @@ const createSplitTagFinder = (value, tokens) => {
         containers[lineIndexes.get(getLineStart(closeTag))]
     );
   };
+
+  /**
+   * Check if the given tag is only text in the URL or the title of a link.
+   * @type {TagChecker['isText']}
+   */
+  const isText = ({ start }) =>
+    !syntax.readsLinkDestinations && !!inlineParents.get(start)?.isLinkTarget;
+
+  /**
+   * Check if the given pair of tags is split.
+   * @type {TagChecker['isSplit']}
+   */
+  const isSplit = (openTag, closeTag) =>
+    inlineParents.get(openTag.start) !== inlineParents.get(closeTag.start) ||
+    isSplitOverLines(openTag, closeTag);
+
+  return { isText, isSplit };
 };
 
 /**
@@ -172,10 +206,14 @@ const formatTag = (name, kind) => (kind === 'close' ? `</${name}>` : `<${name}>`
  * Find the first problem with the syntax in the given value. Each tag has to be closed in the
  * right order, unlike in HTML, where some tags like `<br>` don’t have to be.
  * @param {string} value Markdown with the syntax.
- * @param {TextEditorSyntax} syntax Syntax.
+ * @param {TextEditorSyntax} baseSyntax Syntax.
+ * @param {object} [options] Options.
+ * @param {boolean} [options.math] Whether the value can have TeX math between dollar signs, like
+ * with the `math` option of the editor, so TeX like `a <b` isn’t read as syntax.
  * @returns {TextEditorSyntaxIssue | undefined} Problem, if any.
  */
-export const findSyntaxIssue = (value, syntax) => {
+export const findSyntaxIssue = (value, baseSyntax, { math = false } = {}) => {
+  const syntax = math ? withMath(baseSyntax) : baseSyntax;
   const { tokens, errorIndex } = findSyntaxTokens(value, syntax);
   const { allowSplitTags = false } = syntax;
   /**
@@ -188,7 +226,7 @@ export const findSyntaxIssue = (value, syntax) => {
   const openTags = [];
   /** @type {TextEditorSyntaxToken | undefined} */
   let splitTag;
-  const isSplit = createSplitTagFinder(value, tokens);
+  const checker = allowSplitTags ? undefined : createTagChecker(value, tokens, syntax);
 
   /**
    * Create an object for the problem at the given index.
@@ -204,6 +242,10 @@ export const findSyntaxIssue = (value, syntax) => {
   });
 
   const unopenedTag = tokens.find((token) => {
+    if (checker?.isText(token)) {
+      return false;
+    }
+
     if (token.kind === 'open') {
       openTags.push(token);
     }
@@ -218,7 +260,7 @@ export const findSyntaxIssue = (value, syntax) => {
 
     const openTag = /** @type {TextEditorSyntaxToken} */ (openTags.pop());
 
-    if (!splitTag && !allowSplitTags && isSplit(openTag, token)) {
+    if (!splitTag && checker?.isSplit(openTag, token)) {
       splitTag = openTag;
     }
 

@@ -21,12 +21,16 @@ export const LIST_ITEM_REGEX = new RegExp(`^[ \\t]*${LIST_MARKER}[ \\t]+`);
 
 /**
  * Get the column after the given start of a line.
- * @param {string} lineStart Start of a line.
+ * @param {string} lineStart Start of a line, or a part of it.
+ * @param {number} [startColumn] Column the part starts at.
  * @returns {number} Column.
  * @see https://spec.commonmark.org/0.31.2/#tabs
  */
-const getColumn = (lineStart) =>
-  [...lineStart].reduce((column, char) => column + (char === '\t' ? 4 - (column % 4) : 1), 0);
+export const getColumn = (lineStart, startColumn = 0) =>
+  [...lineStart].reduce(
+    (column, char) => column + (char === '\t' ? 4 - (column % 4) : 1),
+    startColumn,
+  );
 
 /**
  * Measure the indentation of the given lines. The content of a fenced code block, which can have
