@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { html, text } from '../../test-utils/snippets.js';
+import MenuFixture from './menu-fixture.test.svelte';
 import MenuItem from './menu-item.svelte';
 import { setRTL } from '../../test-utils/locale.js';
 
@@ -149,4 +151,75 @@ it('hides and disables the item', async () => {
   expect(wrapper.hidden).toBe(true);
   expect(item.hidden).toBe(true);
   expect(item.disabled).toBe(true);
+});
+
+/**
+ * Open the submenu of an item in a menu, and move the pointer into it.
+ * @returns {Promise<{ item: import('vitest/browser').Locator, content: HTMLElement }>} Item and the
+ * element holding the submenu.
+ */
+const enterSubmenu = async () => {
+  const screen = await render(MenuFixture);
+
+  await screen.getByRole('button', { name: 'Actions' }).click();
+
+  const item = screen.getByRole('menuitem', { name: /Share/ });
+
+  await item.click();
+  await expect.element(item).toHaveAttribute('aria-expanded', 'true');
+
+  const subitem = screen.getByRole('menuitem', { name: 'Copy Link' });
+
+  await subitem.hover();
+
+  return { item, content: /** @type {HTMLElement} */ (subitem.element().closest('.content')) };
+};
+
+/**
+ * Wait longer than the delay before a submenu is closed once the pointer has left it.
+ * @returns {Promise<void>}
+ */
+const waitForHoverDelay = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 400);
+  });
+
+it('closes a submenu once the pointer has left it', async () => {
+  const { item } = await enterSubmenu();
+
+  await userEvent.hover(
+    /** @type {HTMLElement} */ (document.querySelector('[role="menuitemcheckbox"]')),
+  );
+  await expect.element(item).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('keeps a submenu reopened right after the pointer has left it', async () => {
+  const { item, content } = await enterSubmenu();
+  const element = /** @type {HTMLElement} */ (item.element());
+
+  content.dispatchEvent(new MouseEvent('mouseleave'));
+  // Close it and open it again before the close scheduled above runs
+  element.click();
+  await expect.element(item).toHaveAttribute('aria-expanded', 'false');
+  element.click();
+  await expect.element(item).toHaveAttribute('aria-expanded', 'true');
+  await waitForHoverDelay();
+  await expect.element(item).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('keeps a submenu open while the pointer moves back to its item', async () => {
+  const { item } = await enterSubmenu();
+  /** @type {(string | null)[]} */
+  const states = [];
+
+  const observer = new MutationObserver(() => {
+    states.push(item.element().getAttribute('aria-expanded'));
+  });
+
+  observer.observe(item.element(), { attributeFilter: ['aria-expanded'] });
+  await item.click();
+  await waitForHoverDelay();
+  observer.disconnect();
+  expect(states).not.toContain('false');
+  await expect.element(item).toHaveAttribute('aria-expanded', 'true');
 });

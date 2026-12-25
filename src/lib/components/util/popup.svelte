@@ -166,6 +166,16 @@
     }
   });
 
+  // Cancel the close scheduled when the pointer left a nested popup once the popup is closed or
+  // opened some other way. It would otherwise close a submenu that has just been reopened
+  $effect(() => {
+    void open;
+
+    return () => {
+      window.clearTimeout(hoveredTimeout);
+    };
+  });
+
   // Attach the `<dialog>` element to the instance whenever it’s mounted, and detach it when it’s
   // unmounted, which happens on every close. The content element is passed alongside it, because
   // a nested popup shares the `<dialog>` with its parent and only the content is its own.
@@ -253,7 +263,10 @@
 
       if (parentDialogElement) {
         hoveredTimeout = window.setTimeout(() => {
-          open = false;
+          // The pointer may have moved back to the item the submenu belongs to
+          if (!anchor?.matches(':hover')) {
+            open = false;
+          }
         }, 200);
       }
     }}
