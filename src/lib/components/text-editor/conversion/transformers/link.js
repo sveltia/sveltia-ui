@@ -10,6 +10,7 @@ import {
 } from 'lexical';
 
 import { getLinkSyntax } from '../../syntaxes/link-syntax.js';
+import { isMdxSyntax } from '../../syntaxes/mdx-check.js';
 import { interruptsParagraph, TABLE_DELIMITER_ROW_REGEX } from '../markdown/block-structure.js';
 import { mapCodeSpans } from '../markdown/code-spans.js';
 import { unmaskSyntax } from '../markdown/custom-syntax/mask.js';
@@ -22,7 +23,6 @@ import { $getEditorSyntax as getEditorSyntax } from './syntax-node.js';
 
 /**
  * @import { TextEditorSyntax } from '#lib/typedefs.js';
- * @import { BuiltinSyntax } from '../../syntaxes/types.js';
  * @import { TextMatchTransformer } from '@lexical/markdown';
  * @import { LinkNode } from '@lexical/link';
  * @import { ElementNode, LexicalNode, TextFormatType, TextNode } from 'lexical';
@@ -249,7 +249,7 @@ const findUnpairedBackticks = (title, isInSyntax) => {
  */
 const escapeTitle = (title, syntax, isWritten = false) => {
   const { tokens } = findSyntaxTokens(title, syntax);
-  const isMdx = !!(/** @type {BuiltinSyntax} */ (syntax).hasInertLinks);
+  const isMdx = isMdxSyntax(syntax);
   /**
    * Check if the given index is in syntax.
    * @param {number} index Index.

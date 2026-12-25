@@ -140,6 +140,9 @@ vi.mock('lexical', () => ({
   $getState: vi.fn(() => ''),
   $setState: vi.fn(),
   createState: vi.fn(() => ({})),
+  $createLineBreakNode: vi.fn(),
+  $isLineBreakNode: vi.fn(() => false),
+  LineBreakNode: class {},
   $isParagraphNode: vi.fn((node) => node?.__kind === 'paragraph'),
   $isTextNode: vi.fn((node) => node?.__kind === 'text'),
   TextNode: class {},
@@ -618,7 +621,7 @@ describe('TABLE transformer', () => {
 
     const result = TABLE.export(/** @type {any} */ (fakeNode), () => '');
 
-    expect(result).toContain('Line1\\nLine2');
+    expect(result).toBe('| Line1<br>Line2 |');
   });
 
   it('should replace with new table when column count does not match', () => {
@@ -716,7 +719,7 @@ describe('TABLE transformer', () => {
     const fakeNode = { __kind: 'table', getChildren: () => [row] };
 
     expect(TABLE.export(/** @type {any} */ (fakeNode), () => '')).toBe(
-      '| C:\\\\new | `\\n` | a\\nb | x\\\\\\\\ny | x\\\\ny |',
+      '| C:\\\\new | `\\n` | a<br>b | x\\\\\\\\ny | x\\\\ny |',
     );
   });
 
@@ -755,11 +758,15 @@ describe('TABLE transformer', () => {
 
     tableMockState.convertToMarkdownString.mockImplementation((_, { text }) => text);
     transformer.export(/** @type {any} */ (fakeNode), () => '');
+
+    const lineBreakTransformer = expect.objectContaining({ type: 'text-match' });
+
     expect(tableMockState.convertToMarkdownString).toHaveBeenCalledWith(
       [
         component,
         tableMockState.standardTransformer,
         WHITESPACE_INLINE_CODE,
+        lineBreakTransformer,
         RAW_HTML,
         RAW_SYNTAX,
         BLOCK_SYNTAX_ESCAPE,
@@ -772,7 +779,14 @@ describe('TABLE transformer', () => {
     transformer.replace(/** @type {any} */ (parentNode), [], ['| Bob |'], true);
     expect(tableMockState.convertFromMarkdownString).toHaveBeenCalledWith(
       'Bob',
-      [component, tableMockState.standardTransformer, WHITESPACE_INLINE_CODE, RAW_HTML, RAW_SYNTAX],
+      [
+        component,
+        tableMockState.standardTransformer,
+        WHITESPACE_INLINE_CODE,
+        lineBreakTransformer,
+        RAW_HTML,
+        RAW_SYNTAX,
+      ],
       expect.anything(),
       { punctuation: 'strict-commonmark' },
     );

@@ -139,7 +139,7 @@ describe('MDX round trip', () => {
     ['an HTML comment', 'Text\n\n<!-- *more* -->\n\nText'],
     ['a list', '- Item <Badge color={c_o_l} />\n- {a * b * c}'],
     ['a table', '| A | B |\n| --- | --- |\n| <Icon name="x" /> | {a_b * c \\|\\| d} |'],
-    ['a line break escape in a table', "| {a.split('\\\\n')} | b\\nc |\n| --- | --- |"],
+    ['a line break escape in a table', "| {a.split('\\\\n')} | b<br />c |\n| --- | --- |"],
     ['code', 'Use `<Foo {...a} />` here.\n\n```jsx\n<Foo {...a} b={\n  1\n} />\n```'],
     ['formatted syntax', '**<Icon /> bold** and _{a * b}_ and _a_<b>x</b>'],
     ['a link with braces in the URL', '[a](/x{y) and [b](/{id}) and [c](</a {b> "T {t}")'],

@@ -249,6 +249,19 @@ describe('TextEditor', () => {
     await waitForContent(screen.container, 'Replaced');
   });
 
+  it('writes a break tag for Enter in a table cell', async () => {
+    /** @type {ComponentProps<typeof TextEditor>} */
+    const props = $state({ value: '| A | B |\n| --- | --- |\n| one | two |' });
+    const screen = await render(TextEditor, props);
+
+    await waitForContent(screen.container, '<table');
+    await userEvent.click(page.getByRole('cell', { name: 'one' }));
+    await userEvent.keyboard('{End}{Enter}more');
+    await vi.waitFor(() => {
+      expect(props.value).toBe('| A | B |\n| --- | --- |\n| one<br>more | two |');
+    });
+  });
+
   it('keeps a value set from outside as is until the user changes the content', async () => {
     /** @type {ComponentProps<typeof TextEditor>} */
     const props = $state({ value: '*Hello*' });

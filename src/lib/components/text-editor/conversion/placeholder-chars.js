@@ -95,6 +95,12 @@ export const LINE_BREAK_PLACEHOLDER = '\uFDDE';
 export const LINE_JOIN_PLACEHOLDER = '\uFDDF';
 
 /**
+ * Mark of a line break written as `\n` in a table cell, which is put in a break tag so the rest of
+ * the cell is read as with a tag; see `encodeCellLineBreaks()`.
+ */
+export const LEGACY_LINE_BREAK_PLACEHOLDER = '\uFDE0';
+
+/**
  * Regular expression to match any character that is, or can become, a placeholder.
  */
 const PLACEHOLDER_REGEX = /[\uFDD0-\uFDEF]/g;

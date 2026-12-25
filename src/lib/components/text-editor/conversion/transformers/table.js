@@ -24,9 +24,9 @@ import {
 } from '@lexical/table';
 import { $isParagraphNode as isParagraphNode, $isTextNode as isTextNode } from 'lexical';
 
+import { isMdxSyntax } from '../../syntaxes/mdx-check.js';
 import { MARKDOWN_IMPORT_OPTIONS } from '../import-options.js';
 import { TABLE_ROW_REGEX } from '../markdown/block-structure.js';
-import { mapCodeSpans } from '../markdown/code-spans.js';
 import { UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
 import { getSyntaxEscape } from './syntax-escape.js';
 import { encodeSyntax, unmaskSyntaxInTableCell } from '../markdown/custom-syntax/mask.js';
@@ -35,6 +35,13 @@ import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { LINK } from './link.js';
 import { IMAGE_IN_LINK, LINK_WITH_IMAGE } from './linked-image.js';
 import { RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
+import {
+  createLineBreakTransformer,
+  decodeCellLineBreaks,
+  encodeCellLineBreaks,
+  getBreakTag,
+  keepLineBreakSource,
+} from './table-line-break.js';
 
 /**
  * @import { ElementTransformer, TextMatchTransformer, Transformer } from '@lexical/markdown';
@@ -67,11 +74,6 @@ const getColumnAlignment = (delimiter) => {
 };
 
 /**
- * Regular expression to match `\n` in a cell, which stands for a line break unless its backslash is
- * escaped, like `\\n`. The lookahead comes first, so the lookbehind is only tried before a `\n`.
- */
-const CELL_LINE_BREAK_REG_EXP = new RegExp(String.raw`(?=\\n)${UNESCAPED_LOOKBEHIND}\\n`, 'g');
-/**
  * Regular expression to match a pipe that isn’t escaped, which separates the cells of a row. The
  * lookahead comes first, so the lookbehind is only tried before a pipe.
  */
@@ -96,12 +98,12 @@ export const getTableColumnsSize = (table) => {
  * @returns {TableCellNode}
  */
 const createTableCell = (textContent, transformers) => {
-  // `\n` is a line break in the cell, except within inline code, where it’s literal, or after an
-  // escaped backslash. An escaped pipe is part of the cell, even within inline code, like GitHub
-  // Flavored Markdown. The spaces around the content only separate it from the pipes
-  textContent = mapCodeSpans(textContent.trim(), {
-    outside: (text) => text.replace(CELL_LINE_BREAK_REG_EXP, '\n'),
-  }).replace(/\\\|/g, '|');
+  // An escaped pipe is part of the cell, even within inline code, like GitHub Flavored Markdown.
+  // The spaces around the content only separate it from the pipes
+  textContent = encodeCellLineBreaks(textContent.trim(), !!transformers.length).replace(
+    /\\\|/g,
+    '|',
+  );
 
   const cell = createTableCellNode(TableCellHeaderStates.NO_STATUS);
 
@@ -134,9 +136,10 @@ export const mapToTableCells = (textContent, transformers) => {
  * Export a table row to Markdown, followed by a delimiter row if it’s a header row.
  * @param {TableRowNode} row Table row.
  * @param {Transformer[]} transformers Transformers to export the cell content with.
+ * @param {string} breakTag Tag written between the blocks of a cell.
  * @returns {string[]} Lines.
  */
-const exportTableRow = (row, transformers) => {
+const exportTableRow = (row, transformers, breakTag) => {
   /** @type {string[]} */
   const rowOutput = [];
   /** @type {TableCellNode[]} */
@@ -147,16 +150,10 @@ const exportTableRow = (row, transformers) => {
     // It’s TableCellNode so it’s just to make flow happy
     if (isTableCellNode(cell)) {
       rowOutput.push(
-        // A backslash followed by `n` in text, like that in `C:\new`, is escaped, so it’s not read
-        // as a line break; it means the same in Markdown. Inline code is left as is, as `\n` is
-        // literal there
         unmaskSyntaxInTableCell(
-          mapCodeSpans(convertToMarkdownString(transformers, cell), {
-            outside: (text) => text.replace(CELL_LINE_BREAK_REG_EXP, '\\\\n'),
-          })
+          decodeCellLineBreaks(convertToMarkdownString(transformers, cell), breakTag)
             // Escape a pipe, which would otherwise end the cell, even within inline code
             .replace(/\|/g, '\\|')
-            .replace(/\n/g, '\\n')
             .trim(),
         ),
       );
@@ -372,24 +369,34 @@ const encodeExport = (transformer) => ({
  * @returns {ElementTransformer}
  */
 export const createTableTransformer = (cellTransformers = [], importTransformers = []) => {
+  const syntax = getTransformerSyntax(cellTransformers);
+  const isMdx = isMdxSyntax(syntax);
+  const breakTag = getBreakTag(isMdx);
+
   /** @type {Transformer[]} */
   const baseTransformers = [
     ...TRANSFORMERS.flatMap((transformer) =>
       transformer === LEXICAL_LINK ? [LINK_WITH_IMAGE, IMAGE_IN_LINK, LINK] : transformer,
     ),
     WHITESPACE_INLINE_CODE,
+    // Before raw HTML, which would keep a break tag as text
+    createLineBreakTransformer(isMdx),
     RAW_HTML,
     RAW_SYNTAX,
   ];
 
-  const transformers = [...cellTransformers, ...baseTransformers];
-  const cellImportTransformers = [...cellTransformers, ...importTransformers, ...baseTransformers];
+  const editorTransformers = cellTransformers.map(keepLineBreakSource);
+  const transformers = [...editorTransformers, ...baseTransformers];
+
+  const cellImportTransformers = [
+    ...editorTransformers,
+    ...importTransformers.map(keepLineBreakSource),
+    ...baseTransformers,
+  ];
 
   /** @type {Transformer[]} */
   const exportTransformers = [
-    ...(getTransformerSyntax(cellTransformers)
-      ? [SYNTAX_TABLE_CELL, ...cellTransformers.map(encodeExport)]
-      : []),
+    ...(syntax ? [SYNTAX_TABLE_CELL, ...cellTransformers.map(encodeExport)] : []),
     ...transformers,
     getSyntaxEscape(transformers),
   ];
@@ -403,7 +410,9 @@ export const createTableTransformer = (cellTransformers = [], importTransformers
 
       return node
         .getChildren()
-        .flatMap((row) => (isTableRowNode(row) ? exportTableRow(row, exportTransformers) : []))
+        .flatMap((row) =>
+          isTableRowNode(row) ? exportTableRow(row, exportTransformers, breakTag) : [],
+        )
         .join('\n');
     },
     regExp: TABLE_ROW_REGEX,
