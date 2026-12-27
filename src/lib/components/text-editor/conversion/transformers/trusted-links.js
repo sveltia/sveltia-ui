@@ -5,6 +5,12 @@
  */
 
 /**
+ * @import { LinkNode } from '@lexical/link';
+ * @import { TextEditorSyntax } from '#lib/typedefs.js';
+ * @import { BuiltinSyntax } from '../../syntaxes/types.js';
+ */
+
+/**
  * URLs and titles.
  * @type {Set<string>}
  */
@@ -21,8 +27,18 @@ export const trustLinkPart = (part) => {
 };
 
 /**
- * Check if the given URL or title is trusted.
- * @param {string} part URL or title.
+ * Check if the URL or the title of a link has syntax that the site would run and that isn’t
+ * trusted. The parts aren’t read as Markdown, where a backtick or a backslash would hide syntax
+ * that a template language still runs.
+ * @param {LinkNode} link Link node.
+ * @param {TextEditorSyntax | undefined} syntax Syntax that counts in a link; see `getLinkSyntax()`.
  * @returns {boolean} Result.
  */
-export const isTrustedLinkPart = (part) => trustedLinkParts.has(part);
+export const hasUntrustedSyntax = (link, syntax) =>
+  !!syntax &&
+  !(/** @type {BuiltinSyntax} */ (syntax).hasInertLinks) &&
+  [link.getURL(), link.getTitle() ?? ''].some(
+    (part) =>
+      !trustedLinkParts.has(part) &&
+      [...syntax.startCharacters].some((char) => part.includes(char)),
+  );

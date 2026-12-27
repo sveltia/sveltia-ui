@@ -2,20 +2,63 @@ import {
   $getRoot as getRoot,
   KEY_DOWN_COMMAND,
   PASTE_COMMAND,
+  REDO_COMMAND,
+  UNDO_COMMAND,
   $setSelection as setSelection,
 } from 'lexical';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { initEditor } from '../core.js';
+import { exportHtml } from './html/index.js';
 import { convertMarkdownToLexical } from './import.js';
 import { pasteMarkdown } from './paste.js';
 import { exportMarkdown } from './update.js';
+import { liquidLinksSyntax, liquidSyntax } from '../../../test-utils/liquid-syntax.js';
+import { mdxSyntax } from '../syntaxes/mdx/index.js';
 import { disableCodeHighlighter } from '../../../test-utils/editor.js';
 
 /**
  * @import { TextEditorConfig } from '#lib/typedefs.js';
  */
 
-const { platform } = vi.hoisted(() => ({ platform: { mac: false } }));
+const { platform, prepare, importing } = vi.hoisted(() => ({
+  importing: { error: false },
+  platform: { mac: false },
+  prepare: { error: false },
+}));
+
+vi.mock('./import.js', async (importOriginal) => {
+  const original = /** @type {any} */ (await importOriginal());
+
+  return {
+    ...original,
+    /**
+     * Prepare Markdown, or fail if told so.
+     * @param {any[]} args Arguments.
+     * @returns {any} Prepared Markdown.
+     * @throws {Error} The Markdown can’t be read.
+     */
+    prepareMarkdown: (...args) => {
+      if (prepare.error) {
+        throw new Error('Unreadable');
+      }
+
+      return original.prepareMarkdown(...args);
+    },
+    /**
+     * Import Markdown, or fail if told so.
+     * @param {any[]} args Arguments.
+     * @returns {any} Nodes.
+     * @throws {Error} The Markdown can’t be converted.
+     */
+    $importMarkdown: (...args) => {
+      if (importing.error) {
+        throw new Error('Not importable');
+      }
+
+      return original.$importMarkdown(...args);
+    },
+  };
+});
 
 vi.mock('@sveltia/utils/events', async (importOriginal) => ({
   .../** @type {object} */ (await importOriginal()),
@@ -415,5 +458,310 @@ describe('Paste as Markdown shortcut', () => {
     );
 
     expect(timer).not.toHaveBeenCalled();
+  });
+});
+
+describe('Regular paste of Markdown as plain text', () => {
+  const example = [
+    '<h1>Hi</h1>',
+    '',
+    'Oh, hello world! Take [this](https://github.com/netlify/netlify-cms/) with you.',
+  ].join('\n');
+
+  /**
+   * Paste the given data without the shortcut, and wait for it to be handled.
+   * @param {Awaited<ReturnType<typeof createEditor>>} editor Editor.
+   * @param {string | Record<string, string>} data Plain text, or data by type.
+   * @param {EventTarget} [target] Event target.
+   */
+  const paste = async ({ editor: lexical }, data, target = document.createElement('div')) => {
+    const clipboardData = new DataTransfer();
+
+    Object.entries(typeof data === 'string' ? { 'text/plain': data } : data).forEach(
+      ([type, value]) => {
+        clipboardData.setData(type, value);
+      },
+    );
+
+    const event = new ClipboardEvent('paste', { clipboardData, cancelable: true });
+
+    // The link paste handler reads the target, which a dispatched command doesn’t set
+    Object.defineProperty(event, 'target', { value: target });
+    lexical.dispatchCommand(PASTE_COMMAND, event);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+  };
+
+  /**
+   * Get the text of the editor.
+   * @param {Awaited<ReturnType<typeof createEditor>>} editor Editor.
+   * @returns {string} Text.
+   */
+  const readText = ({ editor }) => editor.read(() => getRoot().getTextContent());
+
+  /**
+   * Whether the editor has a link.
+   * @param {Awaited<ReturnType<typeof createEditor>>} editor Editor.
+   * @returns {boolean} Result.
+   */
+  const hasLink = ({ editor }) =>
+    editor.read(() =>
+      getRoot()
+        .getAllTextNodes()
+        .some((node) => node.getParent()?.getType() === 'link'),
+    );
+
+  it('converts a link along with raw HTML, saved as copied', async () => {
+    const editor = await createEditor('');
+
+    await paste(editor, example);
+    expect(readMarkdown(editor)).toBe(example);
+    expect(hasLink(editor)).toBe(true);
+  });
+
+  it('converts text with Windows line breaks', async () => {
+    const editor = await createEditor('', { enabledButtons: ['heading-2', 'link'] });
+
+    await paste(editor, '## Title\r\n\r\n[a](/b)\r\n');
+    expect(readMarkdown(editor)).toBe('## Title\n\n[a](/b)');
+  });
+
+  it('is undone to the literal text, then to the original content', async () => {
+    const editor = await createEditor('Intro ');
+
+    await paste(editor, 'see [this](https://example.com/).');
+    expect(readMarkdown(editor)).toBe('Intro see [this](https://example.com/).');
+    expect(hasLink(editor)).toBe(true);
+
+    editor.editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(readText(editor)).toBe('Intro see [this](https://example.com/).');
+    expect(hasLink(editor)).toBe(false);
+
+    editor.editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(readText(editor)).toBe('Intro ');
+
+    editor.editor.dispatchCommand(REDO_COMMAND, undefined);
+    expect(hasLink(editor)).toBe(false);
+    editor.editor.dispatchCommand(REDO_COMMAND, undefined);
+    expect(hasLink(editor)).toBe(true);
+  });
+
+  it('is undone to the same literal text as pasted without a conversion', async () => {
+    const markdown = '## A\n\n- b\tc\n- **d**\n';
+    const converted = await createEditor('One two', { enabledButtons: ['heading-2', 'bold'] });
+    const literal = await createEditor('One two', { enabledButtons: ['heading-2', 'bold'] });
+
+    [converted, literal].forEach(({ editor }) => {
+      editor.update(() => getRoot().getAllTextNodes()[0].select(1, 5), { discrete: true });
+    });
+
+    await paste(converted, markdown);
+    converted.editor.dispatchCommand(UNDO_COMMAND, undefined);
+    // Unknown data keeps the text from being converted
+    await paste(literal, { 'text/plain': markdown, 'text/x-test': 'a' });
+    expect(readMarkdown(converted)).toBe(readMarkdown(literal));
+
+    converted.editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(readMarkdown(converted)).toBe('One two');
+  });
+
+  it('keeps a change made right before it', async () => {
+    const editor = await createEditor('Intro');
+
+    editor.editor.update(() => getRoot().selectEnd().insertText(' typed '));
+    await paste(editor, '**a**');
+    expect(readMarkdown(editor)).toBe('Intro typed **a**');
+    editor.editor.dispatchCommand(UNDO_COMMAND, undefined);
+    editor.editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(readText(editor)).toBe('Intro typed ');
+  });
+
+  it.each([
+    'It costs 5 * 3, or a_b and snake_case_name.',
+    '*One* and _two_',
+    'Version 1. is out',
+    '- One',
+    'https://example.com/a_b_c',
+    '/usr/local/**/*.js',
+    '<h1>Hi</h1>',
+  ])('leaves other text alone: %s', async (text) => {
+    const editor = await createEditor('');
+
+    await paste(editor, text);
+    expect(readText(editor)).toBe(text);
+    editor.editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(readText(editor)).toBe('');
+  });
+
+  it('prefers HTML on the clipboard', async () => {
+    const editor = await createEditor('');
+
+    await paste(editor, { 'text/plain': '**a**', 'text/html': '<p>**a**</p>' });
+    expect(readText(editor)).toBe('**a**');
+  });
+
+  it('links the selected text to a pasted URL', async () => {
+    const editor = await createEditor('Intro');
+
+    editor.editor.update(() => getRoot().getAllTextNodes()[0].select(0, 5), { discrete: true });
+    await paste(editor, 'https://example.com/');
+    expect(readMarkdown(editor)).toBe('[Intro](https://example.com/)');
+  });
+
+  it.each([
+    ['a code block', '```\nab\n```', ['code-block']],
+    ['inline code', '`ab`', ['code']],
+    ['a link', '[ab](/c)', ['link']],
+  ])('keeps the text literal in %s', async (_label, value, enabledButtons) => {
+    const editor = await createEditor(value, {
+      enabledButtons: /** @type {any} */ ([...enabledButtons, 'bold']),
+    });
+
+    editor.editor.update(
+      () => {
+        const [node] = getRoot().getAllTextNodes();
+
+        // The browser selection normally brings the format of the text
+        node.select(1, 1).setFormat(node.getFormat());
+      },
+      { discrete: true },
+    );
+    await paste(editor, '**x**');
+    expect(readText(editor)).toBe('a**x**b');
+  });
+
+  it('leaves a paste in a text field of a component alone', async () => {
+    const editor = await createEditor('Intro');
+    const root = document.createElement('div');
+    const input = document.createElement('input');
+
+    document.body.append(root);
+    editor.editor.setRootElement(root);
+    root.append(input);
+    input.focus();
+    await paste(editor, '**x**', input);
+    expect(readText(editor)).toBe('Intro');
+    root.remove();
+  });
+
+  it('leaves a paste without a selection alone', async () => {
+    const editor = await createEditor('Intro');
+
+    editor.editor.update(() => setSelection(null), { discrete: true });
+    await paste(editor, '**x**');
+    expect(readText(editor)).toBe('Intro');
+  });
+
+  it('keeps a single-line field on one line', async () => {
+    const editor = await createEditor('', { multiline: false });
+
+    await paste(editor, '# A\n\n[b](/c)');
+    expect(readMarkdown(editor)).not.toContain('\n');
+    expect(hasLink(editor)).toBe(true);
+  });
+
+  it('drops an unsafe link', async () => {
+    const editor = await createEditor('');
+
+    await paste(editor, '**a** [b](javascript:alert(1))');
+    expect(hasLink(editor)).toBe(false);
+    expect(readMarkdown(editor)).toBe('**a** b');
+  });
+
+  it.each([
+    ['**x**', '| A |\n| --- |\n| b**x** |'],
+    ['- x\n- y', '| A |\n| --- |\n| b- x<br>\\- y |'],
+  ])('only converts inline Markdown in a table cell: %j', async (text, expected) => {
+    const editor = await createEditor('| A |\n| --- |\n| b |');
+
+    editor.editor.update(() => getRoot().getAllTextNodes()[1].select(1, 1), { discrete: true });
+    await paste(editor, text);
+    expect(readMarkdown(editor)).toBe(expected);
+  });
+
+  it('gives the same result as the shortcut in HTML', async () => {
+    const editor = await createEditor('', { format: 'html' });
+
+    await paste(editor, '**a** <script>b</script>');
+    expect(editor.editor.read(() => exportHtml(editor.editor))).toBe(
+      '<p><strong>a</strong> &lt;script&gt;b&lt;/script&gt;</p>',
+    );
+  });
+
+  it.each([
+    ['MDX', mdxSyntax, '**a** <B c={1} /> {d}'],
+    ['a registered syntax', liquidSyntax, '**a** {{ b_c_d }}'],
+    ['a disabled button', undefined, '## a\n\n[c](/d)'],
+  ])('gives the same result as the shortcut with %s', async (_label, syntax, text) => {
+    const pasted = await createEditor('', { syntax });
+    const expected = await createEditor('', { syntax });
+
+    await paste(pasted, text);
+    await pasteMarkdown(expected.editor, text, expected.enabledTransformers);
+    expect(readMarkdown(pasted)).toBe(text);
+    expect(readMarkdown(expected)).toBe(text);
+  });
+
+  it.each([
+    ['a title', '[Docs](https://example.com "{{ a }}")'],
+    ['an encoded title', '[Docs](https://example.com "&#123;&#123; b }}")'],
+    ['a URL', '**x** [Docs](/{{c}})'],
+    ['a nested link', '## x\n\n- y\n- **[Docs](/d "{% e %}")**'],
+  ])('keeps the text literal with syntax in %s of a link', async (_label, text) => {
+    const editor = await createEditor('Intro ', { syntax: liquidLinksSyntax });
+
+    await paste(editor, text);
+    expect(hasLink(editor)).toBe(false);
+    expect(readText(editor).replace(/\n+/g, '\n')).toBe(`Intro ${text.replace(/\n+/g, '\n')}`);
+    expect(readMarkdown(editor)).not.toMatch(/(?<!\\)\{[{%]/);
+    editor.editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(readText(editor)).toBe('Intro ');
+  });
+
+  it('converts links with syntax the value already has, or with the shortcut', async () => {
+    const existing = '[a](/{{f}}) and';
+    const editor = await createEditor(existing, { syntax: liquidLinksSyntax });
+
+    await paste(editor, ' [b](/{{f}})');
+    expect(readMarkdown(editor)).toBe(`${existing} [b](/{{f}})`);
+    await pasteMarkdown(editor.editor, ' [c](/{{g}})', editor.enabledTransformers);
+    expect(readMarkdown(editor)).toBe(`${existing} [b](/{{f}}) [c](/{{g}})`);
+  });
+
+  it('converts other links with a syntax, and syntax in text', async () => {
+    const editor = await createEditor('', { syntax: liquidLinksSyntax });
+
+    await paste(editor, '{{ h }} [b](/i "j")');
+    expect(readMarkdown(editor)).toBe('{{ h }} [b](/i "j")');
+    expect(hasLink(editor)).toBe(true);
+  });
+
+  it('keeps the text literal if the links can’t be checked', async () => {
+    const editor = await createEditor('Intro ', { syntax: liquidLinksSyntax });
+
+    importing.error = true;
+    await paste(editor, '**a**');
+    importing.error = false;
+    expect(readText(editor)).toBe('Intro **a**');
+  });
+
+  it('pastes the text as is if the Markdown can’t be read', async () => {
+    const editor = await createEditor('Intro ');
+
+    prepare.error = true;
+    await paste(editor, '**a**');
+    prepare.error = false;
+    expect(readMarkdown(editor)).toBe('Intro \\*\\*a\\*\\*');
+    editor.editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(readText(editor)).toBe('Intro ');
+  });
+
+  it('does nothing if the editor becomes read-only', async () => {
+    const editor = await createEditor('Intro');
+
+    editor.editor.setEditable(false);
+    await paste(editor, '**a**');
+    expect(readText(editor)).toBe('Intro');
   });
 });

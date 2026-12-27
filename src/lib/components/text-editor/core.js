@@ -49,7 +49,7 @@ import { $isTypingMath, MATH_SHORTCUT } from './syntaxes/math/shortcut.js';
 import { mergeUnregisters } from './utils.js';
 import { registerLinkCommands } from './editing/link.js';
 import { registerValueExport } from './conversion/update.js';
-import { registerPasteAsMarkdown } from './conversion/paste.js';
+import { registerMarkdownPaste } from './conversion/paste.js';
 
 /**
  * @import { LexicalEditor } from 'lexical';
@@ -300,7 +300,7 @@ const registerEditorListeners = (
 
   const unregisterInput = mergeUnregisters(
     registerTabIndentation(editor),
-    isCodeEditor ? undefined : registerPasteAsMarkdown(editor, enabledTransformers),
+    isCodeEditor ? undefined : registerMarkdownPaste(editor, enabledTransformers),
   );
 
   return {
