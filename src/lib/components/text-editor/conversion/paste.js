@@ -36,7 +36,8 @@ export const pasteMarkdown = async (editor, value, enabledTransformers) => {
   let prepared;
 
   try {
-    prepared = prepareMarkdown(value, enabledTransformers);
+    // The import only takes `\n` as a line break, while text copied on Windows has `\r\n`
+    prepared = prepareMarkdown(value.replace(/\r\n?/g, '\n'), enabledTransformers);
   } catch {
     // The Markdown has syntax that can’t be read, so it’s pasted as text below
   }

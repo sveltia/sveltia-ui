@@ -234,6 +234,13 @@ describe('Paste as Markdown shortcut', () => {
     await waitForMarkdown(editor, 'Intro\n\n- One\n- Two');
   });
 
+  it('converts text with Windows line breaks', async () => {
+    const editor = await createEditor('Intro');
+
+    pressAndPaste(editor, { ctrlKey: true, shiftKey: true }, '- One\r\n- Two\r\n');
+    await waitForMarkdown(editor, 'Intro\n\n- One\n- Two');
+  });
+
   it('uses Cmd+Shift+V and Cmd+Option+Shift+V on macOS', async () => {
     platform.mac = true;
 
