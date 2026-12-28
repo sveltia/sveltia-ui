@@ -38,11 +38,13 @@ import {
 } from '../conversion/markdown/custom-syntax/tokens.js';
 import { $getEditorSyntax as getEditorSyntax } from '../conversion/transformers/syntax-node.js';
 import { isSafeDestination, isSafeLinkURL } from '../conversion/link-safety.js';
-import { hasUntrustedSyntax, trustLinkPart } from '../conversion/transformers/trusted-links.js';
+import { isTrustedLinkPart, trustLinkPart } from '../conversion/transformers/trusted-links.js';
 import { getLinkSyntax } from '../syntaxes/link-syntax.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
+ * @import { TextEditorSyntax } from '#lib/typedefs.js';
+ * @import { BuiltinSyntax } from '../syntaxes/types.js';
  * @import { LexicalEditor, RangeSelection } from 'lexical';
  * @import { LinkAttributes } from '@lexical/link';
  * @import { AnchorRect } from '#lib/typedefs.js';
@@ -68,6 +70,15 @@ export const isLinkableURL = (text) => isURL(text) && isSafeLinkURL(text);
  * @returns {boolean} Result.
  */
 export const isUsableLinkURL = (url) => !!url.trim() && isSafeLinkURL(url);
+
+/**
+ * Check if a URL or title could have syntax. It’s not read as Markdown, where a backtick or a
+ * backslash would hide syntax that a template language still runs.
+ * @param {string} part URL or title.
+ * @param {TextEditorSyntax} syntax Syntax.
+ * @returns {boolean} Result.
+ */
+const hasSyntax = (part, syntax) => [...syntax.startCharacters].some((char) => part.includes(char));
 
 /**
  * Register the link command, the paste handler that turns a pasted URL into a link, and the
@@ -125,11 +136,16 @@ export const registerLinkCommands = (editor) =>
         return;
       }
 
+      const parts = [url, node.getTitle() ?? ''];
+
       // Pasted or dropped syntax in a URL or title would be saved as syntax, unlike that in text
       if (!hasUpdateTag(PASTE_TAG)) {
-        trustLinkPart(url);
-        trustLinkPart(node.getTitle());
-      } else if (hasUntrustedSyntax(node, syntax)) {
+        parts.forEach(trustLinkPart);
+      } else if (
+        syntax &&
+        !(/** @type {BuiltinSyntax} */ (syntax).hasInertLinks) &&
+        parts.some((part) => !isTrustedLinkPart(part) && hasSyntax(part, syntax))
+      ) {
         unwrapNode(node);
       }
     }),

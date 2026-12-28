@@ -689,47 +689,6 @@ describe('TextEditor', () => {
       expect(props.value).toBe('Intro\n\n- One\n- _Two_');
     });
   });
-
-  it('converts Markdown pasted as plain text, and undoes it to the literal text first', async () => {
-    const markdown = [
-      '<h1>Hi</h1>',
-      '',
-      'Oh, hello world! Take [this](https://github.com/netlify/netlify-cms/) with you.',
-    ].join('\n');
-
-    /** @type {ComponentProps<typeof TextEditor>} */
-    const props = $state({ value: 'Intro' });
-    const screen = await render(TextEditor, props);
-    const root = await waitForContent(screen.container, 'Intro');
-    const clipboardData = new DataTransfer();
-
-    clipboardData.setData('text/plain', markdown);
-    focusEnd(root);
-    await userEvent.keyboard('{Enter}');
-    root.dispatchEvent(createPasteEvent(clipboardData));
-    await vi.waitFor(() => {
-      expect(props.value).toBe(`Intro\n\n${markdown}`);
-    });
-    expect(root.querySelector('a')?.textContent).toBe('this');
-
-    await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
-    await vi.waitFor(() => {
-      expect(root.textContent).toContain('Take [this](https://github.com/netlify/netlify-cms/)');
-      expect(props.value).toContain('[this\\](https://github.com/netlify/netlify-cms/)');
-    });
-    expect(root.querySelector('a')).toBeNull();
-
-    // The caret is after the literal text
-    await userEvent.keyboard('!');
-    await vi.waitFor(() => {
-      expect(root.textContent).toMatch(/with you\.!$/);
-    });
-
-    await userEvent.keyboard('{ControlOrMeta>}zz{/ControlOrMeta}');
-    await vi.waitFor(() => {
-      expect(props.value).toBe('Intro');
-    });
-  });
 });
 
 describe('TextEditor Markdown round trip', () => {

@@ -109,13 +109,12 @@ export const prepareMarkdown = (value, enabledTransformers) => {
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
  * @param {object} [options] Options.
  * @param {boolean} [options.toRoot] Whether to replace the content of the root.
- * @param {boolean} [options.trustLinks] Whether to trust the links; see `removePlaceholders()`.
  * @returns {LexicalNode[]} Imported nodes.
  */
 export const $importMarkdown = (
   { markdown, sourceLines },
   enabledTransformers,
-  { toRoot = false, trustLinks = true } = {},
+  { toRoot = false } = {},
 ) => {
   const { markdown: preparedValue, hasPlaceholders, joinedLines } = toLexicalMarkdown(markdown);
 
@@ -148,7 +147,7 @@ export const $importMarkdown = (
   // placeholder. Other raw syntax, like an autolink or a definition label, only differs from its
   // text if Lexical has decoded an escape or a character reference in it
   if (hasPlaceholders || /[\\&]/.test(preparedValue) || getTransformerSyntax(enabledTransformers)) {
-    removePlaceholders(nodes, { trustLinks });
+    removePlaceholders(nodes);
   }
 
   return nodes;

@@ -98,7 +98,7 @@ const splitAtLineBreaks = (node) => {
  * @param {LexicalNode[]} nodes Nodes.
  * @returns {LinkNode[]} Link nodes.
  */
-export const getLinkNodes = (nodes) =>
+const getLinkNodes = (nodes) =>
   nodes.flatMap((node) => {
     if (!isElementNode(node)) {
       return [];
@@ -108,7 +108,7 @@ export const getLinkNodes = (nodes) =>
   });
 
 /**
- * Remove the placeholders from the URL and title of an imported link.
+ * Remove the placeholders from the URL and title of an imported link, and trust them.
  * @param {LinkNode} link Link node.
  */
 const removeLinkPlaceholders = (link) => {
@@ -134,6 +134,10 @@ const removeLinkPlaceholders = (link) => {
       setState(link, titleLineBreakState, newTitle);
     }
   }
+
+  // The link is from the Markdown of the value, or typed or pasted as Markdown by the user
+  trustLinkPart(link.getURL());
+  trustLinkPart(link.getTitle());
 };
 
 /**
@@ -158,11 +162,8 @@ const removeLineBreakMarker = (node) => {
  * the Markdown it was imported from, as Lexical has removed its escapes, which are not escapes in
  * raw HTML; see `RAW_HTML`.
  * @param {LexicalNode[]} nodes Imported nodes.
- * @param {object} [options] Options.
- * @param {boolean} [options.trustLinks] Whether to trust the URLs and titles of the links, which
- * are from the Markdown of the value, or typed or pasted as Markdown by the user.
  */
-export const removePlaceholders = (nodes, { trustLinks = true } = {}) => {
+export const removePlaceholders = (nodes) => {
   nodes
     .flatMap((node) => (isElementNode(node) ? node.getAllTextNodes() : node))
     .filter((node) => isTextNode(node))
@@ -180,12 +181,5 @@ export const removePlaceholders = (nodes, { trustLinks = true } = {}) => {
       $splitAbbreviation(node);
     });
 
-  getLinkNodes(nodes).forEach((link) => {
-    removeLinkPlaceholders(link);
-
-    if (trustLinks) {
-      trustLinkPart(link.getURL());
-      trustLinkPart(link.getTitle());
-    }
-  });
+  getLinkNodes(nodes).forEach(removeLinkPlaceholders);
 };
