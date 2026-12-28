@@ -14,7 +14,6 @@ import { pasteMarkdown } from './paste.js';
 import { exportMarkdown } from './update.js';
 import { liquidLinksSyntax, liquidSyntax } from '../../../test-utils/liquid-syntax.js';
 import { mdxSyntax } from '../syntaxes/mdx/index.js';
-import { createComponent } from '../../../test-utils/editor-component.js';
 import { disableCodeHighlighter } from '../../../test-utils/editor.js';
 
 /**
@@ -463,9 +462,6 @@ describe('Paste as Markdown shortcut', () => {
 });
 
 describe('Regular paste of Markdown as plain text', () => {
-  /** @type {TextEditorConfig['enabledButtons']} */
-  const codeButtons = ['bold', 'link', 'code-block'];
-
   const example = [
     '<h1>Hi</h1>',
     '',
@@ -694,8 +690,8 @@ describe('Regular paste of Markdown as plain text', () => {
   });
 
   it.each([
-    ['MDX', mdxSyntax, '**a** <b>c</b><br />'],
-    ['a registered syntax', liquidSyntax, '**a** <kbd>b</kbd>'],
+    ['MDX', mdxSyntax, '**a** <B c={1} /> {d}'],
+    ['a registered syntax', liquidSyntax, '**a** {{ b_c_d }}'],
     ['a disabled button', undefined, '## a\n\n[c](/d)'],
   ])('gives the same result as the shortcut with %s', async (_label, syntax, text) => {
     const pasted = await createEditor('', { syntax });
@@ -723,111 +719,6 @@ describe('Regular paste of Markdown as plain text', () => {
     expect(readText(editor)).toBe('Intro ');
   });
 
-  it.each([
-    ['a link', 'a [b](/c "{{ hs1 }}")'],
-    ['a link to a script', '**a** [b](java{{hs2}}script:alert(1))'],
-    ['a link to a script with an empty comment', '**a** [b](java{##}script:alert(1))'],
-    ['a code block', '```js title="{% include hs3 %}"\nb\n```'],
-    ['a code block with tildes', '~~~js {{ hs4 }}\nb\n~~~'],
-  ])('keeps the text literal without a syntax if %s hides code', async (_label, text) => {
-    const editor = await createEditor('', { enabledButtons: codeButtons });
-
-    await paste(editor, text);
-    expect(readText(editor).replace(/\n+/g, '\n')).toBe(text);
-  });
-
-  it.each([
-    ['Liquid', liquidSyntax],
-    ['Liquid with its links', liquidLinksSyntax],
-  ])('keeps a code block literal if it hides %s code', async (_label, syntax) => {
-    const editor = await createEditor('', { syntax, enabledButtons: codeButtons });
-    const text = '```js title="{% include x %}"\nb\n```';
-
-    await paste(editor, text);
-    expect(readText(editor).replace(/\n+/g, '\n')).toBe(text);
-  });
-
-  it.each([
-    ['no syntax', undefined, '{1,3} title="a.js"'],
-    ['an ID', undefined, '{#id .b}'],
-    ['a syntax', liquidLinksSyntax, '{1,3} title="a.js"'],
-    ['MDX', mdxSyntax, 'title={"a"}'],
-  ])('converts a code block with other metadata: %s', async (_label, syntax, meta) => {
-    const editor = await createEditor('', { syntax, enabledButtons: codeButtons });
-    const text = `\`\`\`js ${meta}\nb\n\`\`\``;
-
-    await paste(editor, text);
-    expect(readText(editor)).toBe('b');
-    expect(readMarkdown(editor)).toBe(text);
-  });
-
-  describe('with an editor component', () => {
-    const note = createComponent('hidden-note', /^:::note\n([^]*?)\n:::$/m, {
-      inline: false,
-      around: [':::note\n', '\n:::'],
-    });
-
-    const image = createComponent('hidden-image', /!\[([^\]]*)\]\(([^)]*)\)/, {
-      /**
-       * Get the Markdown of an image.
-       * @param {string[]} captures Alternative text and source.
-       * @returns {string} Markdown.
-       */
-      getMarkdown: ([alt, src]) => `![${alt}](${src})`,
-    });
-
-    it.each([
-      ['a title', ':::note\n[Docs](/a "{{ hc1 }}")\n:::'],
-      ['an encoded title', ':::note\n[Docs](/a "&#123;{ hc2 }}")\n:::'],
-      ['a code block', ':::note\n```js {{ hc3 }}\na\n```\n:::'],
-      ['an attribute', ':::note\n<a b="[Docs](/{{hc4}})">\n:::'],
-      ['an encoded attribute', ':::note\n<a b="[Docs](/&lcub;&#x7B;hc5}})">\n:::'],
-      ['its text', ':::note\n{{ hc7 }}\n:::'],
-      ['HTML', ':::note\n<img src="x" onerror="alert(1)">\n:::'],
-      ['an image', '![a](/b.png "{{ hc6 }}")'],
-    ])('keeps the text literal with code in %s', async (_label, text) => {
-      const value = `**x**\n\n${text}`;
-
-      await Promise.all(
-        [undefined, liquidSyntax, liquidLinksSyntax].map(async (syntax) => {
-          const editor = await createEditor('', {
-            syntax,
-            enabledButtons: codeButtons,
-            components: [note, image],
-          });
-
-          await paste(editor, value);
-          expect(readText(editor).replace(/\n+/g, '\n')).toBe(value.replace(/\n+/g, '\n'));
-        }),
-      );
-    });
-
-    it.each([
-      ['no code', ':::note\n[Docs](/a "b")\n:::'],
-      ['an image', '![a](/b.png)'],
-    ])('converts one with %s', async (_label, text) => {
-      const editor = await createEditor('', {
-        syntax: liquidLinksSyntax,
-        components: [note, image],
-      });
-
-      await paste(editor, `**x**\n\n${text}`);
-      expect(readMarkdown(editor)).toBe(`**x**\n\n${text}`);
-      expect(readText(editor)).not.toContain('a');
-    });
-  });
-
-  it('doesn’t trust the links it converts', async () => {
-    const link = '[Docs](/a "{{ tl1 }}")';
-    const mdx = await createEditor('', { syntax: mdxSyntax });
-    const liquid = await createEditor('', { syntax: liquidLinksSyntax });
-
-    await paste(mdx, `**x** ${link} \\* y`);
-    expect(hasLink(mdx)).toBe(true);
-    await paste(liquid, `**x** ${link}`);
-    expect(hasLink(liquid)).toBe(false);
-  });
-
   it('converts links with syntax the value already has, or with the shortcut', async () => {
     const existing = '[a](/{{f}}) and';
     const editor = await createEditor(existing, { syntax: liquidLinksSyntax });
@@ -838,55 +729,12 @@ describe('Regular paste of Markdown as plain text', () => {
     expect(readMarkdown(editor)).toBe(`${existing} [b](/{{f}}) [c](/{{g}})`);
   });
 
-  it.each([
-    ['HTML with an attribute', undefined, '**a** <img src="x" onerror="alert(1)">'],
-    ['a harmful element', undefined, '- a\n- b <script>c</script>'],
-    ['an HTML block', undefined, '## a\n\n<div>\n`<img src="x" onerror="alert(1)">`\n</div>'],
-    ['HTML over some lines', undefined, '## a\n\n<div\n  onclick="alert(1)">\nb\n</div>'],
-    ['an unsafe definition', undefined, '**a** [b][c]\n\n[c]: javascript:alert(1)'],
-    ['an unsafe definition over two lines', undefined, '**a** [b][c]\n\n[c]:\njavascript:alert(1)'],
-    ['an MDX expression', mdxSyntax, '**a** {alert(1)}'],
-    ['a JSX tag', mdxSyntax, '**a** <B c={alert(1)} />'],
-    ['an MDX statement', mdxSyntax, '**a**\n\nexport const b = alert(1)'],
-    ['a registered syntax', liquidSyntax, '**a** {{ b_c_d }}'],
-  ])('keeps the text literal with %s', async (_label, syntax, text) => {
-    const editor = await createEditor('Intro ', { syntax });
+  it('converts other links with a syntax, and syntax in text', async () => {
+    const editor = await createEditor('', { syntax: liquidLinksSyntax });
 
-    await paste(editor, text);
-    expect(readText(editor).replace(/\n+/g, '\n')).toBe(`Intro ${text.replace(/\n+/g, '\n')}`);
-
-    // The user can still ask for it
-    const converted = await createEditor('', { syntax });
-
-    await pasteMarkdown(converted.editor, text, converted.enabledTransformers);
-    expect(readText(converted)).not.toContain('**');
-  });
-
-  it('escapes a tag joined from the text around a harmless one', async () => {
-    const editor = await createEditor('');
-
-    await paste(editor, '**a** <im<b>g src="x" onerror="alert(1)">');
-    expect(readMarkdown(editor)).toBe('**a** &#60;im<b>g src="x" onerror="alert(1)">');
-  });
-
-  it.each(
-    /** @type {[string, Partial<TextEditorConfig>][]} */ ([
-      ['**a**<br><kbd>b</kbd> <https://example.com/>', {}],
-      ['**a** [b][c]\n\n[c]: https://example.com/ "d"', {}],
-      ['**a** `<img src="x">`', {}],
-      ['**a** $b < c$ and\n\n***', { math: true }],
-      ['```js\na\n```', { enabledButtons: ['code-block'], syntax: liquidSyntax }],
-      ['**a** [b](/c "d")', { syntax: liquidLinksSyntax }],
-    ]),
-  )('converts harmless syntax: %j', async (text, config) => {
-    const editor = await createEditor('', {
-      enabledButtons: ['bold', 'link', 'code'],
-      ...config,
-    });
-
-    await paste(editor, text);
-    expect(readMarkdown(editor)).toBe(text);
-    expect(readText(editor)).not.toContain('**');
+    await paste(editor, '{{ h }} [b](/i "j")');
+    expect(readMarkdown(editor)).toBe('{{ h }} [b](/i "j")');
+    expect(hasLink(editor)).toBe(true);
   });
 
   it('keeps the text literal if the links can’t be checked', async () => {

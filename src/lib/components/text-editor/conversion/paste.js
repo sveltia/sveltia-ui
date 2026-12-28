@@ -23,14 +23,16 @@ import {
 } from 'lexical';
 import { loadCodeHighlighter } from '../shiki/preload.js';
 import { $importMarkdown, prepareMarkdown } from './import.js';
-import { $hasLiveCode } from './live-code.js';
+import { getLinkNodes } from './imported-placeholders.js';
 import { isClearlyInlineMarkdown, isClearlyMarkdown } from './markdown/detect.js';
+import { $getEditorSyntax as getEditorSyntax } from './transformers/syntax-node.js';
+import { hasUntrustedSyntax } from './transformers/trusted-links.js';
+import { getLinkSyntax } from '../syntaxes/link-syntax.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
- * @import { LexicalEditor, LexicalNode } from 'lexical';
+ * @import { BaseSelection, LexicalEditor, LexicalNode } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
- * @import { TextEditorValueFormat } from '#lib/typedefs.js';
  * @import { PreparedMarkdown } from './import.js';
  */
 
@@ -66,10 +68,8 @@ const preparePaste = async (value, enabledTransformers) => {
  * @param {string} value Markdown.
  * @param {PreparedMarkdown | undefined} prepared Prepared Markdown, if it can be read.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
- * @param {object} options Options.
- * @param {boolean} options.trustLinks Whether to trust the links; see `removePlaceholders()`.
  */
-const $insertMarkdown = (value, prepared, enabledTransformers, { trustLinks }) => {
+const $insertMarkdown = (value, prepared, enabledTransformers) => {
   // The Markdown import moves the selection to the nodes it creates, so keep a copy to insert the
   // nodes where the caret was
   const selection = getSelection()?.clone();
@@ -82,7 +82,7 @@ const $insertMarkdown = (value, prepared, enabledTransformers, { trustLinks }) =
   let nodes;
 
   try {
-    nodes = prepared ? $importMarkdown(prepared, enabledTransformers, { trustLinks }) : undefined;
+    nodes = prepared ? $importMarkdown(prepared, enabledTransformers) : undefined;
   } catch (ex) {
     // The browser paste has been canceled, so paste the text as is rather than nothing
     // eslint-disable-next-line no-console
@@ -95,6 +95,36 @@ const $insertMarkdown = (value, prepared, enabledTransformers, { trustLinks }) =
     selection.insertNodes(nodes);
   } else {
     selection.insertRawText(value);
+  }
+};
+
+/**
+ * Check if the given Markdown has a link with syntax in its URL or title that the site would run,
+ * and that the user may not notice, as the editor only shows the text of the link. The Markdown is
+ * converted to look at the links as they would be saved, without trusting them. Called within an
+ * editor update.
+ * @param {PreparedMarkdown} prepared Prepared Markdown.
+ * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
+ * @returns {boolean} Result, which is also `true` if the Markdown can’t be converted.
+ */
+const $hasLinkWithSyntax = (prepared, enabledTransformers) => {
+  const syntax = getLinkSyntax(getEditorSyntax());
+
+  if (!syntax) {
+    return false;
+  }
+
+  // The import moves the selection
+  const selection = /** @type {BaseSelection} */ (getSelection()).clone();
+
+  try {
+    return getLinkNodes($importMarkdown(prepared, enabledTransformers, { trustLinks: false })).some(
+      (link) => hasUntrustedSyntax(link, syntax),
+    );
+  } catch {
+    return true;
+  } finally {
+    setSelection(selection);
   }
 };
 
@@ -113,23 +143,20 @@ export const pasteMarkdown = async (editor, value, enabledTransformers) => {
     return;
   }
 
-  editor.update(() => $insertMarkdown(value, prepared, enabledTransformers, { trustLinks: true }), {
-    tag: PASTE_TAG,
-  });
+  editor.update(() => $insertMarkdown(value, prepared, enabledTransformers), { tag: PASTE_TAG });
 };
 
 /**
  * Paste the given plain text, then replace it with the content converted from Markdown, as two
  * steps in the history: the user hasn’t asked for the conversion, so the first undo brings the
- * literal text back, and the second one removes it. The text stays literal if it has code
- * that would be live once converted; see {@link $hasLiveCode}.
+ * literal text back, and the second one removes it. The text stays literal if a link in it has
+ * syntax; see {@link $hasLinkWithSyntax}.
  * @param {LexicalEditor} editor Editor instance.
  * @param {string} value Markdown.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
- * @param {TextEditorValueFormat | undefined} format Value format.
  * @returns {Promise<void>} Nothing.
  */
-const pasteTextAsMarkdown = async (editor, value, enabledTransformers, format) => {
+const pasteTextAsMarkdown = async (editor, value, enabledTransformers) => {
   const prepared = await preparePaste(value, enabledTransformers);
 
   if (!editor.isEditable()) {
@@ -143,9 +170,7 @@ const pasteTextAsMarkdown = async (editor, value, enabledTransformers, format) =
   editor.update(
     () => {
       canConvert =
-        !!prepared &&
-        !!getSelection() &&
-        !$hasLiveCode(value, prepared, enabledTransformers, format);
+        !!prepared && !!getSelection() && !$hasLinkWithSyntax(prepared, enabledTransformers);
 
       const selection = getSelection();
 
@@ -166,11 +191,10 @@ const pasteTextAsMarkdown = async (editor, value, enabledTransformers, format) =
 
   // The history ignores the restored state, so the literal text is what the conversion is undone to
   editor.setEditorState(originalState, { tag: HISTORIC_TAG });
-  // The user hasn’t vouched for the links, unlike with the shortcut
-  editor.update(
-    () => $insertMarkdown(value, prepared, enabledTransformers, { trustLinks: false }),
-    { tag: PASTE_TAG, discrete: true },
-  );
+  editor.update(() => $insertMarkdown(value, prepared, enabledTransformers), {
+    tag: PASTE_TAG,
+    discrete: true,
+  });
 };
 
 /**
@@ -249,16 +273,15 @@ const getPasteAsMarkdownShortcuts = () =>
  * Register the paste handler for Markdown, and the keyboard shortcuts to paste the text on the
  * clipboard as Markdown. A regular paste prefers the HTML on the clipboard, so text copied from a
  * code editor or a terminal ends up in a code block, while plain text is only converted if it’s
- * clearly Markdown without live code; see {@link isClearlyMarkdown} and {@link $hasLiveCode}. The
- * shortcuts make the browser paste plain text, which is then always converted from Markdown. The
- * browser does the paste, because a script can’t read the clipboard after a key combination in
- * every browser: Firefox doesn’t allow it after a key pressed with Ctrl, Alt or Command.
+ * clearly Markdown; see {@link isClearlyMarkdown}. The shortcuts make the browser paste plain text,
+ * which is then always converted from Markdown. The browser does the paste, because a script can’t
+ * read the clipboard after a key combination in every browser: Firefox doesn’t allow it after a key
+ * pressed with Ctrl, Alt or Command.
  * @param {LexicalEditor} editor Editor instance.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
- * @param {TextEditorValueFormat} [format] Value format.
  * @returns {() => void} Cleanup handler.
  */
-export const registerMarkdownPaste = (editor, enabledTransformers, format) => {
+export const registerMarkdownPaste = (editor, enabledTransformers) => {
   const shortcuts = getPasteAsMarkdownShortcuts();
   /** Whether the paste that follows was started with one of the shortcuts. */
   let pasteAsMarkdown = false;
@@ -315,7 +338,7 @@ export const registerMarkdownPaste = (editor, enabledTransformers, format) => {
         }
 
         event.preventDefault();
-        pasteTextAsMarkdown(editor, text, enabledTransformers, format);
+        pasteTextAsMarkdown(editor, text, enabledTransformers);
 
         return true;
       },
