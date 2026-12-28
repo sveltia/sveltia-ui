@@ -11,6 +11,8 @@
   border-style: solid;
   border-color: var(--sui-color-border);
   background-color: var(--sui-color-background-secondary-translucent);
+  // Fills the corners of the sticky text editor toolbars, so it has to be opaque
+  --sui-text-editor-surface-color: var(--sui-color-background-secondary);
   box-shadow: var(--sui-#{$variant}-content-box-shadow, 0 8px 16px var(--sui-popup-shadow-color));
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);

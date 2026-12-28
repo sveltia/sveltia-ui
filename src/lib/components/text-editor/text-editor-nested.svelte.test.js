@@ -2,7 +2,7 @@ import { sleep } from '@sveltia/utils/misc';
 import { mount, unmount } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import TextEditor from './text-editor.svelte';
 import { createTestComponent } from '../../test-utils/editor.js';
 
@@ -128,6 +128,58 @@ it('stacks the sticky toolbar of a nested editor below the outer one', async () 
       innerEditor.getBoundingClientRect().bottom,
     );
   });
+});
+
+it('hides the content scrolled under the rounded corners of the sticky toolbar', async () => {
+  const { container } = await render(TextEditor, {
+    value: Array.from({ length: 40 }, (_, index) => `Line ${index + 1}`).join('\n\n'),
+    buttons: ['bold'],
+  });
+
+  container.style.height = '400px';
+  container.style.overflow = 'auto';
+  container.style.scrollBehavior = 'auto';
+  container.style.backgroundColor = 'var(--sui-color-background)';
+  // Make the side borders of the content stand out
+  container.style.setProperty('--sui-textbox-border-color', 'rgb(255 0 0)');
+  container.style.setProperty('--sui-textbox-border-radius', '8px');
+
+  const toolbar = /** @type {HTMLElement} */ (container.querySelector('[role="toolbar"]'));
+
+  /**
+   * Get the colors drawn at the top corners of the toolbar, outside the curves.
+   * @returns {Promise<number[][]>} RGBA values of the left and right corners.
+   */
+  const getCornerColors = async () => {
+    const base64 = await page.screenshot({ element: toolbar, save: false });
+    const image = new Image();
+
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const canvas = new OffscreenCanvas(width, height);
+    const context = /** @type {OffscreenCanvasRenderingContext2D} */ (canvas.getContext('2d'));
+
+    context.drawImage(image, 0, 0);
+
+    return [1, width - 2].map((x) => [...context.getImageData(x, 1, 1, 1).data]);
+  };
+
+  await expect.element(page.getByText('Line 40')).toBeInTheDocument();
+
+  const initialColors = await getCornerColors();
+
+  container.scrollTop = 200;
+
+  await vi.waitFor(() => {
+    expect(toolbar.getBoundingClientRect().top).toBeCloseTo(
+      container.getBoundingClientRect().top,
+      0,
+    );
+  });
+
+  expect(await getCornerColors()).toEqual(initialColors);
 });
 
 it('disables the outer toolbar while an editor component has focus', async () => {

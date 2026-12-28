@@ -80,6 +80,21 @@
         min-height: 40px;
         background-color: var(--sui-color-background-tertiary);
 
+        // Fill the space outside the rounded corners with the color of the surface the editor is
+        // on, so the content scrolled under the sticky toolbar, including its side borders, doesn’t
+        // show through. A shadow follows the curve of the corners, and everything beyond the box is
+        // clipped; it paints nothing where the corners are square
+        &::before {
+          position: absolute;
+          inset: -1px -1px 0;
+          border-radius: inherit;
+          box-shadow: 0 0 0 var(--sui-textbox-border-radius)
+            var(--sui-text-editor-surface-color, var(--sui-color-background));
+          clip-path: inset(0);
+          content: '';
+          pointer-events: none;
+        }
+
         // Keep the background opaque, so the content scrolled under the sticky toolbar doesn’t show
         // through; the buttons are dimmed with their `inert` container instead, whose filter the
         // global disabled style resets for any descendant of a disabled element
