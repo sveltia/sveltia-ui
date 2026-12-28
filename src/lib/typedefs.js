@@ -702,10 +702,10 @@
  * Web font used by the components, published on Fontsource.
  * @typedef {object} FontDefinition
  * @property {string} family Font family name.
- * @property {string} packageName Fontsource package name, e.g. `@fontsource/noto-mono`.
+ * @property {string} packageName Fontsource package name, e.g. `@fontsource/noto-sans-mono`.
  * @property {string} version Fontsource package version.
- * @property {string} cdnId Font ID on the Fontsource CDN, e.g. `noto-mono`, with a `:vf` suffix
- * for a variable font.
+ * @property {string} cdnId Font ID on the Fontsource CDN, e.g. `noto-sans-mono`, with a `:vf`
+ * suffix for a variable font.
  * @property {string} subset Subset, weight and style of the file, e.g. `latin-400-normal`.
  * @property {string} format `@font-face` format hint.
  * @property {'normal' | 'italic'} [style] `@font-face` style. Defaults to `normal`.

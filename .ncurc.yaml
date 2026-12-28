@@ -5,3 +5,6 @@ reject:
   - eslint
   # Updating to SASS 2 blocked by Svelte and Vite
   - sass
+  # Version 6.0.0 is built from an older release of the icons, and lacks some that 5.3.13 has. It
+  # also renames the `latin` subset to `icons`, so the file names have to be updated with it
+  - '@fontsource-variable/material-symbols-outlined'

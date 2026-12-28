@@ -14,8 +14,8 @@ export const FONT_URLS = {
     './fonts/source-sans-3-latin-wght-italic.woff2',
     import.meta.url,
   ).href,
-  'noto-mono-latin-400-normal.woff2': new URL(
-    './fonts/noto-mono-latin-400-normal.woff2',
+  'noto-sans-mono-latin-400-normal.woff2': new URL(
+    './fonts/noto-sans-mono-latin-400-normal.woff2',
     import.meta.url,
   ).href,
   'material-symbols-outlined-latin-wght-normal.woff2': new URL(

@@ -12,7 +12,8 @@ import {
 /**
  * A Fontsource file served by the test server, standing in for a self-hosted font.
  */
-const LOCAL_FONT_URL = '/node_modules/@fontsource/noto-mono/files/noto-mono-latin-400-normal.woff2';
+const LOCAL_FONT_URL =
+  '/node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-latin-400-normal.woff2';
 
 /**
  * Get the font faces declared for the given family, by `@font-face` rules or registered with
@@ -87,14 +88,14 @@ it('renders with a self-hosted font instead of the CDN one', async () => {
   const screen = await render(FontLinks);
   const span = Object.assign(document.createElement('span'), { textContent: 'abc' });
 
-  span.style.fontFamily = "'Noto Mono'";
+  span.style.fontFamily = "'Noto Sans Mono'";
   document.body.append(span);
 
-  const faces = getFontFaces('Noto Mono');
+  const faces = getFontFaces('Noto Sans Mono');
 
   // The page may have loaded the other fonts from the CDN on its own, e.g. for other tests, and
   // their files can show up in the resource timeline at any time
-  const otherCDNFontURLs = FONTS.filter((font) => font.family !== 'Noto Mono').map(
+  const otherCDNFontURLs = FONTS.filter((font) => font.family !== 'Noto Sans Mono').map(
     (font) => new URL(getCDNFontURL(font)).href,
   );
 
@@ -118,7 +119,7 @@ it('renders with a self-hosted font instead of the CDN one', async () => {
   // The resource entry may be recorded a little after the face is loaded
   await expect
     .poll(getFetchedFonts)
-    .toEqual([new URL(`${LOCAL_FONT_URL}?noto-mono`, window.location.href).href]);
+    .toEqual([new URL(`${LOCAL_FONT_URL}?noto-sans-mono`, window.location.href).href]);
   // A self-hosted font that isn’t used isn’t loaded either. The `@font-face` rule faces are left
   // out, because the page may have loaded them from the CDN on its own
   expect(
@@ -162,19 +163,21 @@ it('warns when a self-hosted font fails to load', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   // A file that isn’t a font; a missing one would be handed over to SvelteKit, which fails to
   // render a 404 page in the test server
-  const url = '/node_modules/@fontsource/noto-mono/package.json';
+  const url = '/node_modules/@fontsource/noto-sans-mono/package.json';
 
-  setFontURLs({ 'noto-mono-latin-400-normal.woff2': url });
+  setFontURLs({ 'noto-sans-mono-latin-400-normal.woff2': url });
 
   const screen = await render(FontLinks);
   const span = Object.assign(document.createElement('span'), { textContent: 'abc' });
 
-  span.style.fontFamily = "'Noto Mono'";
+  span.style.fontFamily = "'Noto Sans Mono'";
   document.body.append(span);
 
   await expect
     .poll(() => warn.mock.calls)
-    .toEqual([[`Failed to load the Noto Mono font from ${url}. A fallback font is used instead.`]]);
+    .toEqual([
+      [`Failed to load the Noto Sans Mono font from ${url}. A fallback font is used instead.`],
+    ]);
 
   span.remove();
   screen.unmount();

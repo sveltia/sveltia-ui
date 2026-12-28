@@ -55,7 +55,7 @@ describe('fonts', () => {
     expect(FONTS.map(getFontFileName)).toEqual([
       'source-sans-3-latin-wght-normal.woff2',
       'source-sans-3-latin-wght-italic.woff2',
-      'noto-mono-latin-400-normal.woff2',
+      'noto-sans-mono-latin-400-normal.woff2',
       'material-symbols-outlined-latin-wght-normal.woff2',
     ]);
   });
@@ -68,7 +68,7 @@ describe('fonts', () => {
     expect(FONTS.map(getCDNFontURL)).toEqual([
       `https://cdn.jsdelivr.net/fontsource/fonts/source-sans-3:vf@${sans}/latin-wght-normal.woff2`,
       `https://cdn.jsdelivr.net/fontsource/fonts/source-sans-3:vf@${sansItalic}/latin-wght-italic.woff2`,
-      `https://cdn.jsdelivr.net/fontsource/fonts/noto-mono@${mono}/latin-400-normal.woff2`,
+      `https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-mono@${mono}/latin-400-normal.woff2`,
       `https://cdn.jsdelivr.net/fontsource/fonts/material-symbols-outlined:vf@${symbols}/latin-wght-normal.woff2`,
     ]);
   });
@@ -96,11 +96,11 @@ describe('fonts', () => {
     const fonts = stubFontLoadingAPI();
     const { setFontURLs } = await importFonts();
 
-    setFontURLs({ 'noto-mono-latin-400-normal.woff2': '/fonts/mono.woff2' });
+    setFontURLs({ 'noto-sans-mono-latin-400-normal.woff2': '/fonts/mono.woff2' });
 
     expect(fonts.add).toHaveBeenCalledOnce();
     expect(fonts.add.mock.calls[0][0]).toMatchObject({
-      family: 'Noto Mono',
+      family: 'Noto Sans Mono',
       source: 'url("/fonts/mono.woff2") format(\'woff2\')',
       descriptors: { style: 'normal', weight: '400', display: 'swap' },
     });
@@ -113,11 +113,11 @@ describe('fonts', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { setFontURLs } = await importFonts();
 
-    setFontURLs({ 'noto-mono-latin-400-normal.woff2': '/missing.woff2' });
+    setFontURLs({ 'noto-sans-mono-latin-400-normal.woff2': '/missing.woff2' });
     await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
 
     expect(warn).toHaveBeenCalledWith(
-      'Failed to load the Noto Mono font from /missing.woff2. A fallback font is used instead.',
+      'Failed to load the Noto Sans Mono font from /missing.woff2. A fallback font is used instead.',
     );
   });
 
@@ -125,7 +125,7 @@ describe('fonts', () => {
     const fonts = stubFontLoadingAPI();
     const { FONTS, getFontFileName, setFontURLs } = await importFonts();
 
-    setFontURLs({ 'noto-mono-latin-400-normal.woff2': '/a.woff2' });
+    setFontURLs({ 'noto-sans-mono-latin-400-normal.woff2': '/a.woff2' });
 
     const [[previous]] = fonts.add.mock.calls;
 
@@ -148,6 +148,8 @@ describe('fonts', () => {
   it('does nothing without the CSS Font Loading API, e.g. on the server', async () => {
     const { setFontURLs } = await importFonts();
 
-    expect(() => setFontURLs({ 'noto-mono-latin-400-normal.woff2': '/a.woff2' })).not.toThrow();
+    expect(() =>
+      setFontURLs({ 'noto-sans-mono-latin-400-normal.woff2': '/a.woff2' }),
+    ).not.toThrow();
   });
 });

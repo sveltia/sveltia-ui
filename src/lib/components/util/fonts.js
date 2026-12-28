@@ -47,7 +47,7 @@ export const FONTS = [
   {
     family: 'Source Sans 3',
     packageName: '@fontsource-variable/source-sans-3',
-    version: '5.3.2',
+    version: '6.0.1',
     cdnId: 'source-sans-3:vf',
     subset: 'latin-wght-normal',
     format: 'woff2-variations',
@@ -59,7 +59,7 @@ export const FONTS = [
   {
     family: 'Source Sans 3',
     packageName: '@fontsource-variable/source-sans-3',
-    version: '5.3.2',
+    version: '6.0.1',
     cdnId: 'source-sans-3:vf',
     subset: 'latin-wght-italic',
     format: 'woff2-variations',
@@ -70,10 +70,10 @@ export const FONTS = [
     sizeAdjust: '110%',
   },
   {
-    family: 'Noto Mono',
-    packageName: '@fontsource/noto-mono',
-    version: '5.3.1',
-    cdnId: 'noto-mono',
+    family: 'Noto Sans Mono',
+    packageName: '@fontsource/noto-sans-mono',
+    version: '6.0.1',
+    cdnId: 'noto-sans-mono',
     subset: 'latin-400-normal',
     format: 'woff2',
     weight: '400',
