@@ -1,5 +1,6 @@
 import {
   $getRoot as getRoot,
+  $getSelection as getSelection,
   KEY_DOWN_COMMAND,
   PASTE_COMMAND,
   REDO_COMMAND,
@@ -186,6 +187,64 @@ describe('pasteMarkdown', () => {
     await pasteMarkdown(editor.editor, '| A |\n| - |\n| 1 |', editor.enabledTransformers);
 
     expect(readMarkdown(editor)).toBe('Intro\n\n| A |\n| --- |\n| 1 |\n\nOutro');
+  });
+
+  describe('next to existing text', () => {
+    const code = '```js\ncode\n```';
+
+    const config = /** @type {Partial<TextEditorConfig>} */ ({
+      enabledButtons: ['heading-2', 'blockquote', 'code-block', 'bulleted-list', 'table'],
+    });
+
+    /**
+     * Paste Markdown in the first text of the value, then type a character.
+     * @param {string} value Value.
+     * @param {[number, number]} offsets Offsets of the selection.
+     * @param {string} text Markdown.
+     * @returns {Promise<string>} New value.
+     */
+    const pasteAt = async (value, [start, end], text) => {
+      const editor = await createEditor(value, config);
+
+      editor.editor.update(() => getRoot().getAllTextNodes()[0].select(start, end), {
+        discrete: true,
+      });
+      await pasteMarkdown(editor.editor, text, editor.enabledTransformers);
+      editor.editor.update(() => getSelection()?.insertText('@'), { discrete: true });
+
+      return readMarkdown(editor);
+    };
+
+    it.each([
+      ['a heading', '## Head', '## Head@'],
+      ['a quote', '> Quote', '> Quote@'],
+      ['a code block', code, '```js\ncode@\n```'],
+    ])('keeps %s apart', async (_label, text, atEnd) => {
+      expect(await pasteAt('Intro', [5, 5], text)).toBe(`Intro\n\n${atEnd}`);
+      expect(await pasteAt('Intro', [2, 2], text)).toBe(`In\n\n${text}\n\n@tro`);
+      expect(await pasteAt('Intro', [0, 0], text)).toBe(`${text}\n\n@Intro`);
+      expect(await pasteAt('Intro', [2, 4], text)).toBe(`In\n\n${text}\n\n@o`);
+      expect(await pasteAt('Intro', [0, 5], text)).toBe(atEnd);
+      expect(await pasteAt('## Intro', [5, 5], text)).toBe(`## Intro\n\n${atEnd}`);
+      expect(await pasteAt('- Intro', [5, 5], text)).toBe(`- Intro\n\n${atEnd}`);
+    });
+
+    it('keeps the blocks at both ends apart', async () => {
+      expect(await pasteAt('Intro', [2, 2], `## Head\n\nText\n\n${code}`)).toBe(
+        `In\n\n## Head\n\nText\n\n${code}\n\n@tro`,
+      );
+    });
+
+    it('still joins paragraphs with the text', async () => {
+      expect(await pasteAt('Intro', [2, 2], 'a\n\n## Head\n\nb')).toBe('Ina\n\n## Head\n\nb@tro');
+    });
+
+    it('doesn’t add blocks to a table cell or a code block', async () => {
+      expect(await pasteAt('| A |\n| --- |\n| b |', [1, 1], '## Head')).toBe(
+        '| AHead@ |\n| --- |\n| b |',
+      );
+      expect(await pasteAt('```js\na \n```', [2, 2], code)).toBe('```js\na code@\n```');
+    });
   });
 
   it('pastes the text as is if the Markdown import fails', async () => {
