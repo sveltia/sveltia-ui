@@ -6,14 +6,12 @@
 import { $insertDataTransferForRichText as insertDataTransferForRichText } from '@lexical/clipboard';
 import { $isCodeNode as isCodeNode } from '@lexical/code-core';
 import { $isLinkNode as isLinkNode } from '@lexical/link';
-import { $isHeadingNode as isHeadingNode, $isQuoteNode as isQuoteNode } from '@lexical/rich-text';
 import { $isTableCellNode as isTableCellNode } from '@lexical/table';
 import { $findMatchingParent as findMatchingParent, objectKlassEquals } from '@lexical/utils';
 import { isURL } from '@sveltia/utils/string';
 import { isMac, matchesShortcuts } from '@sveltia/utils/events';
 import {
   COMMAND_PRIORITY_NORMAL,
-  $createParagraphNode as createParagraphNode,
   $getSelection as getSelection,
   HISTORIC_TAG,
   $isEventFromEmbeddedInput as isEventFromEmbeddedInput,
@@ -30,7 +28,7 @@ import { isClearlyInlineMarkdown, isClearlyMarkdown } from './markdown/detect.js
 import { mergeUnregisters } from '../utils.js';
 
 /**
- * @import { BaseSelection, LexicalEditor, LexicalNode, ParagraphNode } from 'lexical';
+ * @import { LexicalEditor, LexicalNode } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
  * @import { TextEditorValueFormat } from '#lib/typedefs.js';
  * @import { PreparedMarkdown } from './import.js';
@@ -60,48 +58,6 @@ const preparePaste = async (value, enabledTransformers) => {
   await Promise.allSettled((prepared?.languages ?? []).map((lang) => loadCodeHighlighter(lang)));
 
   return prepared;
-};
-
-/**
- * Insert the given nodes at the selection. Lexical joins the first and the last block with the text
- * around the caret, which is right for a paragraph, but would turn a heading, a quote or a code
- * block into plain text, or the text into a part of it. An empty paragraph is put next to such a
- * block to be joined in its place. Called within an editor update.
- * @param {BaseSelection} selection Selection.
- * @param {LexicalNode[]} nodes Nodes.
- */
-const $insertBlocks = (selection, nodes) => {
-  // A table cell and a code block can’t have blocks
-  const canHaveBlocks = !selection
-    .getNodes()
-    .some((node) =>
-      findMatchingParent(node, (parent) => isTableCellNode(parent) || isCodeNode(parent)),
-    );
-
-  /**
-   * Create an empty paragraph to be put next to the given node, if it needs one.
-   * @param {LexicalNode | undefined} node Node.
-   * @returns {ParagraphNode[]} Paragraph, if any.
-   */
-  const createSpacer = (node) =>
-    canHaveBlocks && (isHeadingNode(node) || isQuoteNode(node) || isCodeNode(node))
-      ? [createParagraphNode()]
-      : [];
-
-  const lastNode = nodes.at(-1);
-  const before = createSpacer(nodes[0]);
-  const after = createSpacer(lastNode);
-
-  selection.insertNodes([...before, ...nodes, ...after]);
-  before.forEach((node) => node.remove());
-
-  // The text after the caret is now in the last paragraph, if there is any
-  after
-    .filter((node) => node.isEmpty())
-    .forEach((node) => {
-      lastNode?.selectEnd();
-      node.remove();
-    });
 };
 
 /**
@@ -136,7 +92,7 @@ const $insertMarkdown = (value, prepared, enabledTransformers, { trustLinks }) =
   setSelection(selection);
 
   if (nodes) {
-    $insertBlocks(selection, nodes);
+    selection.insertNodes(nodes);
   } else {
     selection.insertRawText(value);
   }
