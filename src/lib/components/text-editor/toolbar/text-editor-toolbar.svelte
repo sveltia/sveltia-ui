@@ -66,6 +66,12 @@
   const editorStore = getContext('editorStore');
 
   /**
+   * Whether an editor component within the editor has the focus, which leaves the toolbar with
+   * nothing to apply to, though the editor itself is editable.
+   */
+  const blockedByComponent = $derived(!disabled && !readonly && editorStore.componentHasFocus);
+
+  /**
    * Enabled block level buttons.
    * @type {TextEditorBlockType[]}
    */
@@ -165,8 +171,9 @@
 
 <!-- Disabled while an editor component has focus, as the buttons only apply to this editor -->
 <ToolbarWrapper
-  disabled={disabled || readonly || editorStore.componentHasFocus}
+  disabled={disabled || readonly || blockedByComponent}
   ariaLabel={_('_sui.text_editor.text_editor')}
+  title={blockedByComponent ? _('_sui.text_editor.toolbar_unavailable') : undefined}
 >
   {#if canChangeBlock && blockLevelButtons.length > 1}
     <MenuButton
@@ -301,13 +308,16 @@
   {#snippet trailingContent()}
     <!-- Outside the inert content, so fullscreen can always be exited -->
     {#if canFullscreen}
+      {const fullscreenLabel = $derived(
+        _(`_sui.text_editor.${editorStore.fullscreen ? 'exit_fullscreen' : 'enter_fullscreen'}`),
+      )}
+      <!-- The title keeps the one of the disabled toolbar from showing on this button -->
       <Button
         iconic
         class="fullscreen-toggle"
         disabled={disabled && !editorStore.fullscreen}
-        aria-label={_(
-          `_sui.text_editor.${editorStore.fullscreen ? 'exit_fullscreen' : 'enter_fullscreen'}`,
-        )}
+        title={fullscreenLabel}
+        aria-label={fullscreenLabel}
         onclick={() => {
           editorStore.fullscreen = !editorStore.fullscreen;
         }}

@@ -16,6 +16,7 @@ import {
   createTestComponent,
   disableCodeHighlighter,
 } from '../../test-utils/editor.js';
+import { getEffectiveOpacity } from '../../test-utils/styles.js';
 
 /**
  * @import { LexicalEditor } from 'lexical';
@@ -605,12 +606,12 @@ describe('TextEditor', () => {
 
     // It doesn’t look editable either: the text and the toolbar buttons are dimmed
     const editableStyle = getComputedStyle(root);
+    const toolbar = screen.getByRole('toolbar').element();
+    const button = /** @type {HTMLElement} */ (toolbar.querySelector('[inert] button'));
 
-    const inner = /** @type {HTMLElement} */ (
-      screen.container.querySelector('[role="toolbar"] [inert]')
-    );
-
-    expect(getComputedStyle(inner).filter).toMatch(/opacity\(0\.35\)/);
+    expect(getEffectiveOpacity(button, toolbar)).toBeCloseTo(0.35);
+    // The tooltip is only for an editor disabled by one of its components
+    expect(toolbar.hasAttribute('title')).toBe(false);
 
     const readonlyColor = editableStyle.color;
 

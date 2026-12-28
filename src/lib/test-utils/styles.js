@@ -19,3 +19,24 @@ export const getUserSelect = (element) => {
 
   return resolveUserSelect(element);
 };
+
+/**
+ * Get the opacity an element is drawn with, by multiplying the `opacity()` filters on it and its
+ * ancestors. A filter on an element with `display: contents`, which has no box of its own, is
+ * ignored, as the browser doesn’t apply it although it’s in the computed style.
+ * @param {Element} element Element.
+ * @param {Element} root Ancestor to stop at, which is included.
+ * @returns {number} Opacity.
+ */
+export const getEffectiveOpacity = (element, root) => {
+  const { display, filter } = getComputedStyle(element);
+
+  const opacity =
+    display === 'contents'
+      ? 1
+      : Number(filter.match(/opacity\((?<value>[\d.]+)\)/)?.groups?.value ?? 1);
+
+  return element === root || !element.parentElement
+    ? opacity
+    : opacity * getEffectiveOpacity(element.parentElement, root);
+};

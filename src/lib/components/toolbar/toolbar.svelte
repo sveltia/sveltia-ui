@@ -100,6 +100,28 @@
       }
     }
 
+    // The global style of a disabled element dims it as a whole and turns off the pointer on its
+    // descendants. Dim the widgets in the inert container one by one instead, so the background
+    // stays opaque, e.g. for a sticky toolbar, and the trailing content stays usable. A filter on
+    // the container would have no effect: with `display: contents`, it has no box of its own
+    &[aria-disabled='true'] {
+      filter: none;
+
+      & > .inner > :global(*) {
+        filter: grayscale(1) opacity(var(--sui-opacity-disabled));
+      }
+
+      & > :global(:not(.inner, :disabled, [aria-disabled='true'])) {
+        cursor: pointer;
+        pointer-events: auto;
+      }
+
+      // Let a tooltip tell why the toolbar is disabled. The widgets still don’t take the pointer
+      &[title] {
+        pointer-events: auto;
+      }
+    }
+
     :global {
       button[role='button']:is([aria-pressed='true'], [aria-checked='true']) {
         background-color: var(--sui-color-background-selected);

@@ -5,6 +5,7 @@ import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
 import TextEditor from './text-editor.svelte';
 import { createTestComponent } from '../../test-utils/editor.js';
+import { getEffectiveOpacity } from '../../test-utils/styles.js';
 
 /**
  * @import { ComponentProps } from 'svelte';
@@ -201,9 +202,24 @@ it('disables the outer toolbar while an editor component has focus', async () =>
   await expect.element(innerToolbar).toHaveAttribute('aria-disabled', 'false');
   // The sticky toolbar keeps its background opaque, with only the buttons dimmed
   expect(getComputedStyle(outerToolbar.element()).filter).toBe('none');
-  expect(
-    getComputedStyle(/** @type {Element} */ (outerToolbar.element().firstElementChild)).filter,
-  ).not.toBe('none');
+
+  const [outerButton, innerButton] = [outerToolbar, innerToolbar].map(
+    (toolbar) => /** @type {Element} */ (toolbar.element().querySelector('button')),
+  );
+
+  expect(getEffectiveOpacity(outerButton, outerToolbar.element())).toBeCloseTo(0.35);
+  expect(getEffectiveOpacity(innerButton, outerToolbar.element())).toBe(1);
+
+  // A tooltip tells why, for which the toolbar has to take the pointer
+  await expect
+    .element(outerToolbar)
+    .toHaveAttribute(
+      'title',
+      'These buttons can’t be used while you’re editing a component in this editor',
+    );
+  expect(getComputedStyle(outerToolbar.element()).pointerEvents).toBe('auto');
+  expect(getComputedStyle(outerButton).pointerEvents).toBe('none');
+  await expect.element(innerToolbar).not.toHaveAttribute('title');
 
   // Including a menu opened from the nested editor’s toolbar
   await userEvent.click(innerToolbar.getByRole('button', { name: 'Show Text Style Options' }));
@@ -218,6 +234,8 @@ it('disables the outer toolbar while an editor component has focus', async () =>
   // Back in the outer editor itself
   await userEvent.click(outerTextbox.getByText('Outer', { exact: true }));
   await expect.element(outerToolbar).toHaveAttribute('aria-disabled', 'false');
+  await expect.element(outerToolbar).not.toHaveAttribute('title');
+  expect(getEffectiveOpacity(outerButton, outerToolbar.element())).toBe(1);
 
   // Out of the editor from a component
   await userEvent.click(screen.getByRole('textbox', { name: 'Field Input' }));

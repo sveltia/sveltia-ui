@@ -2,6 +2,7 @@ import { createRawSnippet, mount, unmount } from 'svelte';
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { html, text } from '../../test-utils/snippets.js';
+import { getEffectiveOpacity } from '../../test-utils/styles.js';
 import Button from '../button/button.svelte';
 import Toolbar from './toolbar.svelte';
 
@@ -38,6 +39,30 @@ it('hides and disables the toolbar', async () => {
   expect(toolbar.getAttribute('aria-hidden')).toBe('true');
   expect(toolbar.getAttribute('aria-disabled')).toBe('true');
   expect(toolbar.querySelector('.inner')?.hasAttribute('inert')).toBe(true);
+});
+
+it('dims the widgets of a disabled toolbar, but not its background or trailing content', async () => {
+  const screen = await render(Toolbar, {
+    disabled: true,
+    children: html('<button type="button" class="main">Main</button>'),
+    trailingContent: html('<button type="button" class="trailing">Trailing</button>'),
+  });
+
+  const toolbar = screen.getByRole('toolbar').element();
+  const main = /** @type {HTMLElement} */ (toolbar.querySelector('.main'));
+  const trailing = /** @type {HTMLElement} */ (toolbar.querySelector('.trailing'));
+
+  expect(getComputedStyle(toolbar).filter).toBe('none');
+  expect(getEffectiveOpacity(main, toolbar)).toBeCloseTo(0.35);
+  expect(getComputedStyle(main).pointerEvents).toBe('none');
+  expect(getEffectiveOpacity(trailing, toolbar)).toBe(1);
+  expect(getComputedStyle(trailing).pointerEvents).toBe('auto');
+  expect(getComputedStyle(toolbar).pointerEvents).toBe('none');
+
+  // The toolbar takes the pointer only to show a tooltip
+  await screen.rerender({ title: 'Not available' });
+  expect(getComputedStyle(toolbar).pointerEvents).toBe('auto');
+  expect(getComputedStyle(main).pointerEvents).toBe('none');
 });
 
 it('keeps a plain `aria-label` attribute passed instead of the `ariaLabel` prop', async () => {

@@ -94,17 +94,6 @@
           content: '';
           pointer-events: none;
         }
-
-        // Keep the background opaque, so the content scrolled under the sticky toolbar doesn’t show
-        // through; the buttons are dimmed with their `inert` container instead, whose filter the
-        // global disabled style resets for any descendant of a disabled element
-        &[aria-disabled='true'] {
-          filter: none;
-
-          & > [inert] {
-            filter: grayscale(1) opacity(var(--sui-opacity-disabled));
-          }
-        }
       }
 
       .sui.menu-button {
@@ -114,13 +103,6 @@
       .sui.button {
         flex: none;
         margin: 0 !important;
-      }
-
-      // Usable while the rest of the toolbar is disabled, which the global styles of a disabled
-      // element’s descendants would otherwise prevent
-      [role='toolbar'] > .sui.button.fullscreen-toggle:not(:disabled, [aria-disabled='true']) {
-        cursor: pointer;
-        pointer-events: auto;
       }
 
       .sui.button-group {

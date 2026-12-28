@@ -117,6 +117,8 @@ text_editor:
   # Toolbar aria-labels
   text_editor: テキストエディター
   code_editor: コードエディター
+  # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
+  toolbar_unavailable: このエディター内のコンポーネントを編集中は、これらのボタンは使用できません
   # Block style menu button and menu aria-labels
   text_style_options: テキストスタイルオプション
   show_text_style_options: テキストスタイルオプションを表示

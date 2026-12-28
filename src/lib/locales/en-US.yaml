@@ -117,6 +117,8 @@ text_editor:
   # Toolbar aria-labels
   text_editor: Text Editor
   code_editor: Code Editor
+  # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
+  toolbar_unavailable: These buttons can’t be used while you’re editing a component in this editor
   # Block style menu button and menu aria-labels
   text_style_options: Text Style Options
   show_text_style_options: Show Text Style Options
