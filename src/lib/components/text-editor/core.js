@@ -300,7 +300,7 @@ const registerEditorListeners = (
 
   const unregisterInput = mergeUnregisters(
     registerTabIndentation(editor),
-    isCodeEditor ? undefined : registerMarkdownPaste(editor, enabledTransformers),
+    isCodeEditor ? undefined : registerMarkdownPaste(editor, enabledTransformers, format),
   );
 
   return {

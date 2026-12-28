@@ -94,18 +94,12 @@ const splitAtLineBreaks = (node) => {
 };
 
 /**
- * Get the link nodes among the given nodes and the nodes in them.
+ * Get the given nodes and all the nodes in them.
  * @param {LexicalNode[]} nodes Nodes.
- * @returns {LinkNode[]} Link nodes.
+ * @returns {LexicalNode[]} Nodes.
  */
-export const getLinkNodes = (nodes) =>
-  nodes.flatMap((node) => {
-    if (!isElementNode(node)) {
-      return [];
-    }
-
-    return [...(isLinkNode(node) ? [node] : []), ...getLinkNodes(node.getChildren())];
-  });
+export const getAllNodes = (nodes) =>
+  nodes.flatMap((node) => [node, ...(isElementNode(node) ? getAllNodes(node.getChildren()) : [])]);
 
 /**
  * Remove the placeholders from the URL and title of an imported link.
@@ -180,12 +174,14 @@ export const removePlaceholders = (nodes, { trustLinks = true } = {}) => {
       $splitAbbreviation(node);
     });
 
-  getLinkNodes(nodes).forEach((link) => {
-    removeLinkPlaceholders(link);
+  getAllNodes(nodes)
+    .filter(isLinkNode)
+    .forEach((link) => {
+      removeLinkPlaceholders(link);
 
-    if (trustLinks) {
-      trustLinkPart(link.getURL());
-      trustLinkPart(link.getTitle());
-    }
-  });
+      if (trustLinks) {
+        trustLinkPart(link.getURL());
+        trustLinkPart(link.getTitle());
+      }
+    });
 };
