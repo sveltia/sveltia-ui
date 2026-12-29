@@ -185,9 +185,9 @@ text_editor:
   # HTML mode toggle button aria-label
   edit_in_html: Uredi u HTML-u
   # Fullscreen mode toggle button aria-label
-  enter_fullscreen: Otvori cijeli zaslon
+  enter_fullscreen: Prikaži preko cijelog zaslona
   # Fullscreen mode toggle button aria-label while in fullscreen mode
-  exit_fullscreen: Izađi iz cijelog zaslona
+  exit_fullscreen: Izađi iz prikaza preko cijelog zaslona
   # Error message when rich text conversion fails
   converter_error: Nije moguće omogućiti način obogaćenog teksta. Umjesto toga upotrijebite uređivač običnog teksta.
   # Language selector aria-label
