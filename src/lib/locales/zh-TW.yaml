@@ -110,7 +110,7 @@ select_tags:
 # Slider component
 slider:
   # Read out by screen readers in place of the value of a slider that has none
-  no_value: 無值
+  no_value: 未設定
 
 # Text editor component
 text_editor:
