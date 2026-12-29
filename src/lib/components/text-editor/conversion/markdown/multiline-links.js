@@ -8,12 +8,13 @@ import {
   LINE_BREAK_PLACEHOLDER,
   LINE_JOIN_PLACEHOLDER,
 } from '../placeholder-chars.js';
+import { STICKY_ATTRIBUTE_LIST_REGEX } from './attribute-lists.js';
 import { findHtmlBlockLines, TABLE_ROW_REGEX } from './block-structure.js';
 import { findCodeBlocks } from './code-blocks.js';
 import { findCodeSpans } from './code-spans.js';
 import { findParagraphs } from './hidden-tags.js';
 import { IMAGE_RESOURCE, LINK_RESOURCE_SOURCE } from './link-image-syntax.js';
-import { countBackslashesBefore, LIST_MARKER } from './syntax.js';
+import { countBackslashesBefore, LIST_MARKER, matchAt, MULTILINE_HTML_REGEX } from './syntax.js';
 
 /**
  * Edit that removes a line break from a paragraph.
@@ -189,6 +190,24 @@ const findEdits = (text) => {
       index = codeSpanEnd - 1;
     } else if (char === '\\' && text[index + 1] !== '\n') {
       index += 1;
+    } else if (char === '<' || char === '{') {
+      const [match] =
+        matchAt(char === '<' ? MULTILINE_HTML_REGEX : STICKY_ATTRIBUTE_LIST_REGEX, text, index) ??
+        [];
+
+      if (match) {
+        const start = index;
+
+        edits.push(
+          ...[...match.matchAll(/\n/g)].map((lineBreak) => ({
+            start: start + lineBreak.index,
+            end: start + lineBreak.index + 1,
+            value: LINE_BREAK_PLACEHOLDER,
+          })),
+        );
+
+        index += match.length - 1;
+      }
     } else if (char === '\n') {
       lineBreaks.push(index);
     } else if (char === '[') {
@@ -267,7 +286,7 @@ export const joinMultilineLinks = (value) => {
   /** @type {string[]} */
   const joinedLines = [];
 
-  if (!value.includes('\n') || !/\]\(|!\[/.test(value)) {
+  if (!value.includes('\n') || !/\]\(|!\[|<|\{:/.test(value)) {
     return { markdown: value, joinedLines };
   }
 

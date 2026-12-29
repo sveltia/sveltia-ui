@@ -2,6 +2,7 @@
  * Pasting Markdown, either as is or with the Paste as Markdown shortcut.
  */
 
+import { $isCodeNode as isCodeNode } from '@lexical/code-core';
 import { objectKlassEquals } from '@lexical/utils';
 import { isURL } from '@sveltia/utils/string';
 import { isMac, matchesShortcuts } from '@sveltia/utils/events';
@@ -15,6 +16,9 @@ import {
 } from 'lexical';
 import { loadCodeHighlighter } from '../shiki/preload.js';
 import { $importMarkdown, prepareMarkdown } from './import.js';
+import { getAllNodes } from './nodes.js';
+import { $fixPastedFence } from './transformers/code.js';
+import { $rememberContainers } from './transformers/list-column.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
@@ -74,6 +78,8 @@ export const pasteMarkdown = async (editor, value, enabledTransformers) => {
       setSelection(selection);
 
       if (nodes) {
+        getAllNodes(nodes).filter(isCodeNode).forEach($fixPastedFence);
+        $rememberContainers(nodes);
         selection.insertNodes(nodes);
       } else {
         selection.insertRawText(value);

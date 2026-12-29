@@ -8,7 +8,10 @@ import { DISABLED_MARKDOWN_TAGS } from '../constants.js';
 import { exportHtml } from './html/index.js';
 import { trimBlankBlockquoteLines } from './markdown/index.js';
 import { removeMaskKey } from './markdown/custom-syntax/mask.js';
-import { withExportCache } from './transformers/export-cache.js';
+import { withIndentedCode } from './transformers/indented-code-lines.js';
+import { attachAttributeLists, escapeAttributeLists } from './transformers/attribute-list-marks.js';
+import { escapeCodeInHtml, $rememberLiveCode } from './transformers/html-code.js';
+import { getTransformerSyntax } from './transformers/syntax-node.js';
 import { getSyntaxEscape } from './transformers/syntax-escape.js';
 import { getSelectionTypes } from '../editing/selection.js';
 import { mergeUnregisters } from '../utils.js';
@@ -17,6 +20,7 @@ import { mergeUnregisters } from '../utils.js';
  * @import { ElementNode, LexicalEditor } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
  * @import { TextEditorSelectionState, TextEditorValueFormat } from '#lib/typedefs.js';
+ * @import { BuiltinSyntax } from '../syntaxes/types.js';
  */
 
 /**
@@ -27,13 +31,13 @@ import { mergeUnregisters } from '../utils.js';
  */
 
 /**
- * Convert the editor content to Markdown. Call this within an editor update or read.
- * @internal
+ * Convert the editor content to Markdown, with marks in the code to be escaped with
+ * `escapeCodeInHtml()`.
  * @param {Transformer[]} enabledTransformers Enabled Markdown transformers.
  * @param {ElementNode} [node] Node whose children are converted. Default: the root node.
- * @returns {string} Markdown value.
+ * @returns {string} Markdown with the marks.
  */
-export const exportMarkdown = (enabledTransformers, node) => {
+const exportMarkedMarkdown = (enabledTransformers, node) => {
   const transformers = [
     ...enabledTransformers.filter(
       (/** @type {any} */ { tag }) => !DISABLED_MARKDOWN_TAGS.includes(tag),
@@ -43,12 +47,48 @@ export const exportMarkdown = (enabledTransformers, node) => {
     getSyntaxEscape(enabledTransformers),
   ];
 
-  return trimBlankBlockquoteLines(
-    removeMaskKey(withExportCache(() => convertToMarkdownString(transformers, node)))
+  return removeMaskKey(withIndentedCode(() => convertToMarkdownString(transformers, node)));
+};
+
+/**
+ * Check if the format of the content has HTML blocks, unlike MDX.
+ * @param {Transformer[]} enabledTransformers Enabled Markdown transformers.
+ * @returns {boolean} Result.
+ */
+const hasHtmlBlocks = (enabledTransformers) =>
+  /** @type {BuiltinSyntax | undefined} */ (getTransformerSyntax(enabledTransformers))?.hasHtml ??
+  true;
+
+/**
+ * Convert the editor content to Markdown. Call this within an editor update or read.
+ * @internal
+ * @param {Transformer[]} enabledTransformers Enabled Markdown transformers.
+ * @param {ElementNode} [node] Node whose children are converted. Default: the root node.
+ * @returns {string} Markdown value.
+ */
+export const exportMarkdown = (enabledTransformers, node) =>
+  trimBlankBlockquoteLines(
+    escapeAttributeLists(
+      escapeCodeInHtml(
+        attachAttributeLists(exportMarkedMarkdown(enabledTransformers, node)),
+        hasHtmlBlocks(enabledTransformers),
+      ),
+    )
       // Remove the line breaks left by empty paragraphs at the end, which have no content. One
       // may be added just by clicking below a block decorator; see `$moveCaretIntoBlock()`
       .replace(/\n+$/, ''),
   );
+
+/**
+ * Remember the code that is already in raw HTML in the Markdown just imported; see
+ * `$rememberLiveCode()` in `transformers/html-code.js`. Called within an editor update.
+ * @param {string} source Imported Markdown.
+ * @param {Transformer[]} enabledTransformers Enabled Markdown transformers.
+ */
+export const $rememberImportedCode = (source, enabledTransformers) => {
+  if (hasHtmlBlocks(enabledTransformers)) {
+    $rememberLiveCode(source, () => exportMarkedMarkdown(enabledTransformers));
+  }
 };
 
 /**

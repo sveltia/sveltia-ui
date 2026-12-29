@@ -14,13 +14,27 @@ let cache;
  * - `abbreviation`: whether the line a node is on is an abbreviation definition.
  * - `address`: whether a block has a web address or an editor component.
  * - `bracket`: whether the Markdown of an editor component ends with a bracket.
+ * - `code`: what the inline code in a block has.
  * - `column`: the column of the list item a paragraph below a list is part of.
+ * - `content`: the column the content of a list item starts at.
+ * - `cut`: whether a web address before a node could cut inline code from there on.
+ * - `element`: the inline code in a block that is in an element with raw HTML in kramdown.
  * - `format`: whether a format can end on one side of an inline node.
  * - `html`: whether the document has raw HTML.
+ * - `indented`: the text added to the lines of indented code in a paragraph.
+ * - `items`: the last item of a list at each depth.
+ * - `level`: the column the markers of a list start at.
+ * - `line`: what is on either side of syntax on its line.
  * - `liquid`: whether a text node is a part of a link with Liquid code.
  * - `list`: the block before a paragraph and any other indented ones, which can be a list.
- * @typedef {'abbreviation' | 'address' | 'bracket' | 'column' | 'format' | 'html' | 'liquid' |
- * 'list'} CacheKind
+ * - `orphan`: the number of levels a list starts with that are in no item.
+ * - `pipe`: whether kramdown can read a block as a table.
+ * - `rest`: the text from a node to the end of its block.
+ * - `script`: the nodes in an element that are within a script or a style sheet.
+ * - `tilde`: which tildes in a block could be read as strikethrough.
+ * @typedef {'abbreviation' | 'address' | 'bracket' | 'code' | 'column' | 'content' | 'cut' |
+ * 'element' | 'format' | 'html' | 'indented' | 'items' | 'level' | 'line' | 'liquid' | 'list' |
+ * 'orphan' | 'pipe' | 'rest' | 'script' | 'tilde'} CacheKind
  */
 
 /**

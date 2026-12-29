@@ -28,13 +28,16 @@ import { isMdxSyntax } from '../../syntaxes/mdx-check.js';
 import { MARKDOWN_IMPORT_OPTIONS } from '../import-options.js';
 import { TABLE_ROW_REGEX } from '../markdown/block-structure.js';
 import { UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
+import { LIQUID_PIPE_PLACEHOLDER } from '../placeholder-chars.js';
 import { getSyntaxEscape } from './syntax-escape.js';
 import { encodeSyntax, unmaskSyntaxInTableCell } from '../markdown/custom-syntax/mask.js';
 import { getTransformerSyntax, SYNTAX_TABLE_CELL } from './syntax-node.js';
 import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { LINK } from './link.js';
 import { IMAGE_IN_LINK, LINK_WITH_IMAGE } from './linked-image.js';
-import { RAW_HTML, RAW_SYNTAX } from './raw-syntax.js';
+import { RAW_LIQUID_CODE } from './liquid-link.js';
+import { RAW_HTML, RAW_SYNTAX, UNREAD_MARKERS } from './raw-syntax.js';
+import { hideLiquidPipes } from './table-pipes.js';
 import {
   createLineBreakTransformer,
   decodeCellLineBreaks,
@@ -53,7 +56,7 @@ import {
  * row of empty cells, like `|  |  |`, is an empty header row, not a delimiter row.
  * @see https://github.github.com/gfm/#delimiter-row
  */
-const TABLE_ROW_DIVIDER_REG_EXP = /^(?:\|[ \t]*:?-+:?[ \t]*)+\|\s?$/;
+const TABLE_ROW_DIVIDER_REG_EXP = /^(?:\|[ \t]*:?-+:?[ \t]*)+\|[ \t]*$/;
 /**
  * Delimiter row cell for each column alignment, which is kept as the format of the column’s cells.
  * @type {Record<string, string>}
@@ -133,6 +136,14 @@ export const mapToTableCells = (textContent, transformers) => {
 };
 
 /**
+ * Escape the numeric character references in a row typed by the user, which are text, like those
+ * anywhere else in the editor. Lexical would otherwise decode them, and a `&#123;` become a brace.
+ * @param {string} row Row.
+ * @returns {string} Row.
+ */
+const escapeReferences = (row) => row.replace(/&(?=#)/g, '&#38;');
+
+/**
  * Export a table row to Markdown, followed by a delimiter row if it’s a header row.
  * @param {TableRowNode} row Table row.
  * @param {Transformer[]} transformers Transformers to export the cell content with.
@@ -154,6 +165,7 @@ const exportTableRow = (row, transformers, breakTag) => {
           decodeCellLineBreaks(convertToMarkdownString(transformers, cell), breakTag)
             // Escape a pipe, which would otherwise end the cell, even within inline code
             .replace(/\|/g, '\\|')
+            .replaceAll(LIQUID_PIPE_PLACEHOLDER, '|')
             .trim(),
         ),
       );
@@ -241,7 +253,7 @@ const $takePrecedingRows = (parentNode) => {
       break;
     }
 
-    const cells = mapToTableCells(firstChild.getTextContent(), []);
+    const cells = mapToTableCells(escapeReferences(firstChild.getTextContent()), []);
 
     if (!cells) {
       break;
@@ -360,6 +372,13 @@ const encodeExport = (transformer) => ({
 });
 
 /**
+ * Check if the given transformer is for a block, which can’t be written in a cell.
+ * @param {Transformer} transformer Transformer.
+ * @returns {boolean} Result.
+ */
+const isBlockTransformer = ({ type }) => type === 'element' || type === 'multiline-element';
+
+/**
  * Create a table transformer. A cell can only have inline content, so it’s converted with the
  * standard Markdown transformers and the given text match transformers, like those of the inline
  * editor components, which come first to take priority, as they do for the rest of the document.
@@ -374,28 +393,33 @@ export const createTableTransformer = (cellTransformers = [], importTransformers
   const breakTag = getBreakTag(isMdx);
 
   /** @type {Transformer[]} */
-  const baseTransformers = [
-    ...TRANSFORMERS.flatMap((transformer) =>
-      transformer === LEXICAL_LINK ? [LINK_WITH_IMAGE, IMAGE_IN_LINK, LINK] : transformer,
+  const inlineTransformers = [
+    ...TRANSFORMERS.filter((transformer) => !isBlockTransformer(transformer)).flatMap(
+      (transformer) =>
+        transformer === LEXICAL_LINK ? [LINK_WITH_IMAGE, IMAGE_IN_LINK, LINK] : transformer,
     ),
     WHITESPACE_INLINE_CODE,
     // Before raw HTML, which would keep a break tag as text
     createLineBreakTransformer(isMdx),
-    RAW_HTML,
-    RAW_SYNTAX,
   ];
 
   const editorTransformers = cellTransformers.map(keepLineBreakSource);
-  const transformers = [...editorTransformers, ...baseTransformers];
+  // HTML in a row typed or pasted as text is text
+  const transformers = [...editorTransformers, ...inlineTransformers];
 
   const cellImportTransformers = [
     ...editorTransformers,
     ...importTransformers.map(keepLineBreakSource),
-    ...baseTransformers,
+    ...inlineTransformers,
+    RAW_HTML,
+    UNREAD_MARKERS,
+    RAW_SYNTAX,
   ];
 
   /** @type {Transformer[]} */
   const exportTransformers = [
+    // Pasted content can have them
+    ...TRANSFORMERS.filter(isBlockTransformer),
     ...(syntax ? [SYNTAX_TABLE_CELL, ...cellTransformers.map(encodeExport)] : []),
     ...transformers,
     getSyntaxEscape(transformers),
@@ -424,8 +448,15 @@ export const createTableTransformer = (cellTransformers = [], importTransformers
         return;
       }
 
-      const importedTransformers = isImport ? cellImportTransformers : transformers;
-      const matchCells = mapToTableCells(textContent, importedTransformers);
+      const matchCells = isImport
+        ? mapToTableCells(
+            importTransformers.includes(RAW_LIQUID_CODE)
+              ? // The row isn’t split at them
+                hideLiquidPipes(textContent)
+              : textContent,
+            cellImportTransformers,
+          )
+        : mapToTableCells(escapeReferences(textContent), transformers);
 
       if (!matchCells) {
         return;

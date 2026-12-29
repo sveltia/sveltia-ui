@@ -37,7 +37,7 @@ import {
   replaceDestinationTokens,
 } from '../conversion/markdown/custom-syntax/tokens.js';
 import { $getEditorSyntax as getEditorSyntax } from '../conversion/transformers/syntax-node.js';
-import { isSafeDestination, isSafeLinkURL } from '../conversion/link-safety.js';
+import { hasUnsafeScheme, isSafeDestination, isSafeLinkURL } from '../conversion/link-safety.js';
 import { isTrustedLinkPart, trustLinkPart } from '../conversion/transformers/trusted-links.js';
 import { getLinkSyntax } from '../syntaxes/link-syntax.js';
 import { mergeUnregisters } from '../utils.js';
@@ -128,7 +128,9 @@ export const registerLinkCommands = (editor) =>
           ? ['x', ''].every((replacement) =>
               isSafeDestination(replaceDestinationTokens(destination, syntax, replacement)),
             )
-          : isSafeLinkURL(destination);
+          : isSafeLinkURL(destination) ||
+            // It’s from the content, so only what can do harm is removed
+            (isTrustedLinkPart(url) && !hasUnsafeScheme(destination));
 
       if (!isSafe) {
         unwrapNode(node);

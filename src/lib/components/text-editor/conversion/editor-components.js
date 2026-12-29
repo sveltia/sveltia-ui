@@ -8,7 +8,13 @@ import {
   $getRoot as getRoot,
 } from 'lexical';
 import { removeImportPlaceholders, restoreTildeFences } from './markdown/index.js';
-import { HTML_BLOCK_PLACEHOLDER, INFO_BACKTICK } from './placeholder-chars.js';
+import {
+  CODE_BLANK_LINE_PLACEHOLDER,
+  CODE_LINE_PLACEHOLDER,
+  HTML_BLOCK_PLACEHOLDER,
+  INFO_BACKTICK,
+  TILDE_PLACEHOLDER,
+} from './placeholder-chars.js';
 import { exportValue } from './update.js';
 
 /**
@@ -105,7 +111,9 @@ const cleanMatch = (match) => {
 /**
  * Regular expression to match the placeholder at the start of a line, if any.
  */
-const LINE_PLACEHOLDER_REGEX = new RegExp(`^${HTML_BLOCK_PLACEHOLDER}*`);
+const LINE_PLACEHOLDER_REGEX = new RegExp(
+  `^[${HTML_BLOCK_PLACEHOLDER}${CODE_LINE_PLACEHOLDER}${CODE_BLANK_LINE_PLACEHOLDER}]*`,
+);
 
 /**
  * Make a regular expression match the text after the placeholder at the start of a line of an HTML
@@ -126,7 +134,8 @@ const skipHtmlBlockPlaceholder = (regExp, isLineStart) => {
     // An abbreviation definition has the placeholder twice; see `ABBREVIATION_PLACEHOLDER`
     const [placeholder] = /** @type {RegExpMatchArray} */ (text.match(LINE_PLACEHOLDER_REGEX));
     const offset = placeholder.length;
-    const result = text.slice(offset).match(regExp);
+    // The placeholder of a tilde fence is at the end of the line
+    const result = text.slice(offset).replaceAll(TILDE_PLACEHOLDER, '').match(regExp);
 
     if (!result || !offset) {
       return result;
@@ -170,6 +179,29 @@ const cleanReplaceArg = (arg) => {
 };
 
 /**
+ * Lines without the placeholders, by the lines they’re from. Lexical passes the same array for
+ * every line of an import.
+ * @type {WeakMap<string[], string[]>}
+ */
+const cleanLinesCache = new WeakMap();
+
+/**
+ * Remove the placeholders added by `addImportPlaceholders()` from the lines of the Markdown.
+ * @param {string[]} lines Lines.
+ * @returns {string[]} Lines without the placeholders.
+ */
+const cleanLines = (lines) => {
+  let result = cleanLinesCache.get(lines);
+
+  if (!result) {
+    result = restoreTildeFences(lines).map((line) => removeImportPlaceholders(line));
+    cleanLinesCache.set(lines, result);
+  }
+
+  return result;
+};
+
+/**
  * Make an editor component’s transformer import the Markdown without the placeholders added by
  * `addImportPlaceholders()`, which `removePlaceholders()` can’t remove from the properties of the
  * component node it creates, like the alt text of an image. The line of an HTML block starts with
@@ -199,10 +231,7 @@ export const removePlaceholdersFromMatch = (transformer) => {
      * @returns {any} Result.
      */
     overrides.handleImportAfterStartMatch = (args) =>
-      handleImportAfterStartMatch({
-        ...args,
-        lines: restoreTildeFences(args.lines).map((line) => removeImportPlaceholders(line)),
-      });
+      handleImportAfterStartMatch({ ...args, lines: cleanLines(args.lines) });
   }
 
   if (importRegExp) {

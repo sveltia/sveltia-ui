@@ -10,6 +10,7 @@ import {
   $getEditorSyntax as getEditorSyntax,
   SyntaxNode,
 } from '../../conversion/transformers/syntax-node.js';
+import { isUnsafeMath, separateLessThan } from './source.js';
 
 /**
  * @import { TextMatchTransformer } from '@lexical/markdown';
@@ -85,13 +86,14 @@ export const MATH_SHORTCUT = {
     if (
       token?.start !== 0 ||
       token.end !== source.length ||
+      isUnsafeMath(source) ||
       // Math can’t be followed by a digit
       (!source.startsWith('$$') && /^\d/.test(node.getNextSibling()?.getTextContent() ?? ''))
     ) {
       return;
     }
 
-    const syntaxNode = createSyntaxNode(source).setFormat(node.getFormat());
+    const syntaxNode = createSyntaxNode(separateLessThan(source)).setFormat(node.getFormat());
 
     node.replace(syntaxNode);
     syntaxNode.selectNext(0, 0);

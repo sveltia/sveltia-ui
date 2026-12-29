@@ -4,8 +4,12 @@ import {
   $isTextNode as isTextNode,
 } from 'lexical';
 
+import { isMdxSyntax } from '../../syntaxes/mdx-check.js';
 import { WHITESPACE_CODE_PLACEHOLDER } from '../placeholder-chars.js';
+import { needsDoubleBackticks, writeDoubleBackticks } from './double-backticks.js';
+import { markInlineCode } from './html-code.js';
 import { getComponentFormat, getComponentTextView } from './component-format.js';
+import { $getEditorSyntax as getEditorSyntax } from './syntax-node.js';
 
 /**
  * @import { TextMatchTransformer } from '@lexical/markdown';
@@ -19,6 +23,17 @@ import { getComponentFormat, getComponentTextView } from './component-format.js'
  */
 const isWhitespaceCode = (node) =>
   isTextNode(node) && node.hasFormat('code') && /^\s+$/.test(node.getTextContent());
+
+/**
+ * Check if the given node is text made only of whitespace that Markdown reads as text, like a
+ * full-width space.
+ * @param {LexicalNode | null} node Node.
+ * @returns {node is TextNode} Result.
+ */
+export const isSpaceText = (node) =>
+  isTextNode(node) &&
+  !node.hasFormat('code') &&
+  /^(?=[^]*[^ \t\n\v\f\r])\s+$/.test(node.getTextContent());
 
 /**
  * Check if the given node is an inline editor component exported with a format.
@@ -114,16 +129,17 @@ const isLexicalEmptyParagraph = (node) => {
 };
 
 /**
- * Get the line breaks to add around a code node made only of whitespace that is the only content
- * of a paragraph in the document root. Lexical takes such a paragraph as empty, so it puts a single
- * line break, not a blank line, between it and the blocks next to it, which would make one
- * paragraph of them. The line break is added on the side of the code, unless the block next to it
- * is a paragraph Lexical takes as empty too: the line break is added by the one before, if it has
- * code, and isn’t needed otherwise, as an empty paragraph adds a line break of its own.
- * @param {TextNode} node Code node.
- * @returns {[string, string]} Line breaks to add before and after the code.
+ * Get the line breaks to add around a node made only of whitespace, but that isn’t a blank line in
+ * Markdown, either code or {@link isSpaceText such text}, that is the only content of a paragraph
+ * in the document root. Lexical takes such a paragraph as empty, so it puts a single line break,
+ * not a blank line, between it and the blocks next to it, which would make one paragraph of them.
+ * The line break is added on the side of the code, unless the block next to it is a paragraph
+ * Lexical takes as empty too: the line break is added by the one before, if it has such a node, and
+ * isn’t needed otherwise, as an empty paragraph adds a line break of its own.
+ * @param {TextNode} node Node.
+ * @returns {[string, string]} Line breaks to add before and after the node.
  */
-const getParagraphLineBreaks = (node) => {
+export const getParagraphLineBreaks = (node) => {
   const paragraph = node.getParent();
 
   if (!isLexicalEmptyParagraph(paragraph) || !isRootNode(paragraph?.getParent())) {
@@ -134,14 +150,18 @@ const getParagraphLineBreaks = (node) => {
   const next = paragraph?.getNextSibling() ?? null;
 
   /**
-   * Check if a paragraph is empty, with no code.
+   * Check if a paragraph is empty, with no such node.
    * @param {LexicalNode | null} sibling Sibling.
    * @returns {boolean} Result.
    */
   const isEmpty = (sibling) => {
-    const child = /** @type {ElementNode} */ (sibling)?.getFirstChild();
+    if (!isLexicalEmptyParagraph(sibling)) {
+      return false;
+    }
 
-    return isLexicalEmptyParagraph(sibling) && !(isTextNode(child) && child.hasFormat('code'));
+    const child = /** @type {ElementNode} */ (sibling).getFirstChild();
+
+    return !(isTextNode(child) && (child.hasFormat('code') || isSpaceText(child)));
   };
 
   return [
@@ -191,7 +211,16 @@ export const WHITESPACE_INLINE_CODE = {
       /\s$/.test(content) &&
       !(content.startsWith(' ') && content.endsWith(' ') && /[^ ]/.test(content));
 
-    if (content === text && !hasExtraPadding && exportNode === node && !before && !after) {
+    const hasDoubleBackticks = !isMdxSyntax(getEditorSyntax()) && needsDoubleBackticks(node);
+
+    if (
+      content === text &&
+      !hasExtraPadding &&
+      !hasDoubleBackticks &&
+      exportNode === node &&
+      !before &&
+      !after
+    ) {
       return null;
     }
 
@@ -206,9 +235,14 @@ export const WHITESPACE_INLINE_CODE = {
       : exportFormat(exportNode, content);
 
     // The code is wrapped with the syntax of its other formats, if any, which has no whitespace
-    return `${before}${
-      hasExtraPadding ? markdown.replace(`\` ${content} \``, () => `\`${content}\``) : markdown
-    }${after}`;
+    const paddedCode = hasDoubleBackticks ? writeDoubleBackticks(node, markdown) : markdown;
+
+    const code =
+      hasExtraPadding && !hasDoubleBackticks
+        ? markdown.replace(`\` ${content} \``, () => `\`${content}\``)
+        : paddedCode;
+
+    return `${before}${markInlineCode(node, code)}${after}`;
   },
   // Never used to import Markdown or as a shortcut
   regExp: /(?!)/,

@@ -15,15 +15,28 @@ describe('TASK_LIST', () => {
   });
 
   it('should match and export like Lexical’s `CHECK_LIST`', () => {
+    const exportList = vi.spyOn(CHECK_LIST, 'export').mockReturnValue('- [ ] item');
+    const node = /** @type {any} */ ({});
+    const exportChildren = vi.fn();
+
     expect(TASK_LIST.regExp).toBe(CHECK_LIST.regExp);
-    expect(TASK_LIST.export).toBe(CHECK_LIST.export);
+    expect(TASK_LIST.export(node, exportChildren)).toBe('- [ ] item');
+    expect(exportList).toHaveBeenCalledWith(node, expect.any(Function));
   });
 
   it.each(['- [ ] item', '* [x] item', '+ [X] item', '  - [ ] nested', '-  [x] item'])(
     'should import `%s` as a task list item',
     (line) => {
       const replace = vi.spyOn(CHECK_LIST, 'replace').mockReturnValue(undefined);
-      const parent = /** @type {any} */ ({});
+
+      const parent = /** @type {any} */ ({
+        /**
+         * Get the block above.
+         * @returns {null} None.
+         */
+        getPreviousSibling: () => null,
+      });
+
       const lineMatch = match(line);
 
       expect(TASK_LIST.replace(parent, [], lineMatch, true)).toBeUndefined();

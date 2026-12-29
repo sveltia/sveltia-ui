@@ -234,12 +234,12 @@ describe('Text next to other syntax', () => {
     [
       'text that looks like a definition',
       '\\[a](javascript:b)\n[c]: &#91;d](javascript:b)',
-      '[a\\](javascript:b)\n[c\\]: [d\\](javascript:b)',
+      '[a\\](javascript:b)\n\\[c\\]: [d\\](javascript:b)',
     ],
     ['a definition with a tab', `[a]: \`<b>\`\`&#9;c`, `[a]: \`<b>\`\`&#9;c`],
     // A title over lines is read as one, in which a tag is inert. The title is written in double
     // quotes, so those in it are escaped
-    ['a link title over lines', `[a](b 'c\n<${TAG}')`, `[a](b "c\n\\<${ESCAPED_TAG}")`],
+    ['a link title over lines', `[a](b 'c\n<${TAG}')`, `[a](b 'c\n&#60;${TAG}')`],
     ['a link destination on a new line', `[a](\n<${TAG})`, `[a\\](\n\\<${TAG})`],
     ['code over lines in a blockquote', `> a\`b\n> <${TAG}\` c`, `> a\\\`b\n> \\<${TAG}\\\` c`],
     ['a code span over table-like lines', `\`<${TAG}\n| b\``, `\\\`\\<${TAG}\n| b\\\``],
@@ -247,20 +247,20 @@ describe('Text next to other syntax', () => {
     [
       'a link title with a parenthesis over lines',
       `[a](/x 'b)c\n<${TAG}')`,
-      `[a](/x "b)c\n\\<${ESCAPED_TAG}")`,
+      `[a](/x 'b)c\n&#60;${TAG}')`,
     ],
     [
       'a link title with a table-like line',
       `[a](/x 'a|b|c\n|-|\n<${TAG}')`,
       `[a\\](/x 'a|b|c\n\n\\<${TAG}')`,
     ],
-    ['a link title with a backtick', `[a](/b "\`") \`<${TAG}\``, `[a](/b "\\\`") \`<${TAG}\``],
-    ['a link destination with a backtick', `[a](/\`) \`<${TAG}\``, `[a](/\\\`) \`<${TAG}\``],
+    ['a link title with a backtick', `[a](/b "\`") \`<${TAG}\``, `[a](/b "&#96;") \`<${TAG}\``],
+    ['a link destination with a backtick', `[a](/\`) \`<${TAG}\``, `[a](/%60) \`<${TAG}\``],
     ['text that only looks like a link', `x](\`<${TAG}\`)`, `x\\](\`<${TAG}\`)`],
     [
       'a link with a backtick in a list item',
       `- a\n\n    [b](/\`) \`<${TAG}\``,
-      `- a\n\n    [b](/\\\`) \`<${TAG}\``,
+      `- a\n\n    [b](/%60) \`<${TAG}\``,
     ],
     ['a footnote reference', '[^1]\\(javascript:a)', '[^1]\\(javascript:a)'],
     ['an address and code', `www.a.b_\`<${TAG}\``, `www\\.a.b\\_\`<${TAG}\``],
@@ -280,7 +280,7 @@ describe('Text next to other syntax', () => {
       `[a](/x 'b)c\n<${TAG}')`,
       `[a](/x "b)c&#10;<${ESCAPED_TAG}")`,
     ],
-    ['a link destination with a backtick', '[a](/`) `<B />`', '[a](/\\`) `<B />`'],
+    ['a link destination with a backtick', '[a](/`) `<B />`', '[a](/%60) `<B />`'],
   ])('stays inert in MDX with %s', async (_label, markdown, result) => {
     await expect(convert('mdx', markdown)).resolves.toBe(result);
   });
@@ -414,10 +414,10 @@ describe('Text next to other syntax', () => {
 
 describe.each(/** @type {const} */ (['markdown', 'mdx']))('Pasted HTML in %s', (format) => {
   it.each([
-    ['a fence', `js\n\`\`\`\n\n${STATEMENT}`, `~~~js \`\`\` ${STATEMENT}\na\n~~~`],
-    ['a line break', `js\r\n<${TAG}`, `\`\`\`js <${TAG}\na\n\`\`\``],
-    ['a backtick', 'js`', '~~~js`\na\n~~~'],
-    ['a tilde and a backtick', '~js`', '~~~js`\na\n~~~'],
+    ['a fence', `js\n\`\`\`\n\n${STATEMENT}`, '```js\na\n```'],
+    ['a line break', `js\r\n<${TAG}`, '```js\na\n```'],
+    ['a backtick', 'js`', '```js\na\n```'],
+    ['a tilde and a backtick', '~js`', '```js\na\n```'],
   ])('can’t end a code block with %s in the language', (_label, language, result) => {
     const { editor, enabledTransformers } = createEditor({ format });
     const dom = new DOMParser().parseFromString('<pre>a</pre>', 'text/html');
@@ -442,11 +442,11 @@ describe('Encoded MDX syntax', () => {
       '`~~~\n~~~js `{ok}`\nb {c}\n~~~',
       '~~~js `{ok}`\nb {c}\n~~~',
     ],
-    ['after an expression with a fence', '{`\n~~~\n`}\n~~~js {b}\nc\n~~~', '```js {b}\nc\n```'],
+    ['after an expression with a fence', '{`\n~~~\n`}\n~~~js {b}\nc\n~~~', '~~~js {b}\nc\n~~~'],
     [
       'over lines',
       '{`\n~~~\n`}\n~~~js {b\n} {c}\nd\n~~~\n\ne {f}',
-      '```js {b\n} {c}\nd\n```\n\ne {f}',
+      '~~~js {b\n} {c}\nd\n~~~\n\ne {f}',
     ],
   ])('is restored in a code block %s', async (_label, markdown, result) => {
     const output = await convert('mdx', markdown);
@@ -485,5 +485,52 @@ describe('Encoded MDX syntax', () => {
 
     expect(output).toContain('\uFDD8');
     expect(output).not.toContain(encoded);
+  });
+});
+
+describe('Text like a link reference definition', () => {
+  /**
+   * Export lines of text, each of which can have a bold part between `**`.
+   * @param {string} text Text.
+   * @param {'markdown' | 'mdx'} [format] Format.
+   * @returns {Promise<string>} Markdown.
+   */
+  const exportText = (text, format = 'markdown') =>
+    convert(format, '', () => {
+      getRoot()
+        .clear()
+        .append(
+          ...text.split('\n').map((line) =>
+            createParagraphNode().append(
+              ...line
+                .split('**')
+                .map((part, index) => createTextNode(part).setFormat(index % 2 ? 'bold' : 0))
+                .filter((node) => node.getTextContent()),
+            ),
+          ),
+        );
+    });
+
+  // Kramdown hides the line, and makes a link of any reference to it
+  it.each([
+    ['[a]: b', '\\[a\\]: b'],
+    ['  [a [b]: javascript:c', '  \\[a [b\\]: javascript:c'],
+    ['[a\\]: b', '\\[a\\\\\\]: b'],
+    ['[**a**]: b', '\\[**a**\\]: b'],
+    ['[a **b]**: c', '\\[a **b]**: c'],
+    ['[**a**', '[**a**'],
+    ['[a] b]: c', '[a] b\\]: c'],
+    ['a [b]: c', 'a [b]: c'],
+    ['    [a]: b', '    [a\\]: b'],
+  ])('stays visible: %j', async (text, expected) => {
+    const markdown = await exportText(text);
+
+    expect(markdown).toBe(expected);
+    // It’s the same text once read again
+    expect(await convert('markdown', markdown)).toBe(expected);
+  });
+
+  it('is only escaped where it’s needed in MDX', async () => {
+    expect(await exportText('[a]: b', 'mdx')).toBe('[a\\]: b');
   });
 });

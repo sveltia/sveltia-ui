@@ -24,8 +24,17 @@ import {
 import { keepComponentFormat } from './conversion/transformers/component-format.js';
 import { getFormatExportNode } from './conversion/transformers/inline-code.js';
 import { matchSyntaxSource } from './conversion/transformers/syntax-components.js';
-import { RAW_CODE_SPAN, RAW_HTML, RAW_SYNTAX } from './conversion/transformers/raw-syntax.js';
+import { addComponentPatterns } from './conversion/transformers/component-patterns.js';
 import {
+  INDENTED_RAW_SYNTAX,
+  NESTED_RAW_SYNTAX,
+  RAW_CODE_SPAN,
+  RAW_HTML,
+  RAW_SYNTAX,
+  UNREAD_MARKERS,
+} from './conversion/transformers/raw-syntax.js';
+import {
+  RAW_LIQUID_CODE,
   RAW_LIQUID_LINK,
   registerLiquidLinkEditing,
 } from './conversion/transformers/liquid-link.js';
@@ -56,6 +65,7 @@ import { registerPasteAsMarkdown } from './conversion/paste.js';
  * @import { TextMatchTransformer, Transformer } from '@lexical/markdown';
  * @import { TextEditorConfig, TextEditorNodeType } from '#lib/typedefs.js';
  * @import { EditorSetup } from './config.js';
+ * @import { BuiltinSyntax } from './syntaxes/types.js';
  * @import { ExportDetail } from './conversion/update.js';
  */
 
@@ -175,7 +185,7 @@ const getEnabledTransformers = ({
   hasBlockSyntax,
 }) => {
   const componentTransformers = components
-    .map(({ transformer }) => removePlaceholdersFromMatch(transformer))
+    .map(({ transformer }) => removePlaceholdersFromMatch(addComponentPatterns(transformer)))
     .map((transformer) => (syntax ? matchSyntaxSource(transformer) : transformer))
     .map((transformer) => expandJoinedLines(transformer))
     .map((transformer) => keepComponentFormat(transformer, getFormatExportNode));
@@ -183,8 +193,13 @@ const getEnabledTransformers = ({
   const syntaxTransformers = syntax ? [createSyntaxTransformer(syntax)] : [];
   // A syntax with math also locks math as it’s typed
   const mathTransformers = math ? [MATH_SHORTCUT] : [];
+
   // A configured syntax reads Liquid-like code itself. Math alone isn’t one
-  const liquidTransformers = isCodeEditor || getLinkSyntax(syntax) ? [] : [RAW_LIQUID_LINK];
+  const liquidTransformers =
+    isCodeEditor || getLinkSyntax(syntax) ? [] : [RAW_LIQUID_LINK, RAW_LIQUID_CODE];
+
+  // Like HTML blocks, MDX has none
+  const { hasHtml: hasIndentedCode = true } = /** @type {BuiltinSyntax} */ (syntax ?? {});
 
   return [
     ...componentTransformers,
@@ -192,15 +207,16 @@ const getEnabledTransformers = ({
     ...mathTransformers,
     // Raw HTML comes before the editor’s own syntax, so a line of an HTML block that starts like a
     // link, for example, is still raw HTML. Only an editor component takes precedence
-    ...(isCodeEditor ? [] : [RAW_HTML]),
+    ...(isCodeEditor ? [] : [RAW_HTML, UNREAD_MARKERS]),
     ...liquidTransformers,
     ...(isCodeEditor || enabledButtons.includes('code') ? [] : [RAW_CODE_SPAN]),
+    // Before the lists, as a rule like `* * *` starts like an item
+    ...(hasBlockSyntax ? [HR] : []),
     ...pickForButtons(TRANSFORMER_MAP, enabledButtons),
     ...(isCodeEditor ? [CODE] : []),
     // Horizontal rules and tables are always supported in Markdown; see `createEditorExtension()`
     ...(hasBlockSyntax
       ? [
-          HR,
           // A table cell can only have inline content, so only the components with a text match
           // transformer can be used there
           createTableTransformer(
@@ -214,7 +230,11 @@ const getEnabledTransformers = ({
         ]
       : []),
     // Last, so the syntax of the editor’s own comes first
-    ...(isCodeEditor ? [] : [RAW_SYNTAX]),
+    ...(isCodeEditor
+      ? []
+      : hasIndentedCode
+        ? [RAW_SYNTAX, NESTED_RAW_SYNTAX]
+        : [INDENTED_RAW_SYNTAX]),
   ];
 };
 

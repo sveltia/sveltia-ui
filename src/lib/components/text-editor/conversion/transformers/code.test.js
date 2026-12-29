@@ -9,7 +9,7 @@ import { createEditor } from 'lexical';
 import { describe, expect, it } from 'vitest';
 
 import { CODE } from './code.js';
-import { INFO_BACKTICK } from '../placeholder-chars.js';
+import { INFO_BACKTICK, TILDE_PLACEHOLDER } from '../placeholder-chars.js';
 
 /**
  * Import Markdown and export it again.
@@ -56,15 +56,15 @@ describe('CODE', () => {
   });
 
   it('reads the language after spaces in the info string', () => {
-    expect(roundTrip('``` js\ncode\n```')).toBe('```js\ncode\n```');
-    expect(roundTrip('```  js  title=x \ncode\n```')).toBe('```js title=x\ncode\n```');
-    expect(roundTrip('``` js\ncode')).toBe('```js\ncode\n```');
+    expect(roundTrip('``` js\ncode\n```')).toBe('``` js\ncode\n```');
+    expect(roundTrip('```  js  title=x \ncode\n```')).toBe('```  js  title=x\ncode\n```');
+    expect(roundTrip('``` js\ncode')).toBe('``` js\ncode\n```');
   });
 
   it('reads the whole leading word of the info string as the language', () => {
     expect(roundTrip('```c#\ncode\n```')).toBe('```c#\ncode\n```');
     expect(roundTrip('```c++ title=x\ncode\n```')).toBe('```c++ title=x\ncode\n```');
-    expect(roundTrip('``` f#\ncode')).toBe('```f#\ncode\n```');
+    expect(roundTrip('``` f#\ncode')).toBe('``` f#\ncode\n```');
   });
 
   it('keeps the blank lines at the end of the code', () => {
@@ -90,19 +90,20 @@ describe('CODE', () => {
     );
   });
 
-  it('keeps the text after an opening fence without a language in the code, like Lexical', () => {
-    expect(roundTrip('```{.js}\ncode\n```')).toBe('```\n{.js}\ncode\n```');
+  it('keeps the text after an opening fence without a language', () => {
+    expect(roundTrip('```{.js}\ncode\n```')).toBe('```{.js}\ncode\n```');
   });
 
   it('exports a code block with a backtick in its info string with a tilde fence', () => {
     const backtick = INFO_BACKTICK;
+    const tildes = TILDE_PLACEHOLDER.repeat(3);
 
-    expect(roundTrip(`\`\`\`js ${backtick}x${backtick}\ncode\n\`\`\``)).toBe(
+    expect(roundTrip(`\`\`\`js ${backtick}x${backtick}${tildes}\ncode\n\`\`\``)).toBe(
       '~~~js `x`\ncode\n~~~',
     );
-    expect(roundTrip(`\`\`\`js ${backtick}x${backtick}\n~~~\n  ~~~~\n\`\`\``)).toBe(
+    expect(roundTrip(`\`\`\`js ${backtick}x${backtick}${tildes}\n~~~\n  ~~~~\n\`\`\``)).toBe(
       '~~~~~js `x`\n~~~\n  ~~~~\n~~~~~',
     );
-    expect(roundTrip(`\`\`\`js ${backtick}\n\`\`\``)).toBe('~~~js `\n~~~');
+    expect(roundTrip(`\`\`\`js ${backtick}${tildes}\n\`\`\``)).toBe('~~~js `\n~~~');
   });
 });

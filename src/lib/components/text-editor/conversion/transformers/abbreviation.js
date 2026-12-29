@@ -10,11 +10,15 @@ import {
   ABBREVIATION_DEFINITION_REGEX,
   ABBREVIATION_PLACEHOLDER,
 } from '../markdown/block-structure.js';
-import { removeImportPlaceholders } from '../markdown/placeholders.js';
 import { CODE_SPAN_SOURCE, HTML_OR_REFERENCE_SOURCES } from '../markdown/syntax.js';
 import { cacheResult, getCachedResult, getCacheKey } from './export-cache.js';
 import { getNodesOnLine } from './line-nodes.js';
-import { getImportedRawSyntax, isAtLineStart, rawSyntaxState } from './raw-syntax-nodes.js';
+import {
+  getImportedRawSyntax,
+  getRawSyntaxSource,
+  isAtLineStart,
+  rawSyntaxState,
+} from './raw-syntax-nodes.js';
 
 /**
  * @import { TextNode } from 'lexical';
@@ -104,7 +108,7 @@ export const isFormerAbbreviation = (node, markdown) => {
     return false;
   }
 
-  const importedText = removeImportPlaceholders(markdown);
+  const importedText = /** @type {string} */ (getRawSyntaxSource(node));
 
   return (
     (importedText !== node.getTextContent() ||
@@ -118,11 +122,10 @@ export const isFormerAbbreviation = (node, markdown) => {
  * Get the Markdown of a part of an abbreviation definition. HTML or a script link typed as text
  * would otherwise be saved as such.
  * @param {TextNode} node Text node.
- * @param {string} markdown Markdown the node was imported from.
  * @returns {string} Markdown.
  */
-export const getAbbreviationMarkdown = (node, markdown) => {
-  const importedText = removeImportPlaceholders(markdown);
+export const getAbbreviationMarkdown = (node) => {
+  const importedText = /** @type {string} */ (getRawSyntaxSource(node));
   const text = node.getTextContent();
 
   return importedText === text

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HTML_BLOCK_PLACEHOLDER } from '../placeholder-chars.js';
+import { HTML_BLOCK_PLACEHOLDER, TILDE_PLACEHOLDER } from '../placeholder-chars.js';
 import * as markdown from './index.js';
 
 const { convertBlockSyntax, toLexicalMarkdown } = markdown;
@@ -9,6 +9,7 @@ describe('index', () => {
     expect(Object.keys(markdown).sort()).toEqual([
       'convertBlockSyntax',
       'hideTagsInLinks',
+      'markIndentedCode',
       'removeImportPlaceholders',
       'restoreTildeFences',
       'toLexicalMarkdown',
@@ -21,11 +22,13 @@ describe('convertBlockSyntax', () => {
   const value = '~~~js\nx\n~~~\n\nTitle\n===';
 
   it('should convert the block syntax of the enabled elements only', () => {
+    const tildes = TILDE_PLACEHOLDER.repeat(3);
+
     expect(convertBlockSyntax(value, { hasCodeBlocks: true, hasHeadings: true })).toBe(
-      '```js\nx\n```\n\n# Title',
+      `\`\`\`js${tildes}\nx\n\`\`\`\n\n# Title`,
     );
     expect(convertBlockSyntax(value, { hasCodeBlocks: true, hasHeadings: false })).toBe(
-      '```js\nx\n```\n\nTitle\n===',
+      `\`\`\`js${tildes}\nx\n\`\`\`\n\nTitle\n===`,
     );
     expect(convertBlockSyntax(value, { hasCodeBlocks: false, hasHeadings: true })).toBe(
       '~~~js\nx\n~~~\n\n# Title',

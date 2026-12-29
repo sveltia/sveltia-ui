@@ -998,7 +998,7 @@ describe('MDX components', () => {
       });
 
       it.each([
-        ['a code block in another language', '~~~css\na\n~~~', '```css\na\n```'],
+        ['a code block in another language', '~~~css\na\n~~~', '~~~css\na\n~~~'],
         ['a code block with backticks after the fence', '~~~js `a`\nb\n~~~', '~~~js `a`\nb\n~~~'],
       ])('leaves %s alone', async (_label, markdown, result) => {
         await expect(roundTrip(markdown, { components: convertedComponents })).resolves.toBe(

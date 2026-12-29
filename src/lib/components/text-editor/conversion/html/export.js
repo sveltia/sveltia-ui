@@ -18,6 +18,7 @@ import {
   TextNode,
 } from 'lexical';
 import { isPlainLanguage } from '../../shiki/engine.js';
+import { hasUnsafeScheme } from '../link-safety.js';
 import { decorateTaskList, decorateTaskListItem } from './task-list.js';
 import { splitParagraphAroundBlocks } from './paragraph.js';
 import { TEXT_FORMAT_TAGS } from './utils.js';
@@ -142,6 +143,24 @@ const exportElementNode = (editor, node) => {
       element.querySelectorAll(':scope > br').forEach(removeExtraAttributes);
     }),
   };
+};
+
+/**
+ * Export a link node. Lexical replaces a URL with a scheme it doesn’t know, like `ftp:`, but one
+ * that isn’t safe doesn’t get this far.
+ * @param {LexicalEditor} editor Editor instance.
+ * @param {LinkNode} node Link node.
+ * @returns {DOMExportOutput} Export output.
+ */
+const exportLinkNode = (editor, node) => {
+  const output = exportElementNode(editor, node);
+  const url = node.getURL();
+
+  if (isHTMLElement(output.element) && !hasUnsafeScheme(url)) {
+    output.element.setAttribute('href', url);
+  }
+
+  return output;
 };
 
 /**
@@ -331,7 +350,7 @@ export const HTML_EXPORT_MAP = new Map(
     [QuoteNode, exportElementNode],
     [ListNode, exportListNode],
     [ListItemNode, exportListItemNode],
-    [LinkNode, exportElementNode],
+    [LinkNode, exportLinkNode],
     [HorizontalRuleNode, exportElementNode],
     [CodeNode, exportCodeNode],
     [TableNode, exportTableNode],

@@ -26,3 +26,30 @@ export const trustLinkPart = (part) => {
  * @returns {boolean} Result.
  */
 export const isTrustedLinkPart = (part) => trustedLinkParts.has(part);
+
+/**
+ * Whether Markdown is being imported.
+ */
+let isImporting = false;
+
+/**
+ * Run an import of Markdown, whose links are trusted.
+ * @template T
+ * @param {() => T} $import Function that runs the import.
+ * @returns {T} Result of the function.
+ */
+export const withLinkTrust = ($import) => {
+  isImporting = true;
+
+  try {
+    return $import();
+  } finally {
+    isImporting = false;
+  }
+};
+
+/**
+ * Check if Markdown is being imported, whose links are trusted, unlike typed ones.
+ * @returns {boolean} Result.
+ */
+export const isImportingTrustedLinks = () => isImporting;

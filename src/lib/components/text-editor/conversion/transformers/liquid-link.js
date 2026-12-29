@@ -1,6 +1,6 @@
 /**
- * Keeping links with Liquid code in their destination, as used by Jekyll, in Markdown without a
- * syntax that would read it.
+ * Keeping Liquid code, and links with it in their destination, as used by Jekyll, in Markdown
+ * without a syntax that would read it.
  */
 
 import {
@@ -11,14 +11,17 @@ import {
   TextNode,
 } from 'lexical';
 
-import { hasAddedHtml, hasUnsafeLink } from '../link-safety.js';
-import { LIQUID_LINK_SOURCE } from '../markdown/liquid-syntax.js';
+import { countBackticks, hasAddedHtml, hasUnsafeLink } from '../link-safety.js';
+import { hasAddedAttributeList } from '../markdown/attribute-lists.js';
+import { LIQUID_CODE_REGEX, LIQUID_LINK_SOURCE } from '../markdown/liquid-syntax.js';
+import { LIQUID_PIPE_PLACEHOLDER } from '../placeholder-chars.js';
 import { removeImportPlaceholders } from '../markdown/placeholders.js';
 import { UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
 import { cacheResult, getCachedResult, getCacheKey } from './export-cache.js';
 import { getNodesOnLine } from './line-nodes.js';
 import {
   getImportedRawSyntax,
+  getRawSyntaxSource,
   IMPORT_ONLY,
   markRawSyntax,
   rawSyntaxState,
@@ -34,43 +37,82 @@ import {
  */
 const LIQUID_LINK_REGEX = new RegExp(`(?=!?\\[)${UNESCAPED_LOOKBEHIND}${LIQUID_LINK_SOURCE}`);
 /**
- * Global version of {@link LIQUID_LINK_REGEX}.
+ * Global regular expression to match a link or an image with Liquid code, or Liquid code on its
+ * own.
  */
-const GLOBAL_LIQUID_LINK_REGEX = new RegExp(LIQUID_LINK_REGEX, 'g');
+const LIQUID_REGEX = new RegExp(`${LIQUID_LINK_REGEX.source}|${LIQUID_CODE_REGEX.source}`, 'g');
 
 /**
- * State of a text node with raw syntax that is a link with Liquid code, or a piece of one. Its raw
- * syntax is kept up to date as the text is edited; see {@link registerLiquidLinkEditing}.
+ * What a text node with Liquid code is: a link or an image, or nothing but the code.
+ * @typedef {'link' | 'code'} LiquidKind
+ */
+
+/**
+ * State of a text node with raw syntax that is a link with Liquid code, or the code itself, or a
+ * piece of one. Its raw syntax is kept up to date as the text is edited; see
+ * {@link registerLiquidLinkEditing}.
  */
 const liquidLinkState = createState('suiLiquidLink', {
   /**
    * Parse the state value.
    * @param {unknown} value Value.
-   * @returns {boolean} Whether the node is a link with Liquid code.
+   * @returns {LiquidKind | undefined} What the node is, or `undefined` for any other node.
    */
-  parse: (value) => value === true,
+  parse: (value) => (value === 'link' || value === 'code' ? value : undefined),
 });
 
 /**
- * Get the first link with Liquid code in the given text, if it can be saved as is.
- * @param {string} text Text.
- * @returns {string | undefined} Link, or `undefined` if there is none, or it’s unsafe.
+ * Update the Markdown of a node as its text is edited. The pipes in the code in a table cell stay
+ * as they are; see `createTableTransformer()`.
+ * @param {TextNode} node Text node.
+ * @param {string} markdown Markdown.
  */
-const findSafeLiquidLink = (text) => {
-  const [link] = text.match(LIQUID_LINK_REGEX) ?? [];
+const $setMarkdown = (node, markdown) => {
+  setState(
+    node,
+    rawSyntaxState,
+    getImportedRawSyntax(node)?.includes(LIQUID_PIPE_PLACEHOLDER)
+      ? markdown.replaceAll('|', LIQUID_PIPE_PLACEHOLDER)
+      : markdown,
+  );
+};
+
+/**
+ * Get the first link with Liquid code, or the first Liquid code, in the given text, if it can be
+ * saved as is.
+ * @param {string} text Text.
+ * @param {LiquidKind | undefined} kind What to look for.
+ * @returns {string | undefined} Link or code, or `undefined` if there is none, or it’s unsafe.
+ */
+const findSafeLiquidLink = (text, kind) => {
+  const [link] =
+    text.match(kind === 'code' ? new RegExp(LIQUID_CODE_REGEX.source) : LIQUID_LINK_REGEX) ?? [];
 
   return link && !hasUnsafeLink(link) ? link : undefined;
 };
 
 /**
- * Get where the links with Liquid code that can be saved as is are in the given text.
+ * Check if a link has code that isn’t in the one it was edited from, so it was typed as text: HTML,
+ * a backtick, or an attribute list that can run a script.
+ * @param {string} text Edited link.
+ * @param {string} source Link it was edited from.
+ * @returns {boolean} Result.
+ */
+const hasAddedCode = (text, source) =>
+  hasAddedHtml(text, source) ||
+  countBackticks(text) > countBackticks(source) ||
+  hasAddedAttributeList(text, source);
+
+/**
+ * Get where the links with Liquid code, and any other Liquid code, that can be saved as is are in
+ * the given text.
  * @param {string} text Text.
  * @param {boolean} imageOnly Whether to only look for images, like within a link.
  * @returns {{ start: number, end: number }[]} Ranges in order.
  */
 const getSafeLinkRanges = (text, imageOnly) =>
-  [...text.matchAll(GLOBAL_LIQUID_LINK_REGEX)]
-    .filter(({ 0: link }) => (!imageOnly || link.startsWith('!')) && !hasUnsafeLink(link))
+  [...text.matchAll(LIQUID_REGEX)]
+    .filter(({ 0: link }) => !(imageOnly && link.startsWith('[')) && !hasUnsafeLink(link))
     .map(({ 0: link, index }) => ({ start: index, end: index + link.length }));
 
 /**
@@ -146,15 +188,14 @@ const isPartOfSafeLink = (node) => {
  * Check if raw syntax used to be a link with Liquid code, or a piece of one, but has been edited so
  * that there is no longer a link that can be saved as is, so it’s ordinary text.
  * @param {TextNode} node Text node.
- * @param {string} markdown Markdown the node was imported from.
  * @returns {boolean} Result.
  */
-export const isBrokenLiquidLink = (node, markdown) => {
+export const isBrokenLiquidLink = (node) => {
   if (!getState(node, liquidLinkState)) {
     return false;
   }
 
-  return removeImportPlaceholders(markdown) !== node.getTextContent() || !isPartOfSafeLink(node);
+  return getRawSyntaxSource(node) !== node.getTextContent() || !isPartOfSafeLink(node);
 };
 
 /**
@@ -175,7 +216,35 @@ export const RAW_LIQUID_LINK = {
   replace: (node) => {
     if (!hasUnsafeLink(removeImportPlaceholders(node.getTextContent()))) {
       markRawSyntax(node);
-      setState(node, liquidLinkState, true);
+      setState(node, liquidLinkState, 'link');
+    }
+  },
+};
+
+/**
+ * Import-only transformer that keeps Liquid code outside a link as it is if it has anything that is
+ * escaped in text, or read as Markdown, like `{% include a.html b="*c*" %}`. Any other code is
+ * ordinary text.
+ * @type {TextMatchTransformer}
+ */
+export const RAW_LIQUID_CODE = {
+  ...IMPORT_ONLY,
+  importRegExp: new RegExp(
+    [
+      `(?=\\{)${UNESCAPED_LOOKBEHIND}`,
+      // The pipe of a filter in a table cell is one as well
+      `(?=\\{[^{}\\n]*\\{?[^{}\\n]*[*_~\`&<[\\\\${LIQUID_PIPE_PLACEHOLDER}])`,
+      `(?:${LIQUID_CODE_REGEX.source})`,
+    ].join(''),
+  ),
+  /**
+   * Mark the text node as raw syntax, unless it has a link that runs a script.
+   * @param {TextNode} node Text node with the matched text.
+   */
+  replace: (node) => {
+    if (!hasUnsafeLink(removeImportPlaceholders(node.getTextContent()))) {
+      markRawSyntax(node);
+      setState(node, liquidLinkState, 'code');
     }
   },
 };
@@ -192,15 +261,17 @@ const isJoinable = (sibling, node) =>
 /**
  * Join the pieces of a link with Liquid code, as Lexical splits the text when a selection in it is
  * replaced, and what’s typed is ordinary text, which would be escaped. The pieces stay apart if
- * they have different formats, or if the link is unsafe with the new text, or has HTML typed as
+ * they have different formats, or if the link is unsafe with the new text, or has code typed as
  * text.
  * @param {TextNode} node Any piece.
  */
 const $joinLiquidLink = (node) => {
+  const kind = getState(node, liquidLinkState);
+  const startRegex = kind === 'code' ? /^\{[{%]/ : /^!?\[/;
   let first = node;
 
   // Only the edited piece may be updated, so look for the one the link starts with
-  while (!(getState(first, liquidLinkState) && /^!?\[/.test(first.getTextContent()))) {
+  while (!(getState(first, liquidLinkState) === kind && startRegex.test(first.getTextContent()))) {
     const previous = first.getPreviousSibling();
 
     if (!isJoinable(previous, node)) {
@@ -226,8 +297,8 @@ const $joinLiquidLink = (node) => {
       source += `\n${sibling.getTextContent()}`;
     }
 
-    if (isPiece && findSafeLiquidLink(text) === text) {
-      if (hasAddedHtml(text, source)) {
+    if (isPiece && findSafeLiquidLink(text, kind) === text) {
+      if (hasAddedCode(text, source)) {
         return;
       }
 
@@ -239,7 +310,7 @@ const $joinLiquidLink = (node) => {
         link = link.mergeWithSibling(/** @type {TextNode} */ (link.getNextSibling()));
       }
 
-      setState(link, rawSyntaxState, text);
+      $setMarkdown(link, text);
 
       return;
     }
@@ -251,26 +322,26 @@ const $joinLiquidLink = (node) => {
 /**
  * Keep the raw syntax of a link with Liquid code up to date once its text has been edited. Text
  * typed before or after the link becomes part of the same node, so it’s split off as ordinary text,
- * which is escaped. If the text is no longer a link, or has HTML typed as text, the raw syntax is
+ * which is escaped. If the text is no longer a link, or has code typed as text, the raw syntax is
  * left as it was, and the text is escaped, until it’s a link again.
  * @param {TextNode} node Text node.
  */
 const $updateLiquidLink = (node) => {
-  const rawSyntax = getState(node, liquidLinkState) ? getImportedRawSyntax(node) : undefined;
+  const kind = getState(node, liquidLinkState);
+  const link = kind ? getRawSyntaxSource(node) : undefined;
 
-  if (!rawSyntax) {
+  if (!link) {
     return;
   }
 
-  const link = removeImportPlaceholders(rawSyntax);
   const text = node.getTextContent();
-  const safeLink = findSafeLiquidLink(text);
-  const newLink = safeLink && !hasAddedHtml(safeLink, link) ? safeLink : undefined;
+  const safeLink = findSafeLiquidLink(text, kind);
+  const newLink = safeLink && !hasAddedCode(safeLink, link) ? safeLink : undefined;
 
   // The link itself, or a piece of it, as a part of it has been formatted or replaced
   if (newLink === text || link.includes(text)) {
     if (text !== link) {
-      setState(node, rawSyntaxState, text);
+      $setMarkdown(node, text);
     }
 
     if (newLink !== text) {
@@ -291,8 +362,8 @@ const $updateLiquidLink = (node) => {
   node.splitText(start, start + part.length).forEach((piece) => {
     const isLink = piece.getTextContent() === part;
 
-    setState(piece, rawSyntaxState, isLink ? part : '');
-    setState(piece, liquidLinkState, isLink);
+    $setMarkdown(piece, isLink ? part : '');
+    setState(piece, liquidLinkState, isLink ? kind : undefined);
   });
 };
 

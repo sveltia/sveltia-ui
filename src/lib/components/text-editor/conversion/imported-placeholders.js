@@ -3,26 +3,32 @@
  */
 
 import { $isLinkNode as isLinkNode } from '@lexical/link';
+import { $isQuoteNode as isQuoteNode } from '@lexical/rich-text';
 import {
   $createLineBreakNode as createLineBreakNode,
+  $createParagraphNode as createParagraphNode,
   $createTextNode as createTextNode,
   $isElementNode as isElementNode,
+  $isLineBreakNode as isLineBreakNode,
   $isTextNode as isTextNode,
   $setState as setState,
 } from 'lexical';
 
+import { getAllNodes } from './nodes.js';
 import { unmaskSyntaxInLinkTitle } from './markdown/custom-syntax/mask.js';
 import { removeImportPlaceholders } from './markdown/index.js';
 import { HIDDEN_CHARS } from './markdown/placeholders.js';
-import { LINE_BREAK_PLACEHOLDER } from './placeholder-chars.js';
+import { ATTACHED_BEFORE_PLACEHOLDER, LINE_BREAK_PLACEHOLDER } from './placeholder-chars.js';
 import { $splitAbbreviation } from './transformers/abbreviation.js';
-import { titleLineBreakState } from './transformers/link.js';
+import { $rememberAttachedBlocks } from './transformers/attribute-list-marks.js';
+import { updateLinkSource } from './transformers/link.js';
 import {
   getImportedRawSyntax,
   markRawSyntax,
   markRawToken,
   rawSyntaxState,
 } from './transformers/raw-syntax-nodes.js';
+import { $rememberCodePipes } from './transformers/table-pipes.js';
 import { trustLinkPart } from './transformers/trusted-links.js';
 
 /**
@@ -94,20 +100,6 @@ const splitAtLineBreaks = (node) => {
 };
 
 /**
- * Get the link nodes among the given nodes and the nodes in them.
- * @param {LexicalNode[]} nodes Nodes.
- * @returns {LinkNode[]} Link nodes.
- */
-const getLinkNodes = (nodes) =>
-  nodes.flatMap((node) => {
-    if (!isElementNode(node)) {
-      return [];
-    }
-
-    return [...(isLinkNode(node) ? [node] : []), ...getLinkNodes(node.getChildren())];
-  });
-
-/**
  * Remove the placeholders from the URL and title of an imported link, and trust them.
  * @param {LinkNode} link Link node.
  */
@@ -129,11 +121,9 @@ const removeLinkPlaceholders = (link) => {
     if (newTitle !== title) {
       link.setTitle(newTitle);
     }
-
-    if (title.includes(LINE_BREAK_PLACEHOLDER)) {
-      setState(link, titleLineBreakState, newTitle);
-    }
   }
+
+  updateLinkSource(link);
 
   // The link is from the Markdown of the value, or typed or pasted as Markdown by the user
   trustLinkPart(link.getURL());
@@ -157,6 +147,34 @@ const removeLineBreakMarker = (node) => {
 };
 
 /**
+ * Move an attribute list out of a blockquote if it’s on the line right after it, which Lexical
+ * takes for a part of the quote. The list applies to the quote then, rather than to a paragraph
+ * in it.
+ * @param {TextNode} node Text node.
+ */
+const $moveAttributeList = (node) => {
+  if (!getImportedRawSyntax(node)?.startsWith(ATTACHED_BEFORE_PLACEHOLDER)) {
+    return;
+  }
+
+  const quote = node.getParents().find(isQuoteNode);
+  const lineBreak = node.getPreviousSibling();
+
+  if (quote && isLineBreakNode(lineBreak)) {
+    // The line after the list is a paragraph of its own
+    const [nextLineBreak, ...siblings] = node.getNextSiblings();
+
+    if (siblings.length) {
+      quote.insertAfter(createParagraphNode().append(...siblings));
+    }
+
+    nextLineBreak?.remove();
+    lineBreak.remove();
+    quote.insertAfter(createParagraphNode().append(node));
+  }
+};
+
+/**
  * Remove the placeholders added by `addImportPlaceholders()` from the imported nodes: the text, the
  * Markdown of raw syntax, and the URL and title of a link. The text of raw syntax is restored from
  * the Markdown it was imported from, as Lexical has removed its escapes, which are not escapes in
@@ -164,22 +182,29 @@ const removeLineBreakMarker = (node) => {
  * @param {LexicalNode[]} nodes Imported nodes.
  */
 export const removePlaceholders = (nodes) => {
-  nodes
+  const textNodes = nodes
     .flatMap((node) => (isElementNode(node) ? node.getAllTextNodes() : node))
     .filter((node) => isTextNode(node))
-    .flatMap(splitAtLineBreaks)
-    .forEach((node) => {
-      removeLineBreakMarker(node);
+    .flatMap(splitAtLineBreaks);
 
-      const text = node.getTextContent();
-      const newText = removeImportPlaceholders(getImportedRawSyntax(node) ?? text);
+  textNodes.forEach((node) => {
+    removeLineBreakMarker(node);
 
-      if (newText !== text) {
-        node.setTextContent(newText);
-      }
+    const text = node.getTextContent();
+    const newText = removeImportPlaceholders(getImportedRawSyntax(node) ?? text);
 
-      $splitAbbreviation(node);
-    });
+    $rememberCodePipes(node, newText);
 
-  getLinkNodes(nodes).forEach(removeLinkPlaceholders);
+    if (newText !== text) {
+      node.setTextContent(newText);
+    }
+
+    $splitAbbreviation(node);
+    $moveAttributeList(node);
+  });
+
+  // Once each list is in its place
+  textNodes.forEach($rememberAttachedBlocks);
+
+  getAllNodes(nodes).filter(isLinkNode).forEach(removeLinkPlaceholders);
 };

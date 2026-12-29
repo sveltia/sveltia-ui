@@ -3,7 +3,7 @@
  * one it does, and keep blank blockquote lines.
  */
 
-import { INFO_BACKTICK } from '../placeholder-chars.js';
+import { INFO_BACKTICK, TILDE_PLACEHOLDER } from '../placeholder-chars.js';
 import { ATX_HEADING_REGEX, isParagraphLine, SETEXT_UNDERLINE_REGEX } from './block-structure.js';
 import {
   findCodeBlocks,
@@ -22,9 +22,8 @@ import { DEFINITION_DESTINATION, DEFINITION_LABEL } from './syntax.js';
  * Convert the fenced code blocks using tildes, like `~~~`, to ones using backticks, because Lexical
  * only supports the latter. The new fence is made longer than any backtick fence in the code, so
  * the code block isn’t closed early. Backticks can’t be used in the info string of a backtick
- * fence, so those after the language are replaced with a placeholder, which the code block
- * transformer turns back into backticks, exporting a tilde fence again; see `CODE`. Other backticks
- * are removed.
+ * fence, so they are replaced with a placeholder. Another one at the end of the line tells the code
+ * block transformer to export the tilde fence again; see `CODE`.
  * @param {string} value Markdown string to process.
  * @returns {string} Processed Markdown string.
  */
@@ -50,14 +49,14 @@ export const convertTildeFences = (value) => {
       );
 
       const backticks = '`'.repeat(longestFence + 1);
+      const { indent, fence, info } = /** @type {OpeningFence} */ (parseOpeningFence(lines[start]));
 
-      const { indent, info, language } = /** @type {OpeningFence} */ (
-        parseOpeningFence(lines[start])
-      );
-
-      // Unlike that of a tilde fence, the info string of a backtick fence can’t contain a backtick.
-      // The language can’t contain one either, so only the metadata after it is replaced
-      lines[start] = `${indent}${backticks}${info.replaceAll('`', language ? INFO_BACKTICK : '')}`;
+      lines[start] = [
+        indent,
+        backticks,
+        info.replaceAll('`', INFO_BACKTICK),
+        TILDE_PLACEHOLDER.repeat(fence.length),
+      ].join('');
 
       if (closed) {
         lines[end] = lines[end].replace(/^([ \t]*)~+[ \t]*$/, `$1${backticks}`);
@@ -98,7 +97,9 @@ export const restoreTildeFences = (lines) => {
       }
     });
 
-  return result.map((line) => line.replaceAll(INFO_BACKTICK, '`'));
+  return result.map((line) =>
+    line.replaceAll(INFO_BACKTICK, '`').replaceAll(TILDE_PLACEHOLDER, ''),
+  );
 };
 
 /**

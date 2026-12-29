@@ -14,7 +14,7 @@ import {
   $isEscapedCharNode,
   EscapedCharNode,
 } from './escaped-char-node.js';
-import { rawSyntaxState } from './raw-syntax-nodes.js';
+import { getRawSyntaxSource, rawSyntaxState } from './raw-syntax-nodes.js';
 
 /**
  * @import { EditorConfig, ElementNode, LexicalEditor, LexicalNode, TextFormatType } from 'lexical';
@@ -221,7 +221,8 @@ export const createSyntaxTransformer = (syntax) => ({
    * @returns {string | null} Markdown, or `null` for any other node.
    */
   export: (node, _exportChildren, exportFormat) =>
-    $isEscapedCharNode(node)
+    // The node can be pasted with any other text, which is left to be escaped
+    $isEscapedCharNode(node) && /^[!-/:-@[-`{-~]$/.test(node.getTextContent())
       ? // The formatting would escape the backslash, so it goes in after
         exportFormat(node, RAW_TEXT_PLACEHOLDER).replace(
           RAW_TEXT_PLACEHOLDER,
@@ -267,10 +268,13 @@ export const SYNTAX_TABLE_CELL = {
    * element, unused.
    * @param {(node: TextNode, textContent: string) => string} exportFormat Function to export a text
    * node with its format.
-   * @returns {string | null} Encoded source with its format, or `null` for any other node.
+   * @returns {string | null} Encoded source with its format, or `null` for any other node, like one
+   * that has been pasted with any other text, which is left to be escaped.
    */
   export: (node, _exportChildren, exportFormat) =>
-    $isSyntaxNode(node) ? exportFormat(node, encodeSyntax(node.getTextContent())) : null,
+    $isSyntaxNode(node) && getRawSyntaxSource(node) === node.getTextContent()
+      ? exportFormat(node, encodeSyntax(node.getTextContent()))
+      : null,
   // Never used to import Markdown or as a shortcut
   regExp: /(?!)/,
   type: 'text-match',

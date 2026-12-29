@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasUnsafeLink, isSafeDestination, isSafeLinkURL } from './link-safety.js';
+import { expectLinearTime } from '#lib/test-utils/complexity.js';
+import {
+  escapeAddedAttributes,
+  escapeAddedDefinition,
+  hasUnsafeLink,
+  isSafeDestination,
+  isSafeLinkURL,
+} from './link-safety.js';
 
 // eslint-disable-next-line no-script-url -- Testing that it’s rejected
 const SCRIPT_URL = 'javascript:alert(1)';
@@ -99,6 +106,34 @@ describe('hasUnsafeLink', () => {
       hasUnsafeLink(piece.repeat(50_000));
 
       expect(performance.now() - start).toBeLessThan(2000);
+    },
+  );
+});
+
+describe('escapeAddedDefinition', () => {
+  it.each([
+    ['[a]: javascript:b', 'c \\[a]: javascript:b', '[a]&#58; javascript:b'],
+    ['> - [a]: <javascript:b>', '', '> - [a]&#58; <javascript:b>'],
+    // The destination can be on the next line
+    ['[a]:', '', '[a]&#58;'],
+    ['[a]: javascript:b', '[c]: javascript:b', '[a]&#58; javascript:b'],
+    ['[a]: javascript:b', '[a]: javascript:c', '[a]: javascript:b'],
+    ['[a]: /b', '', '[a]: /b'],
+    ['a [b]: javascript:c', '', 'a [b]: javascript:c'],
+  ])('escapes one that was text: %j from %j', (text, source, expected) => {
+    expect(escapeAddedDefinition(text, source)).toBe(expected);
+  });
+});
+
+describe('escapeAddedAttributes', () => {
+  it.each(['onclick = ', 'onclick', 'href="a', 'href="&', "src='", 'data ='])(
+    'takes linear time on repeated %j',
+    (unit) => {
+      expectLinearTime(
+        (size) => `<a ${unit.repeat(size)}`,
+        (text) => escapeAddedAttributes(text, '<a>'),
+        2000,
+      );
     },
   );
 });

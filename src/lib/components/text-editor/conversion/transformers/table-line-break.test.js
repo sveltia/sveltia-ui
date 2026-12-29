@@ -400,10 +400,8 @@ describe('Line break in other table cells', () => {
           ['/j\\nk', null],
         ]),
       );
-      // A backslash in a link is escaped, like outside a table
-      expect(editor.read(() => exportMarkdown(enabledTransformers))).toBe(
-        table('[a](/b\\\\nc "d\\\\ne") [![f\\ng](/h\\ni)](/j\\\\nk)'),
-      );
+      // A link is written as it was, like outside a table
+      expect(editor.read(() => exportMarkdown(enabledTransformers))).toBe(markdown);
     },
   );
 

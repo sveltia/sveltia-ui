@@ -1,70 +1,44 @@
+import { $isCodeNode as isCodeNode } from '@lexical/code-core';
+import { $isLinkNode as isLinkNode } from '@lexical/link';
+import { $isListItemNode as isListItemNode, $isListNode as isListNode } from '@lexical/list';
 import {
   $isDecoratorNode as isDecoratorNode,
-  $isElementNode as isElementNode,
   $isLineBreakNode as isLineBreakNode,
   $isTextNode as isTextNode,
 } from 'lexical';
 
+import { isCodeBlockSource } from '../markdown/custom-syntax/source.js';
 import {
-  DELIMITER_ROW,
-  ATX_HEADING_MARKER,
-  AUTOLINK_REGEX,
   countBackslashesBefore,
+  getFirstChar,
+  getLastChar,
   isWordChar,
-  MARKER_END,
-  ORDERED_LIST_DELIMITER,
-  ORDERED_LIST_NUMBER,
-  SETEXT_UNDERLINE,
 } from '../markdown/syntax.js';
 import { RAW_TEXT_PLACEHOLDER } from '../placeholder-chars.js';
-import { getFormatExportNode } from './inline-code.js';
-import { getCachedResult, getCacheKey, getOrCacheResult } from './export-cache.js';
+import { markAttributeLists } from './attribute-list-marks.js';
+import { checkCodeInBlock } from './double-backticks.js';
+import { cacheResult, getCachedResult, getCacheKey } from './export-cache.js';
+import { markInlineCode } from './html-code.js';
+import { isFormerCode } from './indented-code-lines.js';
+import { getFormatExportNode, getParagraphLineBreaks, isSpaceText } from './inline-code.js';
+import {
+  ADDRESS_REGEX,
+  escapeKramdownTags,
+  escapeLessThan,
+  isInHtmlDocument,
+} from './less-than.js';
+import { escapeLineStart } from './line-start.js';
+import { getExtraIndent, getListColumn } from './list-column.js';
 import { getRawSyntax } from './raw-syntax.js';
-import { getImportedRawSyntax } from './raw-syntax-nodes.js';
+import { exportRawSyntax } from './raw-syntax-export.js';
+import { hasSpacedMarkers, unescapeSpacedMarkers } from './spaced-markers.js';
+import { hideCodePipes } from './table-pipes.js';
 
 /**
  * @import { TextMatchTransformer } from '@lexical/markdown';
  * @import { ElementNode, LexicalNode, TextNode } from 'lexical';
+ * @import { SpacedMarkerReaders } from './spaced-markers.js';
  */
-
-/**
- * Regular expression to match the block syntax at the start of a line that is escaped with a
- * backslash before its first character: an ATX heading, a bullet list item, a blockquote, a setext
- * heading underline or a thematic break. A `*` bullet is left out, as Lexical already escapes it. A
- * single `-` is a list item rather than a setext heading underline, which comes after it.
- */
-const BLOCK_SYNTAX_REGEX = new RegExp(
-  `^( {0,3})(${ATX_HEADING_MARKER}${MARKER_END}|[-+]${MARKER_END}|>|${SETEXT_UNDERLINE})`,
-);
-
-/**
- * Regular expression to match an ordered list item at the start of a line, whose number can’t be
- * escaped, unlike the delimiter after it.
- */
-const ORDERED_LIST_ITEM_REGEX = new RegExp(
-  `^( {0,3}${ORDERED_LIST_NUMBER})(${ORDERED_LIST_DELIMITER})${MARKER_END}`,
-);
-
-/**
- * Regular expression to match a line that would make a table header row of the line before it, to
- * be escaped like the block syntax.
- */
-const DELIMITER_ROW_REGEX = new RegExp(`^([ \\t]*)(?=[|:-])(${DELIMITER_ROW})`);
-
-/**
- * Escape the Markdown block syntax at the start of a line, so text that only looks like a heading,
- * a list item, a blockquote, a setext heading underline, a thematic break or the delimiter row of a
- * table stays text when the Markdown is read again. Lexical already escapes the inline syntax
- * characters, including `*`, `_`,
- * `` ` `` and `~`.
- * @param {string} text Exported Markdown of a line start.
- * @returns {string} Escaped Markdown.
- */
-export const escapeBlockSyntax = (text) =>
-  text
-    .replace(BLOCK_SYNTAX_REGEX, '$1\\$2')
-    .replace(ORDERED_LIST_ITEM_REGEX, '$1\\$2')
-    .replace(DELIMITER_ROW_REGEX, '$1\\$2');
 
 /**
  * Remove the backslashes Lexical adds before underscores and backslashes in text, where they’re not
@@ -198,20 +172,6 @@ const encodeLineBreaks = (markdown) =>
   markdown.replace(/[\n\r]/g, (char) => `&#${char.charCodeAt(0)};`);
 
 /**
- * Get the first character of the given text as a code point, so an emoji isn’t taken for a word
- * character, as half of its surrogate pair would be.
- * @param {string | undefined} text Text.
- * @returns {string | undefined} Character.
- */
-const getFirstChar = (text) => text?.match(/^./su)?.[0];
-/**
- * Get the last character of the given text as a code point; see `getFirstChar()`.
- * @param {string | undefined} text Text.
- * @returns {string | undefined} Character.
- */
-const getLastChar = (text) => text?.match(/.$/su)?.[0];
-
-/**
  * Check if the given text node is italic and the italic text it’s part of starts or ends within a
  * word, with a word character on both sides of a delimiter, like `b` in `a*b*c`. The italic text
  * then needs the `*` delimiter instead of `_`, which can’t be used within a word. Next to
@@ -255,7 +215,9 @@ const isItalicWithinWord = (node) => {
 
   return (
     (isWordChar(before) && isWordChar(getFirstChar(firstText))) ||
-    (isWordChar(after) && isWordChar(getLastChar(lastText)))
+    (isWordChar(after) && isWordChar(getLastChar(lastText))) ||
+    // A web address that ends with an underscore would be longer with the delimiter
+    (lastText.endsWith('_') && getRawSyntax(last) !== undefined)
   );
 };
 
@@ -268,157 +230,6 @@ const isItalicWithinWord = (node) => {
 const TIDIED_CHAR_REGEX = /[\\_&<[\]\n\r]/;
 
 /**
- * Check if the given text node is at the start of a line where block syntax can start: at the start
- * of a paragraph, a list item or a blockquote, or after a line break, but not in a link or other
- * inline element, in a code block, which is exported verbatim, or in a heading, whose content is
- * only parsed for inline syntax.
- * @param {TextNode} node Text node.
- * @returns {boolean} Result.
- */
-const isAtBlockSyntaxStart = (node) => {
-  const parent = node.getParent();
-  const previous = node.getPreviousSibling();
-
-  return (
-    !!parent &&
-    !parent.isInline() &&
-    !['code', 'heading'].includes(parent.getType()) &&
-    (!previous || isLineBreakNode(previous))
-  );
-};
-
-/**
- * Check if the given text could be a table delimiter row after nothing but whitespace on its line,
- * like a tab, which Lexical has as a node of its own.
- * @param {TextNode} node Text node.
- * @param {string} text Text of the node.
- * @returns {boolean} Result.
- */
-const isIndentedDelimiterRow = (node, text) => {
-  if (!DELIMITER_ROW_REGEX.test(text)) {
-    return false;
-  }
-
-  /** @type {LexicalNode} */
-  let first = node;
-  let previous = first.getPreviousSibling();
-
-  while (isTextNode(previous) && !previous.getFormat() && !previous.getTextContent().trim()) {
-    first = previous;
-    previous = first.getPreviousSibling();
-  }
-
-  return isAtBlockSyntaxStart(/** @type {TextNode} */ (first));
-};
-
-/**
- * Global version of `AUTOLINK_REGEX`.
- */
-const GLOBAL_AUTOLINK_REGEX = new RegExp(AUTOLINK_REGEX, 'g');
-
-/**
- * Check if the given node is raw syntax with a tag or other HTML, or a tag in MDX. An autolink
- * doesn’t count.
- * @param {LexicalNode} node Node.
- * @returns {boolean} Result.
- */
-const hasRawHtml = (node) =>
-  isTextNode(node) &&
-  /<[a-z!/?]/i.test((getImportedRawSyntax(node) ?? '').replace(GLOBAL_AUTOLINK_REGEX, ''));
-
-/**
- * Regular expression to match text that can be part of a web address or the like, which GitHub
- * Flavored Markdown turns into a link without any other syntax.
- * @see https://github.github.com/gfm/#autolinks-extension-
- */
-const ADDRESS_REGEX = /:\/\/|www\.|(?:mailto|xmpp):/i;
-
-/**
- * Get the text nodes and decorators in the given element.
- * @param {ElementNode} element Element.
- * @returns {LexicalNode[]} Nodes.
- */
-const getLeafNodes = (element) =>
-  element
-    .getChildren()
-    .filter((node) => !isLineBreakNode(node))
-    .flatMap((node) => (isElementNode(node) ? getLeafNodes(node) : node));
-
-/**
- * Check if a web address in the given text node, or in one before it, can run up to the given
- * offset, which is the case if there’s no whitespace in between.
- * @param {TextNode} node Text node.
- * @param {string} markdown Markdown exported from the node.
- * @param {number} offset Offset in the Markdown.
- * @returns {boolean} Result.
- */
-const isAfterAddress = (node, markdown, offset) => {
-  const block = node.getTopLevelElement();
-
-  const hasAddress =
-    !isElementNode(block) ||
-    getOrCacheResult(getCacheKey('address', block.getKey()), () => {
-      const leaves = getLeafNodes(block);
-
-      return (
-        // An editor component can have one as well
-        leaves.some((leaf) => !isTextNode(leaf)) ||
-        ADDRESS_REGEX.test(leaves.map((leaf) => leaf.getTextContent()).join(''))
-      );
-    });
-
-  if (!hasAddress) {
-    return false;
-  }
-
-  // A line break within a text node is exported as a character reference. A long run isn’t worth
-  // looking further into
-  const start = Math.max(0, offset - 2000);
-  const [run] = /** @type {RegExpMatchArray} */ (markdown.slice(start, offset).match(/[\S\n\r]*$/));
-  const previous = node.getPreviousSibling();
-
-  return (
-    ADDRESS_REGEX.test(run) ||
-    (run.length === offset - start && (start > 0 || (!!previous && !isLineBreakNode(previous))))
-  );
-};
-
-/**
- * Check if a backslash before a `<` in the given text node might not be read as an escape, which
- * would leave a tag. That’s the case after a web address, which takes in the backslash with GitHub
- * Flavored Markdown, and in an HTML block, where no Markdown is read. An HTML block can be in a
- * blockquote or a list item, and run over blank lines, so any raw HTML in the document counts.
- * @param {TextNode} node Text node.
- * @param {object} context Where the `<` is.
- * @param {string} context.markdown Markdown exported from the node.
- * @param {number} context.offset Offset of the `<` in the Markdown.
- * @param {boolean} context.hasHtml Whether the format has HTML blocks, unlike MDX.
- * @returns {boolean} Result.
- */
-const isBackslashUnsafe = (node, { markdown, offset, hasHtml }) => {
-  const root = node.getParents().at(-1);
-
-  return (
-    !root ||
-    (hasHtml && getOrCacheResult(getCacheKey('html'), () => getLeafNodes(root).some(hasRawHtml))) ||
-    isAfterAddress(node, markdown, offset)
-  );
-};
-
-/**
- * Escape a `<` in the given text node with a backslash, or with a character reference where a
- * backslash isn’t safe; see {@link isBackslashUnsafe}.
- * @param {TextNode} node Text node.
- * @param {object} context Where the `<` is.
- * @param {string} context.markdown Markdown exported from the node.
- * @param {number} context.offset Offset of the `<` in the Markdown.
- * @param {boolean} context.hasHtml Whether the format has HTML blocks, unlike MDX.
- * @returns {string} Escaped `<`.
- */
-export const escapeLessThan = (node, context) =>
-  isBackslashUnsafe(node, context) ? '&#60;' : '\\<';
-
-/**
  * Escape a web address at the end of the given text, right before inline code. GitHub Flavored
  * Markdown would take the opening backtick as part of the address, and read the code as Markdown,
  * where a tag or an expression would become active.
@@ -429,15 +240,58 @@ const escapeTrailingAddress = (markdown) =>
   markdown.replace(/(https?|ftp)(?=:\/\/[^\s<]*$)|(www)(?=\.[^\s<]*$)/gi, (match) => `${match}\\`);
 
 /**
- * Check if the given node is inline code with a tag or an expression, or a code span kept as text;
- * see `RAW_CODE_SPAN`.
- * @param {LexicalNode | null} node Node.
+ * Check if a web address at the end of the given node could cut inline code with a tag or an
+ * expression, or a code span kept as text; see `RAW_CODE_SPAN`. The code is right after the node,
+ * or after links or other text without whitespace, like bold text, which the address takes in too.
+ * If the code has neither, any other code in the block could be cut instead.
+ * @param {TextNode} node Text node.
  * @returns {boolean} Result.
  */
-const isActiveCode = (node) =>
-  isTextNode(node) &&
-  (node.hasFormat('code') || !!getRawSyntax(node)?.startsWith('`')) &&
-  /[<{]/.test(node.getTextContent());
+const isBeforeActiveCode = (node) => {
+  /** @type {string[]} */
+  const keys = [];
+  /** @type {boolean | undefined} */
+  let result;
+  let next = node.getNextSibling();
+
+  while (result === undefined) {
+    const key = next && getCacheKey('cut', next.getKey());
+
+    result = key ? getCachedResult(key) : false;
+
+    if (key && result === undefined) {
+      keys.push(key);
+
+      if (isTextNode(next)) {
+        const text = next.getTextContent();
+        const rawSyntax = getRawSyntax(next);
+
+        if (next.hasFormat('code')) {
+          result = checkCodeInBlock(node).isActive;
+        } else if (rawSyntax?.startsWith('`')) {
+          result = /[<{]/.test(text);
+        } else if (
+          // A line break within ordinary text is exported as a character reference
+          (rawSyntax === undefined ? /[^\S\n\r]/ : /\s/).test(text) ||
+          rawSyntax?.includes('<')
+        ) {
+          result = false;
+        }
+      } else if (!isLinkNode(next)) {
+        result = false;
+      }
+
+      next = /** @type {LexicalNode} */ (next).getNextSibling();
+    }
+  }
+
+  // The same goes for the nodes in between
+  keys.forEach((key) => {
+    cacheResult(key, result);
+  });
+
+  return result;
+};
 
 /**
  * Regular expression to match text that makes a link with a closing bracket before it, like `(b)`.
@@ -481,25 +335,204 @@ const isBeforeRawLink = (node) => {
 };
 
 /**
+ * Get the number of spaces missing before an indented line in a list item, whose content can start
+ * at another column than in the source. A tag that is closed on a later line in MDX can’t have a
+ * line that isn’t in the item.
+ * @param {TextNode} node Text node.
+ * @returns {number} Number of spaces, or `0` if the node isn’t at the start of such a line.
+ */
+const getMissingIndent = (node) => {
+  const parent = node.getParent();
+  const text = node.getTextContent();
+  const [{ length }] = /** @type {RegExpMatchArray} */ (text.match(/^ */));
+
+  return length &&
+    isListItemNode(parent) &&
+    isLineBreakNode(node.getPreviousSibling()) &&
+    // A code block is indented along with its fence; see `fitSyntaxSource()`
+    !(!text.trim() && isCodeBlockSource(node.getNextSibling()?.getTextContent() ?? ''))
+    ? Math.max(getListColumn(parent) - length, 0)
+    : 0;
+};
+
+/**
+ * Check if the given text node starts a paragraph right after a code block with a `:`. Kramdown can
+ * read a fenced code block of backticks as a paragraph with a code span, which would become the
+ * term of a definition list, where a tag in the code is a tag.
+ * @param {TextNode} node Text node.
+ * @returns {boolean} Result.
+ */
+const isDefinitionBelowCode = (node) => {
+  if (!/^[ \t]*:[ \t]/.test(node.getTextContent()) || node.getPreviousSibling()) {
+    return false;
+  }
+
+  const block = node.getParent()?.getPreviousSibling();
+
+  return isCodeNode(block) && block.getTextContent().includes('<');
+};
+
+/**
+ * Check if the given text node starts a bulleted list item with a check box, which would make it a
+ * task.
+ * @param {TextNode} node Text node.
+ * @returns {boolean} Result.
+ */
+const isTaskLikeItem = (node) => {
+  const item = node.getParent();
+  const list = item?.getParent();
+
+  return (
+    // The whitespace after the box can be in the next node, like formatted text
+    /^\[[ xX]\](?:\s|$)/.test(
+      `${node.getTextContent()}${node.getNextSibling()?.getTextContent() ?? ''}`,
+    ) &&
+    !node.getPreviousSibling() &&
+    isListItemNode(item) &&
+    isListNode(list) &&
+    list.getListType() === 'bullet'
+  );
+};
+
+/**
  * Check if the text of the given text node needs tidying up by the transformer below: it has a
  * character whose escape or reference is tidied up, or block syntax at the start of a line.
  * @param {TextNode} node Text node that isn’t inline code or raw syntax.
- * @param {(text: string) => boolean} needsEscape Function to check if the text needs any other
- * escape.
+ * @param {object} options Options; see {@link createSyntaxEscape}.
+ * @param {(text: string) => boolean} options.needsEscape Function to check if the text needs any
+ * other escape.
+ * @param {SpacedMarkerReaders | undefined} options.markerReaders What can read the markers.
+ * @param {boolean} options.hasHtml Whether the format has HTML blocks and indented code blocks.
+ * @param {boolean} options.hasTaskLists Whether the editor has task lists.
  * @returns {boolean} Result.
  */
-const needsTextTidyingUp = (node, needsEscape) => {
+const needsTextTidyingUp = (node, { needsEscape, markerReaders, hasHtml, hasTaskLists }) => {
   const text = node.getTextContent();
 
   return (
     TIDIED_CHAR_REGEX.test(text) ||
+    hasSpacedMarkers(node, markerReaders) ||
     isLinkResource(node) ||
     isBeforeRawLink(node) ||
-    (ADDRESS_REGEX.test(text) && isActiveCode(node.getNextSibling())) ||
+    (ADDRESS_REGEX.test(text) && isBeforeActiveCode(node)) ||
     needsEscape(text) ||
-    (isAtBlockSyntaxStart(node) && escapeBlockSyntax(text) !== text) ||
-    isIndentedDelimiterRow(node, text)
+    (!hasHtml && !!getMissingIndent(node)) ||
+    (hasHtml &&
+      (/\{(?=:|$)/.test(text) || (text.includes('`') && checkCodeInBlock(node).hasPipe))) ||
+    isDefinitionBelowCode(node) ||
+    (hasTaskLists && isTaskLikeItem(node)) ||
+    escapeLineStart(node, text, {
+      hasIndentedCode: hasHtml,
+      isFormerCode: isFormerCode(node),
+    }) !== text
   );
+};
+
+/**
+ * Export inline code, or leave it to Lexical unless it can be in an HTML block, or has Liquid code
+ * in a table cell.
+ * @param {TextNode} node Inline code.
+ * @param {(node: TextNode, textContent: string) => string} exportFormat Function to export a text
+ * node with its format.
+ * @param {boolean} hasHtml Whether the format has HTML blocks.
+ * @returns {string | null} Markdown, or `null` to leave the node to the other transformers.
+ */
+const exportInlineCode = (node, exportFormat, hasHtml) => {
+  const text = hideCodePipes(node);
+
+  return text !== node.getTextContent() || (hasHtml && text.includes('<') && isInHtmlDocument(node))
+    ? markInlineCode(node, exportFormat(node, text))
+    : null;
+};
+
+/**
+ * Tidy up and escape the Markdown of a text node that isn’t inline code or raw syntax.
+ * @param {TextNode} node Text node.
+ * @param {string} exported Markdown exported from the node with its format.
+ * @param {object} options Options; see {@link createSyntaxEscape}.
+ * @param {(node: TextNode, markdown: string) => string} options.escapeText Function to escape the
+ * Markdown further.
+ * @param {SpacedMarkerReaders | undefined} options.markerReaders What can read the markers.
+ * @param {boolean} options.hasHtml Whether the format has HTML blocks and indented code blocks.
+ * @param {boolean} options.hasTaskLists Whether the editor has task lists.
+ * @returns {string} Markdown.
+ */
+const escapeExportedText = (
+  node,
+  exported,
+  { escapeText, markerReaders, hasHtml, hasTaskLists },
+) => {
+  const parent = node.getParent();
+  const next = node.getNextSibling();
+  const isAtLineEnd = !next || isLineBreakNode(next);
+
+  let markdown = escapeNamedCharacterReferences(
+    unescapeCharacterReferences(
+      unescapeText(unescapeSpacedMarkers(node, exported, markerReaders)),
+      {
+        isInLink: !!parent?.isInline(),
+        isAtLineEnd,
+        /**
+         * Escape a `<` in the text.
+         * @param {string} text Markdown exported from the node.
+         * @param {number} offset Offset of the `<`.
+         * @returns {string} Escaped `<`.
+         */
+        escapeLessThan: (text, offset) => escapeLessThan(node, { markdown: text, offset, hasHtml }),
+      },
+    ),
+  );
+
+  // First, as a character that needs no escape before a line break can need one before a
+  // reference
+  markdown = escapeText(node, encodeLineBreaks(markdown));
+
+  if (!parent?.isInline()) {
+    // The next node is read on into unless the syntax of a format comes between them, or it’s
+    // raw syntax, which is the Markdown as written
+    markdown = escapeFootnoteBrackets(
+      markdown,
+      isTextNode(next) && next.getFormat() === node.getFormat() && getRawSyntax(next) === undefined
+        ? next.getTextContent()[0]
+        : undefined,
+    );
+  }
+
+  // After a formatted text, like `**Wow!**`, there’s a marker in between
+  if (markdown.endsWith('!') && isBeforeRawLink(node)) {
+    markdown = `${markdown.slice(0, -1)}\\!`;
+  }
+
+  if (hasHtml) {
+    markdown = escapeKramdownTags(node, markdown);
+
+    // Kramdown takes an escaped backtick for a delimiter when it looks for the cells of a table,
+    // so the code after it would be split at a pipe
+    if (markdown.includes('\\`') && checkCodeInBlock(node).hasPipe) {
+      markdown = markdown.replace(/\\[^]/g, (match) => (match === '\\`' ? '&#96;' : match));
+    }
+  }
+
+  if (isBeforeActiveCode(node)) {
+    markdown = escapeTrailingAddress(markdown);
+  }
+
+  if (markdown.startsWith('(') && isLinkResource(node)) {
+    markdown = `\\${markdown}`;
+  }
+
+  if (isDefinitionBelowCode(node) || (hasTaskLists && isTaskLikeItem(node))) {
+    markdown = `\\${markdown.trimStart()}`;
+  }
+
+  markdown = escapeLineStart(node, markdown, {
+    hasIndentedCode: hasHtml,
+    isFormerCode: isFormerCode(node),
+  });
+
+  return hasHtml
+    ? markAttributeLists(markdown)
+    : `${' '.repeat(getMissingIndent(node))}${markdown}`;
 };
 
 /**
@@ -519,7 +552,12 @@ const needsTextTidyingUp = (node, needsEscape) => {
  * Markdown of a text node further.
  * @param {(node: TextNode, rawSyntax: string) => string} [options.fitRawSyntax] Function to fit raw
  * syntax in the place it’s exported to.
- * @param {boolean} [options.hasHtml] Whether the format has HTML blocks, unlike MDX.
+ * @param {boolean} [options.hasHtml] Whether the format has HTML blocks and indented code blocks,
+ * unlike MDX.
+ * @param {boolean} [options.hasTaskLists] Whether the editor has task lists, so any other item that
+ * looks like a task isn’t one.
+ * @param {SpacedMarkerReaders} [options.markerReaders] What can read a `*`, `_` or `~` with a space
+ * on both sides, which is only escaped then; see `unescapeSpacedMarkers()`.
  * @returns {TextMatchTransformer} Transformer.
  */
 export const createSyntaxEscape = ({
@@ -527,6 +565,8 @@ export const createSyntaxEscape = ({
   escapeText = (_node, markdown) => markdown,
   fitRawSyntax = (_node, rawSyntax) => rawSyntax,
   hasHtml = true,
+  hasTaskLists = false,
+  markerReaders,
 } = {}) => ({
   dependencies: [],
   /**
@@ -539,12 +579,25 @@ export const createSyntaxEscape = ({
    * @returns {string | null} Markdown, or `null` to leave the node to the other transformers.
    */
   export: (node, _exportChildren, exportFormat) => {
-    if (!isTextNode(node) || node.hasFormat('code')) {
+    if (!isTextNode(node)) {
       return null;
+    }
+
+    if (node.hasFormat('code')) {
+      return exportInlineCode(node, exportFormat, hasHtml);
+    }
+
+    if (isSpaceText(node)) {
+      const [before, after] = getParagraphLineBreaks(node);
+
+      if (before || after) {
+        return `${before}${node.getTextContent()}${after}`;
+      }
     }
 
     const rawSyntax = getRawSyntax(node);
     const formatNode = getFormatExportNode(node);
+    const extraIndent = getExtraIndent(node);
     const useAsterisks = isItalicWithinWord(node);
 
     // Lexical exports the node with the rest of the line, so it can write the character next to a
@@ -557,7 +610,8 @@ export const createSyntaxEscape = ({
       rawSyntax === undefined &&
       formatNode === node &&
       !useAsterisks &&
-      !needsTextTidyingUp(node, needsEscape)
+      !extraIndent &&
+      !needsTextTidyingUp(node, { needsEscape, markerReaders, hasHtml, hasTaskLists })
     ) {
       return null;
     }
@@ -573,64 +627,18 @@ export const createSyntaxEscape = ({
       markdown = markdown.replace(/\\.|_/gs, (match) => (match === '_' ? '*' : match));
     }
 
-    if (rawSyntax !== undefined) {
-      return markdown.replace(RAW_TEXT_PLACEHOLDER, () => fitRawSyntax(node, rawSyntax));
+    if (extraIndent) {
+      // The placeholder of raw syntax has no indentation, so this only applies to other text
+      markdown = markdown.replace(new RegExp(`^ {${extraIndent}}`), '');
     }
 
-    const parent = node.getParent();
-    const next = node.getNextSibling();
-    const isAtLineEnd = !next || isLineBreakNode(next);
-
-    markdown = escapeNamedCharacterReferences(
-      unescapeCharacterReferences(unescapeText(markdown), {
-        isInLink: !!parent?.isInline(),
-        isAtLineEnd,
-        /**
-         * Escape a `<` in the text.
-         * @param {string} text Markdown exported from the node.
-         * @param {number} offset Offset of the `<`.
-         * @returns {string} Escaped `<`.
-         */
-        escapeLessThan: (text, offset) => escapeLessThan(node, { markdown: text, offset, hasHtml }),
-      }),
-    );
-
-    // First, as a character that needs no escape before a line break can need one before a
-    // reference
-    markdown = escapeText(node, encodeLineBreaks(markdown));
-
-    if (!parent?.isInline()) {
-      // The next node is read on into unless the syntax of a format comes between them, or it’s
-      // raw syntax, which is the Markdown as written
-      markdown = escapeFootnoteBrackets(
-        markdown,
-        isTextNode(next) &&
-          next.getFormat() === node.getFormat() &&
-          getRawSyntax(next) === undefined
-          ? next.getTextContent()[0]
-          : undefined,
+    if (rawSyntax !== undefined) {
+      return markdown.replace(RAW_TEXT_PLACEHOLDER, () =>
+        exportRawSyntax(node, rawSyntax, { fitRawSyntax, hasHtml }),
       );
     }
 
-    // After a formatted text, like `**Wow!**`, there’s a marker in between
-    if (markdown.endsWith('!') && isBeforeRawLink(node)) {
-      markdown = `${markdown.slice(0, -1)}\\!`;
-    }
-
-    if (isActiveCode(next)) {
-      markdown = escapeTrailingAddress(markdown);
-    }
-
-    if (markdown.startsWith('(') && isLinkResource(node)) {
-      markdown = `\\${markdown}`;
-    }
-
-    if (!isAtBlockSyntaxStart(node) && !isIndentedDelimiterRow(node, node.getTextContent())) {
-      return markdown;
-    }
-
-    // A formatted node starts with its own syntax, such as `**`, which is left as is
-    return escapeBlockSyntax(markdown);
+    return escapeExportedText(node, markdown, { escapeText, markerReaders, hasHtml, hasTaskLists });
   },
   // Never used to import Markdown or as a shortcut
   regExp: /(?!)/,

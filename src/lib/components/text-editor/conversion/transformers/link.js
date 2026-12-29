@@ -4,6 +4,7 @@ import {
   $getState as getState,
   $isLineBreakNode as isLineBreakNode,
   $isTextNode as isTextNode,
+  $setState as setState,
   createState,
   $isDecoratorNode as isDecoratorNode,
   TEXT_TYPE_TO_FORMAT,
@@ -19,7 +20,11 @@ import { findDestinationTokens, findSyntaxTokens } from '../markdown/custom-synt
 import { WHITESPACE_OR_PUNCTUATION_REGEX } from '../markdown/syntax.js';
 import { neutralizePlaceholderReferences } from '../placeholder-chars.js';
 import { getNodeFormat } from './component-format.js';
+import { isDefinitionStart } from './line-start.js';
+import { removeImportPlaceholders } from '../markdown/placeholders.js';
 import { $getEditorSyntax as getEditorSyntax } from './syntax-node.js';
+import { isImportingTrustedLinks } from './trusted-links.js';
+import { isTrustedRawSyntax, trustRawSyntax } from './trusted-raw-syntax.js';
 
 /**
  * @import { TextEditorSyntax } from '#lib/typedefs.js';
@@ -40,17 +45,59 @@ const FORMAT_DELIMITERS = {
 };
 
 /**
- * State of a link node holding its title if it was imported with line breaks written as such, so
- * they’re written the same way, rather than as character references.
+ * How the destination and the title of a link were written in the Markdown it was imported from.
+ * @typedef {object} LinkSource
+ * @property {string} url URL.
+ * @property {string} title Title, or an empty string.
+ * @property {string} source Destination and title, with the parentheses around them.
  */
-export const titleLineBreakState = createState('suiTitleLineBreaks', {
+
+/**
+ * State of a link node holding its {@link LinkSource} as JSON, so a link that hasn’t been changed
+ * is written the same way. It’s written as is, so like raw syntax, it’s only taken from an editor
+ * of the page.
+ */
+const linkSourceState = createState('suiLinkSource', {
   /**
    * Parse the state value.
    * @param {unknown} value Value.
-   * @returns {string} Title, or an empty string.
+   * @returns {string} JSON, or an empty string.
    */
-  parse: (value) => (typeof value === 'string' ? value : ''),
+  parse: (value) => (typeof value === 'string' && isTrustedRawSyntax(value, 'link') ? value : ''),
+  /**
+   * Remember a value written to JSON.
+   * @param {string} value Value.
+   * @returns {string} Value.
+   */
+  unparse: (value) => {
+    trustRawSyntax(value, 'link');
+
+    return value;
+  },
 });
+
+/**
+ * Remember how the destination and the title of a link were written.
+ * @param {LinkNode} link Link node with its final URL and title.
+ * @param {string} source Destination and title as written, with the parentheses around them.
+ */
+const setLinkSource = (link, source) => {
+  const value = { url: link.getURL(), title: link.getTitle() ?? '', source };
+
+  setState(link, linkSourceState, JSON.stringify(value));
+};
+
+/**
+ * Update how a link was written once the placeholders have been removed from its URL and title.
+ * @param {LinkNode} link Link node.
+ */
+export const updateLinkSource = (link) => {
+  const value = getState(link, linkSourceState);
+
+  if (value) {
+    setLinkSource(link, removeImportPlaceholders(JSON.parse(value).source));
+  }
+};
 
 /**
  * Regular expression to match a format delimiter at the start of a string.
@@ -321,33 +368,68 @@ const isInTableCell = (node) =>
   node.getParents().some((parent) => parent.getType() === 'tablecell');
 
 /**
- * Write the line breaks in the title of an exported link as they were imported, rather than as
- * character references. A title that has been changed since is left alone, as is one with syntax,
- * one with a line that could end the paragraph, which a reference in the Markdown can add, and a
- * link in a table cell or a heading, which are a single line.
- * @param {string} markdown Exported link.
- * @param {LinkNode} node Link node.
- * @returns {string} Link.
+ * Regular expression to match the destination of a link as it was written, after the parenthesis.
  */
-const restoreTitleLineBreaks = (markdown, node) => {
-  const title = node.getTitle();
+const SOURCE_DESTINATION_REGEX = /^\(\s*(?:<[^>\n]*>|\S*)/;
+
+/**
+ * Escape what starts HTML, a link or a code span in the destination and the title of a link as they
+ * were written, like {@link escapeTitle} does. A bracket is left alone unless it could start a link
+ * there. Kramdown doesn’t read a backslash in either, so other escapes are used.
+ * @param {string} source Destination and title, with the parentheses around them.
+ * @returns {string} Escaped destination and title.
+ */
+const escapeSource = (source) => {
+  const [destination] = /** @type {RegExpMatchArray} */ (source.match(SOURCE_DESTINATION_REGEX));
+  const chars = source.includes('](') ? '<`[' : '<`';
+
+  return [
+    destination.replace(/^\(\s*<|\\[^]|[<[`]/g, (match) =>
+      match.length > 1 || !chars.includes(match) ? match : encodeCharacter(match),
+    ),
+    source
+      .slice(destination.length)
+      .replace(/\\[^]|<(?=\S)|[[`]/g, (match) =>
+        match.length > 1 || !chars.includes(match) ? match : `&#${match.charCodeAt(0)};`,
+      ),
+  ].join('');
+};
+
+/**
+ * Get how the destination and the title of a link were written, if neither has been changed since.
+ * One with line breaks can’t be used in a table cell or a heading, which are a single line, or if
+ * one of the lines would end the paragraph. One with syntax is left to the functions below.
+ * @param {LinkNode} node Link node.
+ * @returns {string | undefined} Destination and title, with the parentheses around them.
+ */
+const getUnchangedSource = (node) => {
+  const value = getState(node, linkSourceState);
+
+  if (!value) {
+    return undefined;
+  }
+
+  const { url, title, source } = /** @type {LinkSource} */ (JSON.parse(value));
   const syntax = getLinkSyntax(getEditorSyntax());
 
   if (
-    !title ||
-    getState(node, titleLineBreakState) !== title ||
-    (syntax && findSyntaxTokens(title, syntax).tokens.length) ||
-    title
-      .split('\n')
-      .slice(1)
-      .some((line) => interruptsParagraph(line) || TABLE_DELIMITER_ROW_REGEX.test(line)) ||
-    isInTableCell(node) ||
-    node.getParents().some((parent) => parent.getType() === 'heading')
+    url !== node.getURL() ||
+    title !== (node.getTitle() ?? '') ||
+    (syntax &&
+      (findDestinationTokens(url, syntax).length ||
+        findSyntaxTokens(title, syntax).tokens.length)) ||
+    (source.includes('\n') &&
+      (isInTableCell(node) ||
+        node.getParents().some((parent) => parent.getType() === 'heading') ||
+        source
+          .split('\n')
+          .slice(1)
+          .some((line) => interruptsParagraph(line) || TABLE_DELIMITER_ROW_REGEX.test(line))))
   ) {
-    return markdown;
+    return undefined;
   }
 
-  return markdown.replace(EXPORTED_TITLE_REGEX, (exported) => exported.replaceAll('&#10;', '\n'));
+  return escapeSource(source);
 };
 
 /**
@@ -410,6 +492,16 @@ const restoreDestination = ([pointyUrl, rawUrl, ...titles]) => {
 };
 
 /**
+ * Check if an exported link would be a link reference definition in kramdown, which hides it: it
+ * starts a line, and its text has a `]` before a colon, even with a backslash. It doesn’t read MDX.
+ * @param {string} markdown Exported link.
+ * @param {LexicalNode} node Link node.
+ * @returns {boolean} Result.
+ */
+const isDefinitionLike = (markdown, node) =>
+  /^\[[^\n\]]+\]:/.test(markdown) && isDefinitionStart(node) && !isMdxSyntax(getEditorSyntax());
+
+/**
  * Link transformer that exports the formats of the whole link text outside the link, where they’re
  * imported from; see `getOuterFormats()`. The rest is Lexical’s.
  * @type {TextMatchTransformer}
@@ -444,15 +536,28 @@ export const LINK = {
       return stripped ? joinFormattedPieces(stripped.text, stripped.delimiters) : text;
     };
 
-    let markdown = isLinkNode(node) ? exportLinkWithSyntax(node, exportLinkChildren) : undefined;
+    const source = isLinkNode(node) && !isAutoLinkNode(node) ? getUnchangedSource(node) : undefined;
+
+    let markdown =
+      source === undefined
+        ? isLinkNode(node)
+          ? exportLinkWithSyntax(node, exportLinkChildren)
+          : undefined
+        : `[${exportLinkChildren(/** @type {LinkNode} */ (node))}]${source}`;
 
     if (markdown === undefined) {
       const exported = LEXICAL_LINK.export?.(node, exportLinkChildren, exportFormat);
 
       markdown =
-        exported && isLinkNode(node)
-          ? restoreTitleLineBreaks(restoreTitle(exported, node), node)
-          : (exported ?? undefined);
+        exported && isLinkNode(node) ? restoreTitle(exported, node) : (exported ?? undefined);
+    }
+
+    if (markdown && !delimiters && isDefinitionLike(markdown, node)) {
+      // Another `]` with a colon can come next. One after an even number of backslashes isn’t
+      // escaped
+      markdown = markdown.replace(/^\[[^\n\]]+\]:(?:[^\n\]]*\]:)*/, (match) =>
+        match.replace(/\\[^]|\]/g, (char) => (char.endsWith(']') ? '&#93;' : char)),
+      );
     }
 
     return markdown && delimiters
@@ -473,11 +578,19 @@ export const LINK = {
       destination.map((part) => part && neutralizePlaceholderReferences(part)),
     );
 
-    return LEXICAL_LINK.replace?.(
+    const linkTextNode = LEXICAL_LINK.replace?.(
       node,
       /** @type {RegExpMatchArray} */ (
         Object.assign([text, linkText, ...parts], { index: match.index, input: match.input })
       ),
     );
+
+    const link = linkTextNode?.getParent();
+
+    if (isImportingTrustedLinks() && isLinkNode(link)) {
+      setLinkSource(link, neutralizePlaceholderReferences(text.slice(linkText.length + 2)));
+    }
+
+    return linkTextNode;
   },
 };

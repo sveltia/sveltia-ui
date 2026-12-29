@@ -196,7 +196,7 @@ describe('initEditor', () => {
       enabledButtons: ['link', 'bulleted-list', 'numbered-list'],
     });
 
-    expect(editorState._commands).toHaveLength(10);
+    expect(editorState._commands).toHaveLength(14);
     dispose();
   });
 
@@ -278,7 +278,7 @@ describe('initEditor', () => {
       enabledButtons: ['link', 'bulleted-list', 'numbered-list'],
     });
 
-    expect(editorState._commands).toHaveLength(10);
+    expect(editorState._commands).toHaveLength(14);
     expect(editorState._updateListeners).toHaveLength(1);
     expect(editorState._rootListeners).toHaveLength(1);
 
@@ -330,7 +330,7 @@ describe('initEditor', () => {
       enabledButtons: ['link', 'bulleted-list', 'numbered-list'],
     });
 
-    expect(editorState._commands).toHaveLength(10);
+    expect(editorState._commands).toHaveLength(14);
     dispose();
   });
 

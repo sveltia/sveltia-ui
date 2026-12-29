@@ -9,13 +9,21 @@ import { $isLineBreakNode as isLineBreakNode } from 'lexical';
  */
 
 /**
+ * Number of nodes to look back at on a line where a long run of them isn’t worth looking further
+ * into, so the time it takes to export the line stays linear.
+ */
+export const MAX_LINE_NODES = 100;
+
+/**
  * Get the siblings before the given node on the same line, nearest first.
  * @param {LexicalNode} node Node.
- * @param {(sibling: LexicalNode) => boolean} [isLast] Function to check if a sibling is the last
- * one to get, so a caller can stop early on a long line.
+ * @param {object} [options] Options for a caller to stop early on a long line.
+ * @param {(sibling: LexicalNode) => boolean} [options.isLast] Function to check if a sibling is the
+ * last one to get.
+ * @param {number} [options.limit] Number of siblings to get at most.
  * @returns {LexicalNode[]} Siblings.
  */
-export const getNodesBeforeOnLine = (node, isLast = () => false) => {
+export const getNodesBeforeOnLine = (node, { isLast = () => false, limit = Infinity } = {}) => {
   /** @type {LexicalNode[]} */
   const siblings = [];
   let previous = node.getPreviousSibling();
@@ -23,7 +31,7 @@ export const getNodesBeforeOnLine = (node, isLast = () => false) => {
   while (previous && !isLineBreakNode(previous)) {
     siblings.push(previous);
 
-    if (isLast(previous)) {
+    if (siblings.length === limit || isLast(previous)) {
       break;
     }
 

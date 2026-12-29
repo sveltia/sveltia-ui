@@ -122,6 +122,35 @@ const getCodeSpanLength = (text, index, { isInHeading, isInTable }) => {
 };
 
 /**
+ * Last line looked at, as the ones after a `$` are read again for each `$` in it.
+ * @type {{ text: string, start: number, isInHeading: boolean, isInTable: boolean } | undefined}
+ */
+let lastLine;
+
+/**
+ * Check if the line at the given index is a heading or a table row.
+ * @param {string} text Text.
+ * @param {number} index Index.
+ * @returns {{ isInHeading: boolean, isInTable: boolean }} Result.
+ */
+const getLineBlock = (text, index) => {
+  const start = text.lastIndexOf('\n', index - 1) + 1;
+
+  if (lastLine?.start !== start || lastLine.text !== text) {
+    const line = getLineRest(text, start);
+
+    lastLine = {
+      text,
+      start,
+      isInHeading: HEADING_LINE_REGEX.test(line),
+      isInTable: TABLE_ROW_REGEX.test(line.replace(/^(?:[ \t]*>)*[ \t]*/, '')),
+    };
+  }
+
+  return lastLine;
+};
+
+/**
  * Find the next delimiter that isn’t escaped.
  * @param {string} text Text.
  * @param {number} from Index to start at.
@@ -132,9 +161,19 @@ const getCodeSpanLength = (text, index, { isInHeading, isInTable }) => {
  * @returns {number} Index, or `-1` if there is none.
  */
 const findDelimiter = (text, from, delimiter, { isWithinParagraph }) => {
-  const line = getLineStart(text, from) + getLineRest(text, from);
-  const isInTable = TABLE_ROW_REGEX.test(line.replace(/^(?:[ \t]*>)*[ \t]*/, ''));
-  const isInHeading = HEADING_LINE_REGEX.test(line);
+  /** @type {{ isInHeading: boolean, isInTable: boolean } | undefined} */
+  let block;
+
+  /**
+   * Get the block the search starts in, which is only looked at if it matters, as the line can be
+   * long.
+   * @returns {{ isInHeading: boolean, isInTable: boolean }} Block.
+   */
+  const getBlock = () => {
+    block ??= getLineBlock(text, from);
+
+    return block;
+  };
 
   for (let index = from; index < text.length; index += 1) {
     const char = text[index];
@@ -151,13 +190,17 @@ const findDelimiter = (text, from, delimiter, { isWithinParagraph }) => {
       index += text[index + 1] === '\n' ? 0 : 1;
     } else if (isWithinParagraph && char === '`') {
       // A `$` in code isn’t a delimiter
-      index += getCodeSpanLength(text, index, { isInHeading, isInTable }) - 1;
+      index += getCodeSpanLength(text, index, getBlock()) - 1;
     } else if (text.startsWith(delimiter, index)) {
       return index;
-    } else if (isWithinParagraph && char === '|' && isInTable) {
+    } else if (isWithinParagraph && char === '|' && getBlock().isInTable) {
       return -1;
     } else if (isWithinParagraph && char === '\n') {
-      if (isInHeading || isInTable || isBlockStart(getLineRest(text, index + 1))) {
+      if (
+        getBlock().isInHeading ||
+        getBlock().isInTable ||
+        isBlockStart(getLineRest(text, index + 1))
+      ) {
         return -1;
       }
     }
@@ -213,16 +256,36 @@ const getInlineEnd = (text, start) => {
 };
 
 /**
+ * Last tags looked at in the last two texts, as a text is read from its start, with and without
+ * what follows it: where the text has been searched up to, and the start and end of the last tag.
+ * @type {{ text: string, searched: number, start: number, end: number }[]}
+ */
+let lastTags = [];
+
+/**
  * Check if the given index is within an HTML tag or comment, like a `$` in an attribute value.
  * @param {string} text Text.
  * @param {number} index Index.
  * @returns {boolean} Result.
  */
 const isWithinTag = (text, index) => {
-  const tagStart = text.lastIndexOf('<', index);
-  const [tag] = (tagStart < 0 ? null : matchAt(HTML_TAG_REGEX, text, tagStart)) ?? [''];
+  let last = lastTags.find((tag) => tag.text === text);
 
-  return tagStart + tag.length > index;
+  if (!last || last.searched > index + 1) {
+    last = { text, searched: 0, start: -1, end: 0 };
+  }
+
+  const offset = text.slice(last.searched, index + 1).lastIndexOf('<');
+
+  if (offset !== -1) {
+    last.start = last.searched + offset;
+    last.end = last.start + (matchAt(HTML_TAG_REGEX, text, last.start)?.[0].length ?? 0);
+  }
+
+  last.searched = index + 1;
+  lastTags = [last, ...lastTags.filter((tag) => tag.text !== text)].slice(0, 2);
+
+  return last.end > index;
 };
 
 /**

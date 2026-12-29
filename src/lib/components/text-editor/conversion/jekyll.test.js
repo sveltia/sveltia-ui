@@ -422,14 +422,18 @@ describe('editing Jekyll syntax', () => {
   });
 
   it.each([
-    ['*[A]: <b>x</b>', '[A\\]: <b>x</b>', undefined],
+    ['*[A]: <b>x</b>', '\\[A\\]: <b>x</b>', undefined],
     [
       '*[A]: a_ <b>x_</b> &copy; &#169; \\* <https://b.c> y',
-      '[A\\]: a\\_ <b>x_</b> &copy; &#169; \\* <https://b.c> y',
-      '[A\\]: a\\_ <b>x\\_</b> &copy; © \\* <https://b.c> y',
+      '\\[A\\]: a\\_ <b>x_</b> &copy; &#169; \\* <https://b.c> y',
+      '\\[A\\]: a\\_ <b>x\\_</b> &copy; © * <https://b.c> y',
     ],
-    ['*[A]: `<b>` \\<i> <br><br>', '[A\\]: `<b>` \\<i> <br><br>', '[A\\]: `<b>` &#60;i> <br><br>'],
-    ['*[A]: b <!-- *c* -->  \nd', '[A\\]: b <!-- *c* -->  \nd', undefined],
+    [
+      '*[A]: `<b>` \\<i> <br><br>',
+      '\\[A\\]: `<b>` \\<i> <br><br>',
+      '\\[A\\]: `<b>` &#60;i> <br><br>',
+    ],
+    ['*[A]: b <!-- *c* -->  \nd', '\\[A\\]: b <!-- *c* -->  \nd', undefined],
   ])('keeps the HTML in a line that is no longer one: %j', async (markdown, expected, reloaded) => {
     const { editor, read } = await open(markdown);
 
@@ -470,7 +474,7 @@ describe('editing Jekyll syntax', () => {
       { discrete: true },
     );
 
-    expect(read()).toBe('[A\\]: a <b>x</b> y \\*c\\* &#60;i>');
+    expect(read()).toBe('\\[A\\]: a <b>x</b> y \\*c\\* &#60;i>');
   });
 
   it('escapes a definition that an asterisk after a tag would turn into italics', async () => {
@@ -532,7 +536,7 @@ describe('editing Jekyll syntax', () => {
   it.each([
     ['*[A]: b <br># c', '*[A]: b <br>\n\n\\# c'],
     ['*[A]: b <br>- c', '*[A]: b <br>\n\n\\- c'],
-    ['*[A]: b <br>[B]: /c', '*[A]: b <br>\n\n[B\\]: /c'],
+    ['*[A]: b <br>[B]: /c', '*[A]: b <br>\n\n\\[B\\]: /c'],
   ])('escapes text split off an abbreviation definition: %j', async (markdown, expected) => {
     expect(await edit(markdown, 0, 0, undefined)).toBe(expected);
   });
@@ -556,7 +560,7 @@ describe('editing Jekyll syntax', () => {
   });
 
   it.each([
-    ['*[A]: b', '[\\*[A]: b](/u)'],
+    ['*[A]: b', '[\\*[A&#93;: b](/u)'],
     ['[a]({% x_ y %})', '[\\[a\\]({% x\\_ y %})](/u)'],
     ['![a]({% x_ y %})', '[![a]({% x_ y %})](/u)'],
   ])('escapes a link or a definition in a link, but not an image: %j', async (text, expected) => {
@@ -574,7 +578,7 @@ describe('editing Jekyll syntax', () => {
   });
 
   it('escapes a line that is no longer an abbreviation definition', async () => {
-    expect(await edit('*[A]: b', 0, 1, '')).toBe('[A\\]: b');
+    expect(await edit('*[A]: b', 0, 1, '')).toBe('\\[A\\]: b');
     expect(await edit('*[A]: b', 0, 0, 'x ')).toBe('x \\*[A]: b');
     expect(await edit('*[A]: b', 7, 7, '*')).toBe('\\*[A]: b\\*');
     expect(await edit('*[A]: b # c', 8, 8, undefined)).toBe('*[A]: b \n\n\\# c');

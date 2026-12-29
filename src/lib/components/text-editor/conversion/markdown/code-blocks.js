@@ -2,6 +2,8 @@
  * Helpers to process a Markdown string outside its fenced code blocks, which are left untouched.
  */
 
+import { CODE_LINE_PLACEHOLDER, TILDE_PLACEHOLDER } from '../placeholder-chars.js';
+import { getColumn, getIndent } from './columns.js';
 import { LIST_MARKER } from './syntax.js';
 
 /**
@@ -10,7 +12,8 @@ import { LIST_MARKER } from './syntax.js';
  * @property {number} end Index of the line with the closing fence, or of the last line of the code
  * block if it is not closed, in which case it runs to the end of the document, or to the end of the
  * list item it starts in.
- * @property {string} fence Opening fence, made of three or more backticks or tildes.
+ * @property {string} fence Opening fence, made of three or more backticks or tildes, or an empty
+ * string for the lines of an indented code block marked with `markIndentedCode()`.
  * @property {boolean} closed Whether the code block has a closing fence.
  */
 
@@ -24,6 +27,24 @@ const LINE_FENCE_REGEX = new RegExp(
 );
 
 /**
+ * Regular expression to match the start of a line, capturing the whitespace and the markers of list
+ * items with the whitespace after them.
+ */
+const ITEM_START_REGEX = new RegExp(`^([ \\t]*)((?:${LIST_MARKER}[ \\t]+)*)`);
+/**
+ * Regular expression to match a line with nothing but the marker of a list item and whitespace.
+ */
+const EMPTY_ITEM_REGEX = new RegExp(`^[ \\t]*${LIST_MARKER}[ \\t]+$`);
+
+/**
+ * Regular expression to match a line of an indented code block, which can be in a blockquote, and
+ * those in list items.
+ */
+const INDENTED_CODE_LINE_REGEX = new RegExp(
+  `^(?:[ \\t]*(?:${LIST_MARKER}[ \\t]+)*(?:>[ \\t]*)+)?${CODE_LINE_PLACEHOLDER}`,
+);
+
+/**
  * Find the fenced code blocks in the lines of a Markdown string, including those starting right
  * after the marker of a list item, like `- ~~~`, whose closing fence is indented to the content
  * of the item.
@@ -33,54 +54,116 @@ const LINE_FENCE_REGEX = new RegExp(
 export const findCodeBlocks = (lines) => {
   /** @type {CodeBlock[]} */
   const blocks = [];
-  /** @type {Omit<CodeBlock, 'end' | 'closed'> | undefined} */
-  let openBlock;
   /**
-   * Indentation of the content of the list item the open code block starts in, if any.
-   * @type {number | undefined}
+   * Columns the content of the list items above the current line starts at.
+   * @type {number[]}
    */
-  let contentIndent;
+  const itemColumns = [];
+  /**
+   * Length of the shortest fence known to be never closed, by the character and the last column
+   * the closing fence can start at.
+   * @type {Map<string, number>}
+   */
+  const unclosedLengths = new Map();
 
-  lines.forEach((line, index) => {
-    // Like Lexical’s `CODE_START_REGEX`, allow an indented fence, and also one after the marker of
-    // a list item
-    const [, prefix = '', fence] = line.match(LINE_FENCE_REGEX) ?? [];
+  /**
+   * Keep track of the list items a line is in.
+   * @param {string} line Line that isn’t blank.
+   */
+  const readItems = (line) => {
+    const [, space, markers] = /** @type {RegExpMatchArray} */ (line.match(ITEM_START_REGEX));
+    const column = getColumn(space);
 
-    // A code block in a list item ends with the item, at a line indented less than its content
-    if (
-      openBlock &&
-      contentIndent !== undefined &&
-      line.trim() &&
-      /** @type {RegExpMatchArray} */ (line.match(/^[ \t]*/))[0].length < contentIndent
-    ) {
-      blocks.push({ ...openBlock, end: index - 1, closed: false });
-      openBlock = undefined;
+    while (itemColumns.length && itemColumns[itemColumns.length - 1] > column) {
+      itemColumns.pop();
     }
 
-    if (!openBlock) {
-      if (fence) {
-        openBlock = { start: index, fence };
-        contentIndent = prefix.trim() ? prefix.length : undefined;
-      }
-
-      return;
+    if (markers) {
+      itemColumns.push(getColumn(markers, column));
     }
+  };
 
+  /**
+   * Find the last line of a code block.
+   * @param {number} start Index of the line with the opening fence.
+   * @param {string} prefix What’s before the fence.
+   * @param {string} fence Opening fence.
+   * @returns {Pick<CodeBlock, 'end' | 'closed'>} Last line.
+   */
+  const findEnd = (start, prefix, fence) => {
+    const [char] = fence;
+    // Indentation of the content of the list item the code block starts in, if any
+    const contentIndent = prefix.trim() ? prefix.length : undefined;
+    const closingColumn = Math.max((itemColumns.at(-1) ?? 0) + 3, getColumn(prefix));
+    const key = `${char}${closingColumn}`;
+    const unclosedLength = unclosedLengths.get(key) ?? Infinity;
+    const isUnclosed = fence.length >= unclosedLength;
     // Like Lexical’s `CODE_END_REGEX`, a code block is only closed by a bare fence of the same
     // character that is at least as long as the opening one, so a shorter fence within the block,
-    // like ```` ``` ```` within ```` ```` ````, is part of the code
-    if (
-      fence?.[0] === openBlock.fence[0] &&
-      fence.length >= openBlock.fence.length &&
-      !line.trim().slice(fence.length)
-    ) {
-      blocks.push({ ...openBlock, end: index, closed: true });
-      openBlock = undefined;
-    }
-  });
+    // like ```` ``` ```` within ```` ```` ````, is part of the code. Unlike with
+    // Lexical’s, so is a fence indented by 4 or more columns from what the code block is in, unless
+    // the opening fence is indented as much
+    const closingRegex = new RegExp(`^[ \\t]*${char}{${fence.length},}[ \\t]*$`);
 
-  if (openBlock) {
-    blocks.push({ ...openBlock, end: lines.length - 1, closed: false });
+    if (!isUnclosed || contentIndent !== undefined) {
+      for (let index = start + 1; index < lines.length; index += 1) {
+        const line = lines[index];
+
+        // A code block in a list item ends with the item, at a line indented less than its content
+        if (
+          contentIndent !== undefined &&
+          /[^ \t]/.test(line) &&
+          /** @type {RegExpMatchArray} */ (line.match(/^[ \t]*/))[0].length < contentIndent
+        ) {
+          return { end: index - 1, closed: false };
+        }
+
+        if (closingRegex.test(line) && getIndent(line) <= closingColumn) {
+          return { end: index, closed: true };
+        }
+      }
+
+      unclosedLengths.set(key, fence.length);
+    }
+
+    // One on a line of its own can have less indentation, unless it’s not closed
+    const itemColumn = itemColumns.at(-1) ?? 0;
+    let end = itemColumn ? start + 1 : lines.length;
+
+    while (
+      end < lines.length &&
+      (!/[^ \t]/.test(lines[end]) || getIndent(lines[end]) >= itemColumn)
+    ) {
+      end += 1;
+    }
+
+    return { end: end - 1, closed: false };
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+
+    if (/[^ \t]/.test(line)) {
+      readItems(line);
+    } else if (EMPTY_ITEM_REGEX.test(lines[index - 1] ?? '')) {
+      // An item can’t start with a blank line
+      itemColumns.pop();
+    }
+
+    if (INDENTED_CODE_LINE_REGEX.test(line)) {
+      blocks.push({ start: index, end: index, fence: '', closed: false });
+    } else {
+      // Like Lexical’s `CODE_START_REGEX`, allow an indented fence, and also one after the marker
+      // of a list item
+      const [, prefix = '', fence] = line.match(LINE_FENCE_REGEX) ?? [];
+
+      if (fence) {
+        const block = { start: index, fence, ...findEnd(index, prefix, fence) };
+
+        blocks.push(block);
+        index = block.end;
+      }
+    }
   }
 
   return blocks;
@@ -171,7 +254,9 @@ export const splitLines = (value) => {
  * around it.
  * @property {string | undefined} language Leading word of the info string, if any.
  * @property {string} meta Rest of the info string after the language, if any, trimmed. Empty
- * without a language, as the info string is then part of the code.
+ * without a language.
+ * @property {number} tildeCount Number of tildes the fence was made of before it was converted to
+ * one of backticks, or `0` if it wasn’t; see `convertTildeFences()`.
  * @property {RegExpMatchArray} match Match of the fence, the info string up to the end of the
  * language and the whitespace after it, which Lexical’s `CODE` transformer takes as `startMatch`:
  * the indented fence is the first group, and the language the second.
@@ -187,14 +272,14 @@ const OPENING_FENCE_REGEX = /^([ \t]*(?:`{3,}|~{3,}))[ \t]*([\w-][^\s`]*)?[ \t]*
  * Parse the opening fence of a code block and its info string. Like Lexical, the language is the
  * leading word of the info string, and the rest is metadata. Unlike Lexical’s, the word runs to the
  * next whitespace or backtick, so a language with symbols, like `c#` or `c++`, isn’t cut off. Like
- * Lexical’s, it must start with a word character; otherwise, like `{.js}`, the text is part of the
- * code.
- * @param {string} line Line.
+ * Lexical’s, it must start with a word character, unlike `{.js}`.
+ * @param {string} source Line.
  * @returns {OpeningFence | undefined} Opening fence, or `undefined` if the line doesn’t start with
  * one, including a backtick fence followed by a backtick, which can’t be in its info string.
  * @see https://spec.commonmark.org/0.31.2/#fenced-code-blocks
  */
-export const parseOpeningFence = (line) => {
+export const parseOpeningFence = (source) => {
+  const line = source.replaceAll(TILDE_PLACEHOLDER, '');
   const match = line.match(OPENING_FENCE_REGEX);
 
   if (!match) {
@@ -215,6 +300,7 @@ export const parseOpeningFence = (line) => {
     info,
     language,
     meta: language ? line.slice(prefix.length).trim() : '',
+    tildeCount: source.length - line.length,
     match,
   };
 };

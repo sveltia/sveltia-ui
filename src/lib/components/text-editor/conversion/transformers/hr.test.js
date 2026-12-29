@@ -9,7 +9,6 @@ vi.mock('@lexical/extension', () => {
   const mockHRNode = {
     __type: 'horizontalrule',
     selectNext: vi.fn(),
-    isAttached: vi.fn(() => true),
   };
 
   return {
@@ -63,7 +62,10 @@ describe('HR transformer', () => {
   });
 
   it('export should return "***" for an HR node', () => {
-    const hrNode = { __type: 'horizontalrule' };
+    const hrNode = {
+      __type: 'horizontalrule',
+      getLatest: vi.fn(() => ({ __state: undefined })),
+    };
 
     expect(HR.export(/** @type {any} */ (hrNode), () => '')).toBe('***');
   });
@@ -106,7 +108,7 @@ describe('HR transformer', () => {
     expect(parentNode.replace).not.toHaveBeenCalled();
   });
 
-  it('replace should select after the rule only when it is attached', () => {
+  it('replace should select after the rule only when it is typed', () => {
     const line = /** @type {any} */ (createHorizontalRuleNode());
 
     const parentNode = {
@@ -115,11 +117,10 @@ describe('HR transformer', () => {
       getNextSibling: vi.fn().mockReturnValue(null),
     };
 
-    HR.replace(/** @type {any} */ (parentNode), [], /** @type {any} */ (['---']), true);
+    HR.replace(/** @type {any} */ (parentNode), [], /** @type {any} */ (['---']), false);
     expect(line.selectNext).toHaveBeenCalledOnce();
 
-    // A pasted rule is created in a detached container
-    line.isAttached.mockReturnValueOnce(false);
+    // One that is imported leaves the selection alone
     HR.replace(/** @type {any} */ (parentNode), [], /** @type {any} */ (['---']), true);
     expect(line.selectNext).toHaveBeenCalledOnce();
   });

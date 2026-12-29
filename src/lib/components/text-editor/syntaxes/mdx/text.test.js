@@ -9,7 +9,7 @@ describe('escapeText() and unescapeText()', () => {
     ['a *b*', 'a *b*'],
     ['{a} <b> \\c', '\\{a\\} \\<b> \\\\c'],
     ['export it', '&#101;xport it'],
-    ['a\n\nimport b\nexport c', 'a\n\n&#105;mport b\nexport c'],
+    ['a\n\nimport b\nexport c', 'a\n\n&#105;mport b\n&#101;xport c'],
     ['exports, important', 'exports, important'],
     ['```\n{a}\n```', '\\`\\`\\`\n\\{a\\}\n\\`\\`\\`'],
     ['a ```\nb\n```', 'a \\`\\`\\`\nb\n\\`\\`\\`'],
@@ -30,5 +30,7 @@ describe('escapeText() and unescapeText()', () => {
 
   it('leaves a statement alone in a paragraph', () => {
     expect(escapeText('export {a}', { inline: true })).toBe('export \\{a\\}');
+    // The first line can make a heading of it
+    expect(escapeText('a\n===\nexport b', { inline: true })).toBe('a\n===\n&#101;xport b');
   });
 });

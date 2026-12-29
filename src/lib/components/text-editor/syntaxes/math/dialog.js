@@ -5,6 +5,7 @@
 import {
   $getNodeByKey as getNodeByKey,
   $getNearestNodeFromDOMNode as getNearestNodeFromDOMNode,
+  $createTextNode as createTextNode,
   $getSelection as getSelection,
   $insertNodes as insertNodes,
   $isRangeSelection as isRangeSelection,
@@ -24,15 +25,17 @@ import { $giveOwnLines as giveOwnLines } from './editing.js';
 import {
   addLineBreaks,
   getRawContext,
+  isUnsafeMath,
   joinLines,
   keepIndent,
+  separateLessThan,
   unwrapSource,
   wrapSource,
 } from './source.js';
 import { isMathSource } from './token.js';
 
 /**
- * @import { LexicalNode } from 'lexical';
+ * @import { LexicalNode, TextNode } from 'lexical';
  * @import { TextEditorStore } from '#lib/typedefs.js';
  * @import { NormalizedEditorConfig } from '../../config.js';
  */
@@ -73,17 +76,25 @@ const $isInSingleLineBlock = (node) =>
   node.getParents().some((parent) => ['heading', 'tablecell'].includes(parent.getType()));
 
 /**
+ * Create a node for an equation. One that isn’t safe to save as is becomes text, which is escaped.
+ * @param {string} source Source.
+ * @returns {TextNode} Node.
+ */
+const $createMathNode = (source) =>
+  isUnsafeMath(source) ? createTextNode(source) : createSyntaxNode(source);
+
+/**
  * Insert a new equation at the selection.
  * @param {string} source Source.
  * @param {boolean} isSingleLineEditor Whether the editor can only have one line.
  */
 const $insertMath = (source, isSingleLineEditor) => {
-  const node = createSyntaxNode(source);
+  const node = $createMathNode(source);
 
   insertNodes([node]);
 
   if (isSingleLineEditor || $isInSingleLineBlock(node)) {
-    const joined = createSyntaxNode(joinLines(source));
+    const joined = $createMathNode(joinLines(source));
 
     node.replace(joined);
     joined.select(joined.getTextContentSize(), joined.getTextContentSize());
@@ -116,7 +127,7 @@ const $replaceMath = (key, source, isSingleLineEditor) => {
 
   const oldSource = node.getTextContent();
 
-  const newNode = createSyntaxNode(
+  const newNode = $createMathNode(
     isSingleLineEditor || $isInSingleLineBlock(node)
       ? joinLines(source)
       : keepIndent(source, oldSource),
@@ -188,10 +199,10 @@ const editRichMath = async (editorStore, nodeKey) => {
   editor.update(
     () => {
       if (key) {
-        $replaceMath(key, result, isSingleLineEditor);
+        $replaceMath(key, separateLessThan(result), isSingleLineEditor);
       } else {
         $restoreLastSelection(editorStore, editor);
-        $insertMath(result, isSingleLineEditor);
+        $insertMath(separateLessThan(result), isSingleLineEditor);
       }
     },
     { discrete: true },

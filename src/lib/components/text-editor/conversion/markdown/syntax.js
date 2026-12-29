@@ -3,7 +3,7 @@
  * processing and the transformers. They don’t depend on Lexical.
  */
 
-import { CODE_TAB_PLACEHOLDER } from '../placeholder-chars.js';
+import { CODE_TAB_PLACEHOLDER, LINE_BREAK_PLACEHOLDER } from '../placeholder-chars.js';
 
 /**
  * Regular expression source to match the place after a character that isn’t escaped: one preceded
@@ -43,6 +43,16 @@ export const WHITESPACE_OR_PUNCTUATION = String.raw`[\s\p{P}\p{S}]`;
 export const WHITESPACE_OR_PUNCTUATION_REGEX = new RegExp(WHITESPACE_OR_PUNCTUATION, 'u');
 
 /**
+ * Regular expression to match an ASCII punctuation character, which every Markdown reader takes for
+ * punctuation, unlike other symbols.
+ */
+export const ASCII_PUNCTUATION_REGEX = /[!-/:-@[-`{-~]/;
+/**
+ * Regular expression to match a letter or a digit, which no Markdown reader takes for punctuation.
+ */
+export const LETTER_OR_DIGIT_REGEX = /[\p{L}\p{N}]/u;
+
+/**
  * Check if the given character is a word character, which is neither whitespace nor punctuation
  * (or a symbol). An underscore next to one on both sides can’t open or close emphasis.
  * @param {string | undefined} char Character.
@@ -52,23 +62,51 @@ export const WHITESPACE_OR_PUNCTUATION_REGEX = new RegExp(WHITESPACE_OR_PUNCTUAT
 export const isWordChar = (char) => !!char && !WHITESPACE_OR_PUNCTUATION_REGEX.test(char);
 
 /**
- * Regular expression source to match a thematic break after its indentation, like `***` or
- * `- - -`, up to the end of the line. Each character is spelled out rather than matched with a
- * backreference, so the source can be combined with other capturing groups.
- * @see https://spec.commonmark.org/0.31.2/#thematic-breaks
+ * Get the first character of the given text as a code point, so an emoji isn’t taken for a word
+ * character, as half of its surrogate pair would be.
+ * @param {string | undefined} text Text.
+ * @returns {string | undefined} Character.
  */
-export const THEMATIC_BREAK = String.raw`(?:${[
+export const getFirstChar = (text) => text?.match(/^./su)?.[0];
+
+/**
+ * Get the last character of the given text as a code point; see `getFirstChar()`.
+ * @param {string | undefined} text Text.
+ * @returns {string | undefined} Character.
+ */
+export const getLastChar = (text) => text?.match(/.$/su)?.[0];
+
+/**
+ * Regular expression source to match the characters of a thematic break. Each character is spelled
+ * out rather than matched with a backreference, so the source can be combined with other capturing
+ * groups.
+ */
+export const THEMATIC_BREAK_MARKER = String.raw`(?:${[
   String.raw`-(?:[ \t]*-){2,}`,
   String.raw`\*(?:[ \t]*\*){2,}`,
   String.raw`_(?:[ \t]*_){2,}`,
-].join('|')})[ \t]*$`;
+].join('|')})`;
+
+/**
+ * Regular expression source to match a thematic break after its indentation, like `***` or
+ * `- - -`, up to the end of the line.
+ * @see https://spec.commonmark.org/0.31.2/#thematic-breaks
+ */
+export const THEMATIC_BREAK = String.raw`${THEMATIC_BREAK_MARKER}[ \t]*$`;
+
+/**
+ * Regular expression source to match the characters of a setext heading underline.
+ */
+export const SETEXT_UNDERLINE_MARKER = '(?:=+|-+)';
+
 /**
  * Regular expression source to match a setext heading underline after its indentation, like `===`
  * or `---`, up to the end of the line. A single `-` is also a bullet list item, so where both are
  * matched as alternatives, the list item comes first.
  * @see https://spec.commonmark.org/0.31.2/#setext-headings
  */
-export const SETEXT_UNDERLINE = String.raw`(?:=+|-+)[ \t]*$`;
+export const SETEXT_UNDERLINE = String.raw`${SETEXT_UNDERLINE_MARKER}[ \t]*$`;
+
 /**
  * Regular expression source to match the opening sequence of an ATX heading, like `##`, which has
  * to be followed by {@link MARKER_END}.
@@ -113,9 +151,14 @@ export const MARKER_END = String.raw`(?=[ \t]|$)`;
 export const CODE_FENCE = '(?:`{3,}|~{3,})';
 
 /**
- * Whitespace within an HTML tag, including the placeholder of a tab; see `addImportPlaceholders()`.
+ * Placeholders of whitespace within an HTML tag: a tab and a line break; see
+ * `addImportPlaceholders()` and `joinMultilineLinks()`.
  */
-const TAG_SPACE = `[ \\t${CODE_TAB_PLACEHOLDER}]`;
+const SPACE_PLACEHOLDERS = `${CODE_TAB_PLACEHOLDER}${LINE_BREAK_PLACEHOLDER}`;
+/**
+ * Whitespace within an HTML tag.
+ */
+const TAG_SPACE = `[ \\t${SPACE_PLACEHOLDERS}]`;
 
 /**
  * Regular expression source to match an HTML open tag or closing tag.
@@ -124,7 +167,7 @@ const TAG_SPACE = `[ \\t${CODE_TAB_PLACEHOLDER}]`;
 export const HTML_TAG_SOURCE =
   `<[A-Za-z][A-Za-z0-9-]*(?:${TAG_SPACE}+[A-Za-z_:][\\w.:-]*` +
   `(?:${TAG_SPACE}*=${TAG_SPACE}*` +
-  `(?:[^\\s"'=<>\`${CODE_TAB_PLACEHOLDER}]+|'[^'\\n]*'|"[^"\\n]*"))?)*` +
+  `(?:[^\\s"'=<>\`${SPACE_PLACEHOLDERS}]+|'[^'\\n]*'|"[^"\\n]*"))?)*` +
   `${TAG_SPACE}*/?>|</[A-Za-z][A-Za-z0-9-]*${TAG_SPACE}*>`;
 
 /**
@@ -155,6 +198,22 @@ export const INLINE_HTML_REGEX = new RegExp(
     ].join('|'),
     ')',
   ].join(''),
+);
+
+/**
+ * Regular expression to match inline raw HTML that can span lines, from a `<`. What isn’t a tag
+ * ends at another one of its kind, so the time it takes to match many that are never closed stays
+ * linear. It has to be used with the `y` flag.
+ */
+export const MULTILINE_HTML_REGEX = new RegExp(
+  [
+    HTML_TAG_SOURCE.replaceAll('[ \\t', '[ \\t\\n').replaceAll(/\\n\]\*(['"])/g, ']*$1'),
+    String.raw`<!--(?:(?!<!--)[^])*?-->`,
+    String.raw`<\?(?:(?!<\?)[^])*?\?>`,
+    '<![A-Za-z][^<>]*>',
+    String.raw`<!\[CDATA\[(?:(?!<!\[CDATA\[)[^])*?\]\]>`,
+  ].join('|'),
+  'y',
 );
 
 /**

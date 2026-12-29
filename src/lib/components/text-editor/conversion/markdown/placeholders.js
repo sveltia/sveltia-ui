@@ -4,26 +4,38 @@
  */
 
 import {
+  CODE_BLANK_LINE_PLACEHOLDER,
+  CODE_LINE_PLACEHOLDER,
   CODE_SPACE_PLACEHOLDER,
   CODE_TAB_PLACEHOLDER,
+  CODE_TAG_PLACEHOLDER,
   ESCAPED_BACKSLASH_PLACEHOLDER,
   HTML_BLOCK_PLACEHOLDER,
   BACKTICK_PLACEHOLDER,
   BRACE_PLACEHOLDER,
   LESS_THAN_PLACEHOLDER,
   LINE_BREAK_PLACEHOLDER,
+  LIQUID_PIPE_PLACEHOLDER,
+  MARKER_PAIR_PLACEHOLDER,
+  ATTACHED_AFTER_PLACEHOLDER,
+  ATTACHED_BEFORE_PLACEHOLDER,
+  PARAGRAPH_LINE_PLACEHOLDER,
+  TILDE_PLACEHOLDER,
 } from '../placeholder-chars.js';
 import { hasOpenDestination, hasUnsafeLink } from '../link-safety.js';
 import {
   ABBREVIATION_DEFINITION_REGEX,
   ABBREVIATION_PLACEHOLDER,
   findHtmlBlockLines,
+  endsParagraph,
   findLinkDefinitionLines,
+  isParagraphLine,
 } from './block-structure.js';
-import { mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
+import { ATTRIBUTE_LIST_LINE_REGEX } from './attribute-lists.js';
+import { findCodeBlocks, mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
 import { MASKED_SYNTAX_REGEX, unmaskSyntax } from './custom-syntax/mask.js';
-import { countBackslashesBefore, INLINE_HTML_REGEX } from './syntax.js';
+import { countBackslashesBefore, INLINE_HTML_REGEX, LIST_MARKER } from './syntax.js';
 
 /**
  * @import { CodeSpan } from './code-spans.js';
@@ -120,6 +132,64 @@ const markCodeSpanWhitespace = (line) => {
 };
 
 /**
+ * Regular expression to match an escape, or a run of `*` or `~`.
+ */
+const MARKER_RUN_REGEX = /\\[^]|\*+|~+/g;
+
+/**
+ * Put a placeholder before each pair of markers with punctuation inside and a letter outside, like
+ * `**注意：**設定`, in a line with another pair of them. Only kramdown takes it for a pair, and
+ * Lexical would pair the first marker with the last one, so the text in between would become a part
+ * of the formatted text. A line whose markers aren’t all in pairs is left alone, and so is one with
+ * code.
+ * @param {string} line Line.
+ * @returns {string} Processed line.
+ */
+const markPunctuationPairs = (line) => {
+  if (line.includes('`') || !/(?:\*|~~)[^]*[\p{P}\p{S}](?:\*|~~)/u.test(line)) {
+    return line;
+  }
+
+  const runs = [...line.matchAll(MARKER_RUN_REGEX)].filter(([run]) => !run.startsWith('\\'));
+
+  /** @type {number[]} */
+  const starts = ['*', '~'].flatMap((char) => {
+    const markers = runs.filter(([run]) => run.startsWith(char));
+
+    const pairs = markers.flatMap((opening, index) =>
+      index % 2 ? [] : [{ opening, closing: markers[index + 1] }],
+    );
+
+    const isPaired = pairs.every(
+      ({ opening, closing }) =>
+        closing?.[0] === opening[0] &&
+        (char === '*' ? opening[0].length < 4 : opening[0].length === 2) &&
+        /^\S/.test(line.slice(opening.index + opening[0].length)) &&
+        /\S/.test(line[closing.index - 1]),
+    );
+
+    return pairs.length > 1 && isPaired
+      ? pairs
+          .filter(
+            ({ opening: { 0: marker, index: start }, closing: { index: end } }) =>
+              (/[\p{P}\p{S}]$/u.test(line.slice(start, end)) &&
+                /^[\p{L}\p{N}]/u.test(line.slice(end + marker.length))) ||
+              (/[\p{L}\p{N}]$/u.test(line.slice(0, start)) &&
+                /^[\p{P}\p{S}]/u.test(line.slice(start + marker.length))),
+          )
+          .map(({ opening }) => opening.index)
+      : [];
+  });
+
+  return starts
+    .sort((a, b) => b - a)
+    .reduce(
+      (text, start) => `${text.slice(0, start)}${MARKER_PAIR_PLACEHOLDER}${text.slice(start)}`,
+      line,
+    );
+};
+
+/**
  * Hidden characters and their placeholders; see `hideTagsInLinks()` and `hideTagsInCodeSpans()`.
  * @type {[string, string][]}
  */
@@ -150,6 +220,25 @@ const HIDDEN_CHAR_MAP = Object.fromEntries(
 );
 
 /**
+ * Regular expression to match the placeholders that don’t stand for anything.
+ */
+const REMOVED_PLACEHOLDER_REGEX = new RegExp(
+  `[${[
+    ESCAPED_BACKSLASH_PLACEHOLDER,
+    HTML_BLOCK_PLACEHOLDER,
+    TILDE_PLACEHOLDER,
+    ATTACHED_BEFORE_PLACEHOLDER,
+    ATTACHED_AFTER_PLACEHOLDER,
+    PARAGRAPH_LINE_PLACEHOLDER,
+    CODE_LINE_PLACEHOLDER,
+    CODE_BLANK_LINE_PLACEHOLDER,
+    CODE_TAG_PLACEHOLDER,
+    MARKER_PAIR_PLACEHOLDER,
+  ].join('')}]`,
+  'g',
+);
+
+/**
  * Remove the placeholders added by `addImportPlaceholders()` from imported text, and restore the
  * syntax replaced with `maskSyntax()`.
  * @param {string} text Text.
@@ -157,9 +246,9 @@ const HIDDEN_CHAR_MAP = Object.fromEntries(
  */
 export const removeImportPlaceholders = (text) =>
   unmaskSyntax(text)
-    .replaceAll(ESCAPED_BACKSLASH_PLACEHOLDER, '')
-    .replaceAll(HTML_BLOCK_PLACEHOLDER, '')
+    .replace(REMOVED_PLACEHOLDER_REGEX, '')
     .replaceAll(LINE_BREAK_PLACEHOLDER, '\n')
+    .replaceAll(LIQUID_PIPE_PLACEHOLDER, '|')
     .replace(GLOBAL_HIDDEN_CHAR_PLACEHOLDER_REGEX, (placeholder) => HIDDEN_CHAR_MAP[placeholder])
     .replaceAll(CODE_TAB_PLACEHOLDER, '\t')
     .replaceAll(CODE_SPACE_PLACEHOLDER, ' ');
@@ -171,6 +260,12 @@ const SYNTAX_BEFORE_TEXT_REGEX = new RegExp(
   `${MASKED_SYNTAX_REGEX.source}(?=.)(?!${MASKED_SYNTAX_REGEX.source})`,
   'g',
 );
+
+/**
+ * Regular expression to match the syntax encoded by `maskSyntax()` at the start of a line that has
+ * text after it.
+ */
+const SYNTAX_AT_START_REGEX = new RegExp(`^(?:${MASKED_SYNTAX_REGEX.source})+(?=.)`);
 
 /**
  * Check if the given line is an abbreviation definition that can be saved as is. One with a link
@@ -190,12 +285,50 @@ const isSafeAbbreviationDefinition = (line) => {
 };
 
 /**
+ * Find the lines that no Markdown is read in for kramdown: those of an equation that starts with a
+ * `$$` and goes on in the next lines, which other tools read as well, and those of a comment or raw
+ * text, like `{::comment}`. An editor with math has already hidden the equations.
+ * @param {string[]} lines Lines.
+ * @returns {boolean[]} Whether each line is one of them.
+ * @see https://kramdown.gettalong.org/syntax.html#math-blocks
+ * @see https://kramdown.gettalong.org/syntax.html#extensions
+ */
+const findRawLines = (lines) => {
+  /** @type {boolean[]} */
+  const result = lines.map(() => false);
+  let start = -1;
+  let isExtension = false;
+
+  lines.map(removeImportPlaceholders).forEach((line, index) => {
+    if (start === -1) {
+      isExtension = /^ {0,3}\{::(?:comment|nomarkdown)\b[^}/]*\}[ \t]*$/.test(line);
+
+      if (isExtension || /^ {0,3}\$\$(?!.*\$\$)/.test(line)) {
+        start = index;
+      }
+    } else if (!isExtension && !line.trim()) {
+      start = -1;
+    } else if ((isExtension ? /^ {0,3}\{:\/\w*\}[ \t]*$/ : /\$\$[ \t]*$/).test(line)) {
+      // A link that runs a script isn’t kept
+      if (!hasUnsafeLink(lines.slice(start, index + 1).join('\n'))) {
+        result.fill(true, start, index + 1);
+      }
+
+      start = -1;
+    }
+  });
+
+  return result;
+};
+
+/**
  * Mark the lines of the HTML blocks in a part of a Markdown string with a placeholder at the start,
  * so they’re imported as raw HTML, without the Markdown syntax being read; see `RAW_HTML`. So are
- * the link reference definitions, which an escape or a decoded character would change, and the
- * abbreviation definitions, whose `*` would otherwise be escaped, or taken for italics. Their
- * tabs, and those in the inline HTML of the other lines, are replaced with a placeholder, as
- * Lexical would otherwise split the raw HTML into separate nodes around a tab node.
+ * the link reference definitions, which an escape or a decoded character would change, the lines
+ * found with {@link findRawLines}, and the abbreviation definitions, whose `*` would otherwise be
+ * escaped, or taken for italics. Their tabs, and those in the inline HTML of the other lines, are
+ * replaced with a placeholder, as Lexical would otherwise split the raw HTML into separate nodes
+ * around a tab node.
  * @param {string} part Part of a Markdown string outside fenced code blocks.
  * @returns {string} Processed part.
  * @see https://spec.commonmark.org/0.31.2/#html-blocks
@@ -203,18 +336,27 @@ const isSafeAbbreviationDefinition = (line) => {
  */
 const markHtml = (part) => {
   const lines = part.split('\n');
-  const htmlBlockLines = findHtmlBlockLines(lines);
+
+  const htmlBlockLines = findHtmlBlockLines(
+    lines.map((line) => line.replaceAll(CODE_TAG_PLACEHOLDER, '')),
+  );
+
   const definitionLines = findLinkDefinitionLines(lines);
+  const rawLines = findRawLines(lines);
 
   return lines
     .map((line, index) => {
-      const isRawLine = htmlBlockLines[index] || definitionLines[index];
+      const isRawLine = htmlBlockLines[index] || definitionLines[index] || rawLines[index];
 
       if (isRawLine || isSafeAbbreviationDefinition(line)) {
         const rawLine = line.replaceAll('\t', CODE_TAB_PLACEHOLDER);
 
         return isRawLine
-          ? `${HTML_BLOCK_PLACEHOLDER}${rawLine}`
+          ? // Syntax at the start of the line is imported on its own
+            `${HTML_BLOCK_PLACEHOLDER}${rawLine.replace(
+              SYNTAX_AT_START_REGEX,
+              `$&${HTML_BLOCK_PLACEHOLDER}`,
+            )}`
           : // The syntax in it is imported as such, so it’s still syntax once the text is edited
             `${ABBREVIATION_PLACEHOLDER}${rawLine.replace(
               SYNTAX_BEFORE_TEXT_REGEX,
@@ -232,15 +374,109 @@ const markHtml = (part) => {
 };
 
 /**
+ * Mark the lines made of an attribute list of kramdown, like `{: .class}`, that have a line right
+ * before or after them. The list applies to the block there, so the editor, where it’s a paragraph
+ * of its own, must not put a blank line in between.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ * @see https://kramdown.gettalong.org/syntax.html#block-ials
+ */
+export const markAttributeListLines = (value) => {
+  if (!/^ {0,3}\{:/m.test(value)) {
+    return value;
+  }
+
+  const lines = value.split('\n');
+
+  const codeLines = new Set(
+    findCodeBlocks(lines).flatMap(({ start, end }) =>
+      Array.from({ length: end - start + 1 }, (_, offset) => start + offset),
+    ),
+  );
+
+  return lines
+    .map((line, index) =>
+      codeLines.has(index) || !ATTRIBUTE_LIST_LINE_REGEX.test(line)
+        ? line
+        : [
+            lines[index - 1]?.trim() ? ATTACHED_BEFORE_PLACEHOLDER : '',
+            line,
+            lines[index + 1]?.trim() ? ATTACHED_AFTER_PLACEHOLDER : '',
+          ].join(''),
+    )
+    .join('\n');
+};
+
+/**
+ * Regular expression to match a line that Lexical takes for an ordered list item, but can’t
+ * interrupt a paragraph in CommonMark, as the number isn’t 1.
+ */
+const NUMBERED_LINE_REGEX = /^ {0,3}(?!0*1[.)])\d{1,9}[.)][ \t]/;
+/**
+ * Regular expression to match a line that Lexical takes for a list item, but has too much
+ * indentation to interrupt a paragraph.
+ */
+const INDENTED_ITEM_REGEX = new RegExp(`^(?: {4}|\\t)[ \\t]*${LIST_MARKER}[ \\t]`);
+/**
+ * Regular expression to match a line of nothing but whitespace that Markdown reads as text, like a
+ * full-width space.
+ */
+const SPACE_LINE_REGEX = /^(?=.*[^ \t])\s+$/;
+
+/**
+ * Mark the lines of paragraphs that Lexical would take for a list item, like one that starts with a
+ * year at the end of a sentence: `1945. `. A paragraph in a list is left alone, as the line can be
+ * the next item there. So is a line of other whitespace, which Lexical would take for a blank one.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ * @see https://spec.commonmark.org/0.31.2/#list-items
+ */
+export const markParagraphLines = (value) => {
+  if (!/^[ \t]*(?:\d{1,9}[.)]|[-*+])[ \t]|^(?=.*[^ \t\n])[^\S\n]+$/m.test(value)) {
+    return value;
+  }
+
+  return mapOutsideCodeBlocks(value, (part) => {
+    const lines = part.split('\n');
+    let isInParagraph = false;
+
+    return lines
+      .map((line, index) => {
+        if (
+          SPACE_LINE_REGEX.test(line) ||
+          (isInParagraph && (NUMBERED_LINE_REGEX.test(line) || INDENTED_ITEM_REGEX.test(line)))
+        ) {
+          return `${PARAGRAPH_LINE_PLACEHOLDER}${line}`;
+        }
+
+        // A line with that much indentation goes on in the paragraph, whatever it starts with
+        isInParagraph =
+          (isInParagraph && /^(?: {4}| *\t)[ \t]*\S/.test(line)) ||
+          (isParagraphLine(line) &&
+            (isInParagraph ||
+              (/^\S/.test(line) &&
+                (!index || endsParagraph(lines[index - 1])) &&
+                !line.startsWith('|'))));
+
+        return line;
+      })
+      .join('\n');
+  });
+};
+
+/**
  * Add placeholders to a Markdown string, so Lexical reads it as CommonMark does; see
  * `markLineEndBackslashes()` and `markCodeSpanWhitespace()`.
  * Lines in fenced code blocks are left untouched. The placeholders are removed from the imported
  * text with `removeImportPlaceholders()`.
- * @param {string} value Markdown string to process.
+ * @param {string} source Markdown string to process.
  * @returns {string} Processed Markdown string.
  */
-export const addImportPlaceholders = (value) =>
-  mapLinesOutsideCodeBlocks(
-    /<|\]:/.test(value) ? mapOutsideCodeBlocks(value, markHtml) : value,
-    (line) => markCodeSpanWhitespace(markLineEndBackslashes(line)),
+export const addImportPlaceholders = (source) => {
+  const value = markAttributeListLines(markParagraphLines(source));
+
+  return mapLinesOutsideCodeBlocks(
+    /<|\]:|^ {0,3}(?:\$\$|\{::)/m.test(value) ? mapOutsideCodeBlocks(value, markHtml) : value,
+    (line) => markPunctuationPairs(markCodeSpanWhitespace(markLineEndBackslashes(line))),
   );
+};

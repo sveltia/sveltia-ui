@@ -101,6 +101,59 @@ export const LINE_JOIN_PLACEHOLDER = '\uFDDF';
 export const LEGACY_LINE_BREAK_PLACEHOLDER = '\uFDE0';
 
 /**
+ * Placeholder put at the end of the opening fence of a code block fenced with tildes, once for each
+ * of them, so the code block is exported with the same fence; see `convertTildeFences()`.
+ */
+export const TILDE_PLACEHOLDER = '\uFDE1';
+
+/**
+ * Placeholder put before a line made of an attribute list that has a line right before it; see
+ * `markAttributeListLines()`.
+ */
+export const ATTACHED_BEFORE_PLACEHOLDER = '\uFDE2';
+
+/**
+ * Placeholder put after a line made of an attribute list that has a line right after it; see
+ * `markAttributeListLines()`.
+ */
+export const ATTACHED_AFTER_PLACEHOLDER = '\uFDE3';
+
+/**
+ * Placeholder put before a line of a paragraph that Lexical would take for a list item; see
+ * `markParagraphLines()`.
+ */
+export const PARAGRAPH_LINE_PLACEHOLDER = '\uFDE4';
+
+/**
+ * Placeholder put before each line of an indented code block; see `markIndentedCode()`.
+ */
+export const CODE_LINE_PLACEHOLDER = '\uFDE5';
+
+/**
+ * Placeholder put after {@link CODE_LINE_PLACEHOLDER} for each blank line above the line of code
+ * other than the first one, as they’re a part of the code, but Lexical takes them for a single one.
+ */
+export const CODE_BLANK_LINE_PLACEHOLDER = '\uFDE7';
+
+/**
+ * Placeholder put before each tag in a line of code that can’t be marked as a whole; see
+ * `markIndentedCode()`.
+ */
+export const CODE_TAG_PLACEHOLDER = '\uFDE8';
+
+/**
+ * Placeholder put before a pair of markers that not every renderer takes for formatting, so Lexical
+ * doesn’t pair them with others; see `markPunctuationPairs()`.
+ */
+export const MARKER_PAIR_PLACEHOLDER = '\uFDE9';
+
+/**
+ * Placeholder put in place of a pipe in the Liquid code in a table row, like that of a filter. It
+ * doesn’t separate cells, as the code is run first; see `createTableTransformer()`.
+ */
+export const LIQUID_PIPE_PLACEHOLDER = '\uFDE6';
+
+/**
  * Regular expression to match any character that is, or can become, a placeholder.
  */
 const PLACEHOLDER_REGEX = /[\uFDD0-\uFDEF]/g;

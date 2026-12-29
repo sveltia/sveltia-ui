@@ -12,7 +12,7 @@ import {
   unmaskImportedLine,
 } from '../markdown/custom-syntax/source-lines.js';
 import { isSingleLineSource } from '../markdown/custom-syntax/source.js';
-import { CODE_TAB_PLACEHOLDER, INFO_BACKTICK } from '../placeholder-chars.js';
+import { CODE_TAB_PLACEHOLDER, INFO_BACKTICK, TILDE_PLACEHOLDER } from '../placeholder-chars.js';
 import { $createSyntaxNode as createSyntaxNode } from './syntax-node.js';
 import { fitInlineSource } from './syntax-escape.js';
 
@@ -158,7 +158,7 @@ const createUnmaskedRegExp = (regExp) => {
    * @param {string} text Text.
    * @returns {RegExpMatchArray | null} Match.
    */
-  const match = (text) => matchUnmasked(text, regExp);
+  const match = (text) => matchUnmasked(text.replaceAll(TILDE_PLACEHOLDER, ''), regExp);
 
   // Lexical calls either of these; see `skipHtmlBlockPlaceholder()`
   return Object.assign(new RegExp(regExp), { exec: match, [Symbol.match]: match });

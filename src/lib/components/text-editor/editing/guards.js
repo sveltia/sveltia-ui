@@ -12,19 +12,43 @@ import { ListNode } from '@lexical/list';
 import { $isTableCellNode as isTableCellNode } from '@lexical/table';
 import {
   COMMAND_PRIORITY_CRITICAL,
+  COPY_COMMAND,
+  CUT_COMMAND,
+  DRAGSTART_COMMAND,
   ElementNode,
   FORMAT_TEXT_COMMAND,
+  $getNodeByKey as getNodeByKey,
   $getSelection as getSelection,
+  $isElementNode as isElementNode,
   $isRangeSelection as isRangeSelection,
   $isTextNode as isTextNode,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+  $setState as setState,
   TextNode,
 } from 'lexical';
+import { readHtml } from '../conversion/markdown/html-state.js';
+import { isCodeSpan, isInScript, SCRIPT_ELEMENTS } from '../conversion/transformers/script.js';
+import {
+  $dropUntrustedCodeSource,
+  $trustCodeSource,
+} from '../conversion/transformers/code-source.js';
+import { $isSyntaxNode as isSyntaxNode } from '../conversion/transformers/syntax-node.js';
+import {
+  getImportedRawSyntax,
+  getRawSyntaxSource,
+  rawSyntaxState,
+} from '../conversion/transformers/raw-syntax-nodes.js';
+import {
+  isTrustedRawSyntaxEdit,
+  trustRawSyntaxEdit,
+} from '../conversion/transformers/trusted-raw-syntax.js';
 import { HTML_ONLY_FORMAT_TYPES, isHtmlOnlyButton, LIST_TYPES } from '../constants.js';
 import { sanitizeHighlightStyle } from '../shiki/style.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
- * @import { LexicalEditor, TextFormatType } from 'lexical';
+ * @import { BaseSelection, LexicalEditor, TextFormatType } from 'lexical';
+ * @import { HtmlState } from '../conversion/markdown/html-state.js';
  * @import { TextEditorConfig, TextEditorValueFormat } from '#lib/typedefs.js';
  */
 
@@ -190,6 +214,171 @@ export const registerStyleGuard = (editor) =>
   );
 
 /**
+ * Remember the text of the raw syntax in the selection that the user has edited, so it’s still raw
+ * syntax once pasted; see {@link $isTrustedNode}. A node that is only partly selected is remembered
+ * as a whole, so the part of it that is copied is pasted as ordinary text. The same goes for the
+ * code blocks; see {@link $dropUntrustedCodeSource}.
+ * @returns {boolean} Always `false`, to leave the command to Lexical.
+ */
+const $rememberEditedRawSyntax = () => {
+  const nodes = getSelection()?.getNodes() ?? [];
+
+  new Set(nodes.map((node) => (isCodeNode(node) ? node : node.getParent()))).forEach((node) => {
+    if (isCodeNode(node)) {
+      $trustCodeSource(node);
+    }
+  });
+
+  nodes
+    .filter((node) => isTextNode(node))
+    .forEach((node) => {
+      const markdown = getImportedRawSyntax(node);
+      const text = node.getTextContent();
+
+      if (markdown && text !== getRawSyntaxSource(node)) {
+        trustRawSyntaxEdit(markdown, text);
+      }
+    });
+
+  return false;
+};
+
+/**
+ * Check if a pasted node that claims to be raw syntax has the whole text of raw syntax in an editor
+ * of the page. The state can only check the Markdown, so any text could otherwise come with it,
+ * including a part of the Markdown, like a `<` that makes a tag with the ordinary text after it.
+ * @param {TextNode} node Text node.
+ * @returns {boolean} Result.
+ */
+const $isTrustedNode = (node) => {
+  const text = node.getTextContent();
+
+  return (
+    text === getRawSyntaxSource(node) ||
+    isTrustedRawSyntaxEdit(/** @type {string} */ (getImportedRawSyntax(node)), text)
+  );
+};
+
+/**
+ * Turn the given nodes from raw syntax into ordinary text, which is escaped.
+ * @param {TextNode[]} nodes Text nodes.
+ */
+const $dropRawSyntax = (nodes) => {
+  nodes.forEach((node) => {
+    setState(node, rawSyntaxState, '');
+  });
+};
+
+/**
+ * Turn the pasted nodes that only claim to be raw syntax into ordinary text, which is escaped. So
+ * is raw syntax that ends within a tag, like the first line of a tag with an attribute on each
+ * line, or within a script, unless the raw syntax after it closes that, as the ordinary text after
+ * it would otherwise become a part of the tag or the script.
+ * @param {TextNode[]} nodes Text nodes in order.
+ */
+const $dropUntrustedRawSyntax = (nodes) => {
+  /**
+   * What the raw syntax ends within.
+   * @type {HtmlState | undefined}
+   */
+  let state;
+  /**
+   * Nodes from the one that starts it.
+   * @type {TextNode[]}
+   */
+  let openNodes = [];
+  let hasHtml = false;
+
+  nodes.forEach((node) => {
+    if (!getImportedRawSyntax(node) || !$isTrustedNode(node)) {
+      $dropRawSyntax([...openNodes, node]);
+      openNodes = [];
+      state = undefined;
+
+      return;
+    }
+
+    const text = node.getTextContent();
+
+    // A piece of syntax is always complete, and so is a code span out of an HTML block
+    if (!state && (isSyntaxNode(node) || (!hasHtml && isCodeSpan(text)))) {
+      return;
+    }
+
+    hasHtml ||= text.includes('<');
+    // The node can be on a new line
+    state = readHtml(`\n${text}`, state, SCRIPT_ELEMENTS);
+
+    if (state) {
+      openNodes.push(node);
+    } else {
+      openNodes = [];
+    }
+  });
+
+  $dropRawSyntax(openNodes);
+};
+
+/**
+ * Check if the given pasted nodes are lines to be added to a script or a style sheet, where a `<`
+ * doesn’t start a tag.
+ * @param {TextNode[]} nodes Text nodes.
+ * @param {BaseSelection} selection Where the nodes are pasted.
+ * @returns {boolean} Result.
+ */
+const $isPastedInScript = (nodes, selection) => {
+  if (!isRangeSelection(selection) || nodes.some((node) => node.getTextContent().includes('</'))) {
+    return false;
+  }
+
+  return [selection.anchor, selection.focus].every(({ key, offset, type }) => {
+    const node = getNodeByKey(key);
+    // The point in an element is before a child, or after the last one
+    const target = type === 'element' && isElementNode(node) ? node.getChildAtIndex(offset) : node;
+
+    return !!target && isInScript(target);
+  });
+};
+
+/**
+ * Keep text that only claims to be raw syntax, which is saved without escaping, out of the editor.
+ * Lexical data can be put on the clipboard by any web page, so HTML or, in MDX, code could
+ * otherwise be saved without being shown as such.
+ * @param {LexicalEditor} editor Editor instance.
+ * @returns {() => void} Cleanup handler.
+ */
+const registerRawSyntaxGuard = (editor) =>
+  mergeUnregisters(
+    ...[COPY_COMMAND, CUT_COMMAND, DRAGSTART_COMMAND].map((command) =>
+      editor.registerCommand(
+        /** @type {any} */ (command),
+        $rememberEditedRawSyntax,
+        COMMAND_PRIORITY_CRITICAL,
+      ),
+    ),
+    editor.registerCommand(
+      SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+      ({ nodes, selection }) => {
+        const textNodes = nodes
+          .flatMap((node) => (isElementNode(node) ? node.getAllTextNodes() : node))
+          .filter((node) => isTextNode(node));
+
+        nodes.filter(isCodeNode).forEach($dropUntrustedCodeSource);
+
+        if ($isPastedInScript(textNodes, selection)) {
+          $dropRawSyntax(textNodes.filter((node) => !$isTrustedNode(node)));
+        } else {
+          $dropUntrustedRawSyntax(textNodes);
+        }
+
+        // Leave the insertion to Lexical
+        return false;
+      },
+      COMMAND_PRIORITY_CRITICAL,
+    ),
+  );
+
+/**
  * Register all the guards but {@link registerStyleGuard}, which every editor needs.
  * @param {LexicalEditor} editor Editor instance.
  * @param {object} args Arguments.
@@ -201,4 +390,6 @@ export const registerGuards = (editor, { format, enabledButtons = [] }) =>
   mergeUnregisters(
     registerFormatGuard(editor, { format, enabledButtons }),
     registerTaskListGuard(editor, enabledButtons),
+    // Raw syntax is only exported to Markdown
+    format !== 'html' ? registerRawSyntaxGuard(editor) : undefined,
   );

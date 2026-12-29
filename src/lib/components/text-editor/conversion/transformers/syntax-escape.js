@@ -10,7 +10,10 @@ import {
   $isTextNode as isTextNode,
 } from 'lexical';
 import { $isListItemNode as isListItemNode } from '@lexical/list';
+import { CHECK_LIST } from '@lexical/markdown';
+import { $isHeadingNode as isHeadingNode } from '@lexical/rich-text';
 
+import { escapeAddedBackticks, escapeUnsafeLinks } from '../link-safety.js';
 import { ABBREVIATION_DEFINITION_REGEX } from '../markdown/block-structure.js';
 import { getLineIndents } from '../markdown/line-indents.js';
 import {
@@ -18,9 +21,11 @@ import {
   isCodeBlockSource,
   removeCodeIndent,
 } from '../markdown/custom-syntax/source.js';
-import { removeImportPlaceholders } from '../markdown/placeholders.js';
 import { LIST_MARKER, MARKER_END } from '../markdown/syntax.js';
-import { BLOCK_SYNTAX_ESCAPE, createSyntaxEscape, escapeBlockSyntax } from './block-escape.js';
+import { getComponentPatterns } from './component-patterns.js';
+import { BLOCK_SYNTAX_ESCAPE, createSyntaxEscape } from './block-escape.js';
+import { cacheResult, getCachedResult, getCacheKey } from './export-cache.js';
+import { escapeBlockSyntax } from './line-start.js';
 import { getComponentFormat } from './component-format.js';
 import { createEscapeCheck } from './escape-check.js';
 import { getNodesBeforeOnLine } from './line-nodes.js';
@@ -31,7 +36,7 @@ import {
   $isSyntaxNode as isSyntaxNode,
 } from './syntax-node.js';
 import { getRawSyntax } from './raw-syntax.js';
-import { getImportedRawSyntax } from './raw-syntax-nodes.js';
+import { getRawSyntaxSource } from './raw-syntax-nodes.js';
 
 /**
  * @import { TextMatchTransformer, Transformer } from '@lexical/markdown';
@@ -56,7 +61,8 @@ const isAfterBlock = (lineBreak) => {
   const isSyntax = (node) => !isTextNode(node) || isSyntaxNode(node);
   const line = getNodesBeforeOnLine(lineBreak);
   const [last] = line;
-  const first = line.at(-1);
+  // Indentation doesn’t count, like a tab, which Lexical has as a node of its own
+  const first = line.findLast((node) => !isTextNode(node) || !!node.getTextContent().trim());
   const firstRawSyntax = (isTextNode(first) && getRawSyntax(first)) || '';
 
   return (
@@ -100,57 +106,59 @@ export const isAtStatementStart = (node) => {
 const CONTAINER_MARKER_REGEX = new RegExp(`^\\s*(?:>|${LIST_MARKER}${MARKER_END})`);
 
 /**
+ * What’s on one side of a node on its line.
+ * @typedef {object} LineContent
+ * @property {string} text Text.
+ * @property {string} syntax First character of each piece of other syntax.
+ * @property {LexicalNode | null} lastNode Node at the start or the end of the line, if any.
+ */
+
+/**
  * Get what’s on the same line as a piece of syntax, on either side of it, including what’s
- * around the link the syntax is in, if any.
+ * around the link the syntax is in, if any. It’s remembered for each node on the line.
  * @param {LexicalNode} node Node of the syntax, or an inline editor component.
  * @param {'getPreviousSibling' | 'getNextSibling'} method Method to get the next node on that side.
- * @returns {{ text: string, syntax: string, lastNode: LexicalNode | null }} Text, the first
- * character of each piece of other syntax, and the node at the start or the end of the line, if
- * any.
+ * @returns {LineContent} Content.
  */
 const getLineContent = (node, method) => {
-  let text = '';
-  let syntax = '';
-  /** @type {LexicalNode | null} */
-  let lastNode = null;
+  const isNext = method === 'getNextSibling';
+  const siblings = [];
+  let current = node;
+  /** @type {LineContent | undefined} */
+  let content = getCachedResult(getCacheKey('line', method, node.getKey()));
 
-  /**
-   * Get the next node on the given side.
-   * @param {LexicalNode} current Node.
-   * @returns {LexicalNode | null} Node.
-   */
-  const getSibling = (current) => {
+  while (!content) {
     const parent = current.getParent();
+    const sibling = current[method]() ?? (parent?.isInline() ? parent[method]() : null);
 
-    return current[method]() ?? (parent?.isInline() ? parent[method]() : null);
-  };
+    if (!sibling || isLineBreakNode(sibling)) {
+      content = { text: '', syntax: '', lastNode: null };
+    } else {
+      siblings.push({ current, sibling });
+      current = sibling;
+      content = getCachedResult(getCacheKey('line', method, current.getKey()));
+    }
+  }
 
-  let sibling = getSibling(node);
-
-  while (sibling && !isLineBreakNode(sibling)) {
-    lastNode = sibling;
-
+  return siblings.reduceRight((rest, { current: item, sibling }) => {
     const siblingText = sibling.getTextContent();
 
     // An inline editor component has no text, while the code format makes even a space text
-    const content =
+    const text =
       siblingText.trim() || (isTextNode(sibling) && !sibling.hasFormat('code'))
         ? siblingText
         : 'component';
 
-    const isNext = method === 'getNextSibling';
-
     // The markers of a format are text as well
-    if (isSyntaxNode(sibling) && !sibling.getFormat()) {
-      syntax = isNext ? syntax + content[0] : content[0] + syntax;
-    } else {
-      text = isNext ? text + content : content + text;
-    }
+    const key = isSyntaxNode(sibling) && !sibling.getFormat() ? 'syntax' : 'text';
+    const added = key === 'syntax' ? text[0] : text;
 
-    sibling = getSibling(sibling);
-  }
-
-  return { text, syntax, lastNode };
+    return cacheResult(getCacheKey('line', method, item.getKey()), {
+      ...rest,
+      [key]: isNext ? added + rest[key] : rest[key] + added,
+      lastNode: rest.lastNode ?? sibling,
+    });
+  }, content);
 };
 
 /**
@@ -207,22 +215,43 @@ export const fitInlineSource = (node, source) => {
 };
 
 /**
+ * Check if the given syntax is the opening tag of an MDX element that takes several lines, and is
+ * in a heading after some text, which is the case once the element has been joined with the
+ * heading. A heading can’t go on in the next line, so the element would be split.
+ * @param {TextNode} node Text node.
+ * @returns {boolean} Result.
+ */
+const isBlockInHeading = (node) =>
+  isSyntaxNode(node) &&
+  isHeadingNode(node.getParent()) &&
+  !!node.getPreviousSibling() &&
+  isLineBreakNode(node.getNextSibling()) &&
+  /** @type {BuiltinSyntax | undefined} */ ($getEditorSyntax())?.hasHtml === false &&
+  node.getTagKind() === 'open';
+
+/**
  * Create a function to get the source of raw syntax to be exported. Syntax is fitted in the block
- * it’s in, while the text of any other raw syntax is escaped once it’s been edited.
+ * it’s in. The text of a node is escaped if it’s not the one it was imported from, which can only
+ * be the case for syntax if it was pasted.
  * @param {(node: TextNode, markdown: string) => string} escapeText Function to escape text.
  * @returns {(node: TextNode, rawSyntax: string) => string} Function that takes the text node and
  * the raw syntax; see `getRawSyntax()`.
  */
 const createFitRawSyntax = (escapeText) => (node, rawSyntax) => {
-  if (isSyntaxNode(node)) {
-    return fitInlineSource(node, rawSyntax);
+  const source = getRawSyntaxSource(node) ?? '';
+
+  if (rawSyntax !== source) {
+    return escapeUnsafeLinks(
+      escapeText(node, escapeAddedBackticks(rawSyntax, source)),
+      !isTextNode(node.getNextSibling()),
+    );
   }
 
-  const importedSyntax = /** @type {string} */ (getImportedRawSyntax(node));
+  if (isBlockInHeading(node)) {
+    return `\n\n${rawSyntax}`;
+  }
 
-  return rawSyntax === removeImportPlaceholders(importedSyntax)
-    ? rawSyntax
-    : escapeText(node, rawSyntax);
+  return isSyntaxNode(node) ? fitInlineSource(node, rawSyntax) : rawSyntax;
 };
 
 /**
@@ -246,9 +275,18 @@ const escapeCharacters = (markdown, characters) =>
  */
 export const getSyntaxEscape = (transformers) => {
   const syntax = getTransformerSyntax(transformers);
+  const patterns = getComponentPatterns(transformers);
+
+  // The transformers can come wrapped in a `$state` proxy, which leaves a regular expression as is.
+  // `TASK_LIST` has the one of Lexical’s transformer
+  const hasTaskLists = transformers.some(
+    (transformer) => 'regExp' in transformer && transformer.regExp === CHECK_LIST.regExp,
+  );
 
   if (!syntax) {
-    return BLOCK_SYNTAX_ESCAPE;
+    return patterns.length || hasTaskLists
+      ? createSyntaxEscape({ hasTaskLists, markerReaders: { patterns } })
+      : BLOCK_SYNTAX_ESCAPE;
   }
 
   // The functions are called as methods, as a syntax can be a class instance that uses `this`
@@ -273,5 +311,7 @@ export const getSyntaxEscape = (transformers) => {
     escapeText,
     fitRawSyntax: createFitRawSyntax(escapeText),
     hasHtml,
+    hasTaskLists,
+    markerReaders: { characters: `${builtin.startCharacters}${characters}`, patterns },
   });
 };

@@ -1,25 +1,49 @@
+import { $isQuoteNode as isQuoteNode } from '@lexical/rich-text';
+import { $isLineBreakNode as isLineBreakNode } from 'lexical';
+
+import { hasUnsafeLink } from '../link-safety.js';
+import { ATTRIBUTE_LIST_REGEX } from '../markdown/attribute-lists.js';
 import { ABBREVIATION_PLACEHOLDER } from '../markdown/block-structure.js';
 import { MASKED_SYNTAX_REGEX } from '../markdown/custom-syntax/mask.js';
 import {
+  ATX_HEADING_MARKER,
   AUTOLINK_REGEX,
+  CODE_FENCE,
   CODE_SPAN_SOURCE,
+  DEFINITION_LABEL,
+  DELIMITER_ROW,
+  THEMATIC_BREAK_MARKER,
   FOOTNOTE_REFERENCE_REGEX,
   INLINE_HTML_REGEX,
+  MARKER_END,
   NAMED_CHARACTER_REFERENCE_REGEX,
   UNESCAPED_LOOKBEHIND,
 } from '../markdown/syntax.js';
-import { HTML_BLOCK_PLACEHOLDER, PLACEHOLDER_REFERENCE } from '../placeholder-chars.js';
+import { LINK_RESOURCE_SOURCE } from '../markdown/link-image-syntax.js';
+import { removeImportPlaceholders } from '../markdown/placeholders.js';
+import {
+  ATTACHED_AFTER_PLACEHOLDER,
+  ATTACHED_BEFORE_PLACEHOLDER,
+  CODE_LINE_PLACEHOLDER,
+  CODE_TAG_PLACEHOLDER,
+  HTML_BLOCK_PLACEHOLDER,
+  MARKER_PAIR_PLACEHOLDER,
+  PLACEHOLDER_REFERENCE,
+} from '../placeholder-chars.js';
 import {
   getAbbreviationMarkdown,
   isAbbreviationSyntax,
   isFormerAbbreviation,
 } from './abbreviation.js';
+import { isFormerCode, isInIndentedCode } from './indented-code-lines.js';
 import { isBrokenLiquidLink } from './liquid-link.js';
 import {
   getImportedRawSyntax,
   IMPORT_ONLY,
   isAtLineStart,
   markRawSyntax,
+  markRawToken,
+  INDENTED_RAW_SYNTAX_REGEX,
   RAW_SYNTAX_REGEX,
 } from './raw-syntax-nodes.js';
 
@@ -35,14 +59,24 @@ import {
  * has been edited since. `undefined` if the node is not raw syntax, or no longer.
  */
 export const getRawSyntax = (node) => {
+  // So is any text added to code
+  if (isInIndentedCode(node)) {
+    return node.getTextContent();
+  }
+
   const markdown = getImportedRawSyntax(node);
 
-  if (!markdown || isFormerAbbreviation(node, markdown) || isBrokenLiquidLink(node, markdown)) {
+  if (
+    !markdown ||
+    isFormerCode(node) ||
+    isFormerAbbreviation(node, markdown) ||
+    isBrokenLiquidLink(node)
+  ) {
     return undefined;
   }
 
   if (isAbbreviationSyntax(markdown)) {
-    return getAbbreviationMarkdown(node, markdown);
+    return getAbbreviationMarkdown(node);
   }
 
   // Raw syntax has no escapes, so the text is the Markdown, even if it has been edited since
@@ -73,6 +107,50 @@ export const RAW_SYNTAX = {
 };
 
 /**
+ * Regular expression to match what can only be in a list with that much indentation, as it would be
+ * an indented code block otherwise: a rule, a definition, the delimiter row of a table, or a code
+ * fence with its info string. So is a blockquote or a heading, but the indentation is left out of
+ * the match, as it can change along with the list.
+ */
+const NESTED_SYNTAX_REGEX = new RegExp(
+  [
+    [
+      '(?:^ {4,}|(?=\\S)(?<=^ *\\t[ \\t]*))',
+      `(?:${THEMATIC_BREAK_MARKER} *$|${DEFINITION_LABEL}|${DELIMITER_ROW}|`,
+      `${CODE_FENCE}[^\\t\\n]*)`,
+    ].join(''),
+    `(?=[>#])(?<=^(?: {4}| *\\t)[ \\t]*)(?:>|${ATX_HEADING_MARKER}${MARKER_END})`,
+  ].join('|'),
+);
+
+/**
+ * Import-only transformer that marks the syntax in a nested list; see {@link RAW_SYNTAX}. A fence
+ * is only text in a blockquote, which can have any indentation before a list.
+ * @type {TextMatchTransformer}
+ */
+export const NESTED_RAW_SYNTAX = {
+  ...IMPORT_ONLY,
+  importRegExp: NESTED_SYNTAX_REGEX,
+  /**
+   * Leave a fence out of a blockquote to the other transformers.
+   * @param {TextNode} node Text node.
+   * @param {RegExpMatchArray} match Match.
+   * @returns {number | false} End index, or `false` to leave the text to other transformers.
+   */
+  getEndIndex: (node, match) =>
+    isAtLineStart(node) && (!/^ *[`~]/.test(match[0]) || isQuoteNode(node.getParent()))
+      ? /** @type {number} */ (match.index) + match[0].length
+      : false,
+  replace: markRawSyntax,
+};
+
+/**
+ * Version of {@link RAW_SYNTAX} for a format without indented code blocks, like MDX.
+ * @type {TextMatchTransformer}
+ */
+export const INDENTED_RAW_SYNTAX = { ...RAW_SYNTAX, importRegExp: INDENTED_RAW_SYNTAX_REGEX };
+
+/**
  * Import-only transformer that marks a code span as raw syntax if inline code isn’t enabled. A tag
  * in it would otherwise be taken for raw HTML, which it would become, as the backticks are escaped.
  * @type {TextMatchTransformer}
@@ -85,28 +163,61 @@ export const RAW_CODE_SPAN = {
 };
 
 /**
+ * Regular expression source to match a link or an image without text, like `![](a.png)`, which the
+ * editor can’t show.
+ */
+const EMPTY_LINK_SOURCE = [
+  `(?=!?\\[)${UNESCAPED_LOOKBEHIND}`,
+  `!?\\[[ \\t]*\\]${LINK_RESOURCE_SOURCE}`,
+].join('');
+
+/**
+ * Regular expression to match a {@link EMPTY_LINK_SOURCE link without text} at the start.
+ */
+const EMPTY_LINK_START_REGEX = /^!?\[[ \t]*\]\(/;
+
+/**
+ * Regular expression source to match a numeric character reference to a brace, which keeps text
+ * like `{{ a }}` from being run by a template language, or to a `%` or a `#` next to a brace.
+ */
+const BRACE_REFERENCE = [
+  '&#(?:0*12[35]|[Xx]0*7[BbDd]);',
+  String.raw`(?<=\{)&#(?:0*3[57]|[Xx]0*2[35]);`,
+  String.raw`&#(?:0*3[57]|[Xx]0*2[35]);(?=\})`,
+].join('|');
+
+/**
  * Regular expression to match raw HTML: a line of an HTML block, or a link reference definition,
  * after the placeholder that marks it, inline HTML, like a tag, an autolink or a footnote
  * reference, which would otherwise be escaped on export as text that only looks like one. So is a
  * reference to a placeholder character, which Lexical would otherwise decode, and the import then
- * take for its own. An abbreviation definition has a placeholder as well. The placeholder is left
- * out of the match, so an editor component that matches the line after it, which comes first, still
- * takes precedence; see `removePlaceholdersFromMatch()` in `editor-components.js`. It’s included
- * if the line starts with a formatting marker, though: Lexical prefers formatting to a text match
- * that covers the same text, so a line like `*foo*` would otherwise be imported as italic. A
- * component pattern doesn’t start with one.
+ * take for its own, or to a brace, which a template language would then read. An abbreviation
+ * definition has a placeholder as well. The placeholder is left out of the match, so an editor
+ * component that matches the line after it, which comes first, still takes precedence; see
+ * `removePlaceholdersFromMatch()` in `editor-components.js`. It’s included if the line starts
+ * with a formatting marker, though: Lexical prefers formatting to a text match that covers the
+ * same text, so a line like `*foo*` would otherwise be imported as italic. A component pattern
+ * doesn’t start with one.
  */
 const RAW_HTML_REGEX = new RegExp(
   [
     `${ABBREVIATION_PLACEHOLDER}(?:(?!${MASKED_SYNTAX_REGEX.source}).)+`,
     `^${HTML_BLOCK_PLACEHOLDER}(?=[*_~=]).+`,
     `(?<=^${HTML_BLOCK_PLACEHOLDER}).+`,
-    INLINE_HTML_REGEX.source,
+    // Also along with its placeholder, which tells it from other raw syntax
+    `(?<=^[ \\t>]*)${CODE_LINE_PLACEHOLDER}.+`,
+    `${CODE_TAG_PLACEHOLDER}?${INLINE_HTML_REGEX.source}`,
     AUTOLINK_REGEX.source,
     // Along with a link destination, which makes it a link unless the footnote is defined
     String.raw`${FOOTNOTE_REFERENCE_REGEX.source}(?:\([^\s()<>]*(?:[ \t]+"[^"\n]*")?\))?`,
     NAMED_CHARACTER_REFERENCE_REGEX.source,
-    `(?=&)${UNESCAPED_LOOKBEHIND}${PLACEHOLDER_REFERENCE}`,
+    // Along with the placeholders of a line made of one
+    [
+      `${ATTACHED_BEFORE_PLACEHOLDER}?${ATTRIBUTE_LIST_REGEX.source}`,
+      `(?:[ \\t]*${ATTACHED_AFTER_PLACEHOLDER})?`,
+    ].join(''),
+    EMPTY_LINK_SOURCE,
+    `(?=&)${UNESCAPED_LOOKBEHIND}(?:${PLACEHOLDER_REFERENCE}|${BRACE_REFERENCE})`,
   ].join('|'),
 );
 
@@ -125,5 +236,202 @@ const RAW_HTML_REGEX = new RegExp(
 export const RAW_HTML = {
   ...IMPORT_ONLY,
   importRegExp: RAW_HTML_REGEX,
-  replace: markRawSyntax,
+  /**
+   * Mark the text node as raw syntax, unless it’s a link that runs a script, which stays escaped.
+   * @param {TextNode} node Text node with the matched text.
+   */
+  replace: (node) => {
+    const text = node.getTextContent();
+
+    if (!EMPTY_LINK_START_REGEX.test(text) || !hasUnsafeLink(removeImportPlaceholders(text))) {
+      markRawSyntax(node);
+    }
+  },
+};
+
+/**
+ * Regular expression source to match an escape, or a character other than the given one.
+ * @param {string} char Character.
+ * @returns {string} Pattern.
+ */
+const getMarkerContent = (char) => String.raw`(?:\\[^\n]|[^${char}\\\n])*`;
+/**
+ * Regular expression source to match the start of a web address.
+ */
+const ADDRESS_START = String.raw`(?:https?:\/\/|www\.)`;
+/**
+ * Regular expression source to match the place before or after a `~` that isn’t in a web address.
+ */
+const OUTSIDE_ADDRESS = String.raw`(?<!${ADDRESS_START}\S{0,500})`;
+
+/**
+ * Get the regular expression sources to match a pair of markers, like `**`, with punctuation inside
+ * and a letter outside.
+ * @param {string} char Character the marker is made of.
+ * @param {number} length Number of the characters.
+ * @returns {string[]} Patterns.
+ */
+const getPunctuationPairs = (char, length) => {
+  const marker = `[${char}]{${length}}`;
+
+  return [
+    // Any marker before them can be the start of formatted text that ends there
+    [
+      String.raw`(?=[${char}])${UNESCAPED_LOOKBEHIND}(?<=^[^${char}]*)`,
+      String.raw`${marker}(?![\s${char}])${getMarkerContent(char)}`,
+      String.raw`(?<=(?![${char}])[\p{P}\p{S}])${marker}(?=[\p{L}\p{N}])`,
+    ].join(''),
+    [
+      String.raw`(?<=^[^${char}]*[\p{L}\p{N}])${marker}(?=[\p{P}\p{S}])(?![${char}])`,
+      String.raw`${getMarkerContent(char)}(?<![\s${char}])${marker}(?![${char}])`,
+    ].join(''),
+  ];
+};
+
+/**
+ * Regular expression to match the markers that only some Markdown readers take for formatting, and
+ * the editor for text, with the text between them: a pair of single tildes, and a pair of `*`,
+ * `**`, `***` or `~~` with punctuation inside and a letter outside, like in `**「大事」**です`, which
+ * kramdown reads. So is a link that has a space in its destination, like `[a](my file.pdf)`, a web
+ * address with a `~`, or a `_` that isn’t within a word, which would get a backslash as a part of
+ * it, and an equation if the editor has no math.
+ * @see https://github.github.com/gfm/#strikethrough-extension-
+ */
+const UNREAD_MARKERS_REGEX = new RegExp(
+  [
+    // The placeholder comes first, so Lexical takes this rather than formatting with more text
+    [
+      `${MARKER_PAIR_PLACEHOLDER}(?<pair>[*]{1,3}|~~)`,
+      String.raw`(?:\\[^\n]|(?!\k<pair>)[^\\\n])+\k<pair>`,
+    ].join(''),
+    // A pair in a web address is left to the last pattern
+    [
+      String.raw`(?=~)${UNESCAPED_LOOKBEHIND}(?<!~)${OUTSIDE_ADDRESS}~(?![\s~])`,
+      String.raw`${getMarkerContent('~')}(?<!\s)${OUTSIDE_ADDRESS}~(?!~)`,
+    ].join(''),
+    ...getPunctuationPairs('*', 3),
+    ...getPunctuationPairs('*', 2),
+    ...getPunctuationPairs('*', 1),
+    ...getPunctuationPairs('~', 2),
+    // Liquid code in a destination is left to `RAW_LIQUID_LINK` or the syntax of the editor
+    [
+      String.raw`(?=!?\[)${UNESCAPED_LOOKBEHIND}!?\[[^[\]\n]*\]`,
+      String.raw`\([^\s()<>"'{}]+[ \t]+(?![\s()<>"'])[^()<>"'{}\n]*\)`,
+    ].join(''),
+    String.raw`(?<![\\$])\$\$(?!\$)[^$]+\$\$(?!\$)`,
+    // An address that runs into code or formatting keeps its escapes. A `*` is fine if it’s the
+    // only one on the line, as it can’t be a pair then
+    [
+      String.raw`(?<=(?:^|\s)\(?)`,
+      String.raw`(?=${ADDRESS_START}\S*?(?:[~*]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])))`,
+      String.raw`${ADDRESS_START}[^\s<>[\]\\\x60*]*`,
+      String.raw`(?:(?<=^[^*]*)\*(?=[^*]*$)[^\s<>[\]\\\x60*]*)?(?=$|[\s<>])`,
+    ].join(''),
+  ].join('|'),
+  'u',
+);
+
+/**
+ * Regular expression to match the marker at the start of a pair, capturing it without the
+ * placeholder.
+ */
+const MARKER_REGEX = new RegExp(`^${MARKER_PAIR_PLACEHOLDER}?(~~?|[*]{1,3})`);
+
+/**
+ * Check if a piece of Markdown ends within the destination or the title of a link.
+ * @param {string} markdown Markdown.
+ * @returns {boolean} Result.
+ */
+const endsInLinkResource = (markdown) => {
+  const start = markdown.lastIndexOf('](');
+  let depth = 0;
+
+  return (
+    start > -1 &&
+    !markdown
+      .slice(start + 2)
+      .split('')
+      .some((char) => {
+        depth += { '(': 1, ')': -1 }[char] ?? 0;
+
+        return depth < 0;
+      })
+  );
+};
+
+/**
+ * Check if a piece of Markdown has a square bracket whose counterpart is outside it.
+ * @param {string} markdown Markdown.
+ * @returns {boolean} Result.
+ */
+const hasUnpairedBracket = (markdown) => {
+  let depth = 0;
+
+  return (
+    (markdown.match(/\\[^]|[[\]]/g) ?? []).some((bracket) => {
+      depth += { '[': 1, ']': -1 }[bracket] ?? 0;
+
+      return depth < 0;
+    }) || depth > 0
+  );
+};
+
+/**
+ * Import-only transformer that marks the markers of {@link UNREAD_MARKERS_REGEX} as raw syntax, so
+ * they’re not escaped.
+ * @type {TextMatchTransformer}
+ */
+export const UNREAD_MARKERS = {
+  ...IMPORT_ONLY,
+  importRegExp: UNREAD_MARKERS_REGEX,
+  /**
+   * Leave a web address alone if something other than text comes right after it, like code, which
+   * would be a part of the address without the escape. So is anything that starts or ends in a
+   * link, which would no longer be one. What’s around the link is looked at again after it’s
+   * imported.
+   * @param {TextNode} node Text node.
+   * @param {RegExpMatchArray} match Match.
+   * @returns {number | false} End index, or `false` to leave the text to other transformers.
+   */
+  getEndIndex: (node, match) => {
+    // The pattern has no `g` flag, so the match has an index
+    const end = /** @type {number} */ (match.index) + match[0].length;
+    const next = node.getNextSibling();
+    const text = node.getTextContent();
+    const [closing] = /** @type {RegExpMatchArray} */ (match[0].match(/~{1,2}$|\*{1,3}$|\$\$$|$/));
+
+    return (end === text.length && next && !isLineBreakNode(next)) ||
+      endsInLinkResource(text.slice(0, match.index)) ||
+      endsInLinkResource(text.slice(0, end - closing.length)) ||
+      hasUnpairedBracket(match[0])
+      ? false
+      : end;
+  },
+  /**
+   * Mark the markers, or the web address or the equation.
+   * @param {TextNode} node Text node with the matched text.
+   * @returns {void | TextNode} Text between the markers, for Lexical to go on with.
+   */
+  replace: (node) => {
+    const text = node.getTextContent();
+    const [marker, characters] = text.match(MARKER_REGEX) ?? [];
+
+    if (!marker) {
+      if (!hasUnsafeLink(text)) {
+        markRawSyntax(node);
+      }
+
+      return undefined;
+    }
+
+    const [opening, content, closing] = node.splitText(
+      marker.length,
+      text.length - characters.length,
+    );
+
+    markRawToken(opening);
+    markRawToken(closing);
+
+    return content;
+  },
 };

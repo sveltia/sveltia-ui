@@ -153,6 +153,12 @@ describe('joinMultilineLinks', () => {
     ['[![a](b) '],
     ['![a]("'],
     ['![a](x "y" ('],
+    ['<a '],
+    ['<a\n'],
+    ['<!--'],
+    ['<?'],
+    ['<![CDATA['],
+    ['<a b="'],
   ])('takes linear time on repeated %j', (unit) => {
     expectLinearTime(
       (size) => `x\n${'['.repeat(size)}${unit.repeat(size)}`,
@@ -205,11 +211,19 @@ describe('the title of a link over lines', () => {
   });
 
   it.each([['[a](/l "b\n&#10;c")'], ['[a](/l "b\n&#10;# c")'], ['[a](/l "b\n&#10;--|--")']])(
-    'doesn’t end the paragraph in %j',
+    'stays as written in %j',
     async (markdown) => {
-      await expect(convert(markdown)).resolves.toBe(markdown.replace('\n', '&#10;'));
+      await expect(convert(markdown)).resolves.toBe(markdown);
     },
   );
+
+  it('doesn’t end the paragraph', async () => {
+    await expect(
+      exportChanged((link) => {
+        link.setTitle('b\n\n# c');
+      }),
+    ).resolves.toBe('[a](/l "b&#10;&#10;# c")');
+  });
 
   it('keeps a reference to a line break', async () => {
     await expect(convert('[a](/l "b&#10;c")')).resolves.toBe('[a](/l "b&#10;c")');

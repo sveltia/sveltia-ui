@@ -42,6 +42,7 @@ vi.mock('lexical', () => getMock('lexical'));
 import { resetEditorMocks } from '#lib/test-utils/editor-mocks.js';
 import { loadEngine } from '../shiki/engine.js';
 import { convertMarkdownToLexical, prepareMarkdown } from './import.js';
+import { TILDE_PLACEHOLDER } from './placeholder-chars.js';
 
 describe('convertMarkdownToLexical', () => {
   beforeEach(() => {
@@ -196,7 +197,7 @@ describe('convertMarkdownToLexical', () => {
 
     await convertMarkdownToLexical(editor, value, [code]);
     expect($convertFromMarkdownString).toHaveBeenLastCalledWith(
-      'Title\n===\n\n```\ncode\n```',
+      `Title\n===\n\n\`\`\`${TILDE_PLACEHOLDER.repeat(3)}\ncode\n\`\`\``,
       [code],
       undefined,
       IMPORT_OPTIONS,
@@ -212,7 +213,7 @@ describe('convertMarkdownToLexical', () => {
 
     await convertMarkdownToLexical(editor, value, [code, heading]);
     expect($convertFromMarkdownString).toHaveBeenLastCalledWith(
-      '# Title\n\n```\ncode\n```',
+      `# Title\n\n\`\`\`${TILDE_PLACEHOLDER.repeat(3)}\ncode\n\`\`\``,
       [code, heading],
       undefined,
       IMPORT_OPTIONS,

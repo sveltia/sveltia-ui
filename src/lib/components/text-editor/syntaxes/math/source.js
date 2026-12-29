@@ -2,6 +2,8 @@
  * Reading and writing the Markdown of an equation and what’s around it.
  */
 
+import { hasUnsafeLink } from '../../conversion/link-safety.js';
+import { hasActiveAttributeList } from '../../conversion/markdown/attribute-lists.js';
 import { ATX_HEADING_REGEX, TABLE_ROW_REGEX } from '../../conversion/markdown/block-structure.js';
 
 /**
@@ -15,6 +17,23 @@ const CONTAINER_PREFIX_REGEX = /^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*/
  * @returns {string} Source.
  */
 export const joinLines = (source) => source.replace(/\s*\n\s*/g, ' ');
+
+/**
+ * Put a space after each `<` in an equation that could be the start of a tag, a comment or an
+ * autolink, which makes no difference in TeX. Math is saved as is, and a site that doesn’t read it
+ * would take it for HTML, which can end after the equation.
+ * @param {string} source Source.
+ * @returns {string} Source.
+ */
+export const separateLessThan = (source) => source.replace(/<(?=[!?/_:\p{L}])/gu, '< ');
+
+/**
+ * Check if an equation has what would run a script on a site that doesn’t read math: a link, or an
+ * attribute list of kramdown.
+ * @param {string} source Source.
+ * @returns {boolean} Result.
+ */
+export const isUnsafeMath = (source) => hasUnsafeLink(source) || hasActiveAttributeList(source);
 
 /**
  * Markdown around an equation in the source.

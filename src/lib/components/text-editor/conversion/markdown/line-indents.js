@@ -3,6 +3,7 @@
  */
 
 import { getCodeBlocks } from './code-blocks.js';
+import { getColumn, getIndent } from './columns.js';
 import { LIST_MARKER } from './syntax.js';
 
 /**
@@ -18,19 +19,6 @@ import { LIST_MARKER } from './syntax.js';
  * Regular expression to match the marker of a list item, along with the whitespace around it.
  */
 export const LIST_ITEM_REGEX = new RegExp(`^[ \\t]*${LIST_MARKER}[ \\t]+`);
-
-/**
- * Get the column after the given start of a line.
- * @param {string} lineStart Start of a line, or a part of it.
- * @param {number} [startColumn] Column the part starts at.
- * @returns {number} Column.
- * @see https://spec.commonmark.org/0.31.2/#tabs
- */
-export const getColumn = (lineStart, startColumn = 0) =>
-  [...lineStart].reduce(
-    (column, char) => column + (char === '\t' ? 4 - (column % 4) : 1),
-    startColumn,
-  );
 
 /**
  * Measure the indentation of the given lines. The content of a fenced code block, which can have
@@ -49,7 +37,7 @@ export const getLineIndents = (lines) => {
     }
 
     const isCode = codeBlocks[codeBlockIndex]?.start < index;
-    const indent = getColumn(/** @type {RegExpMatchArray} */ (line.match(/^[ \t]*/))[0]);
+    const indent = getIndent(line);
 
     // A blank line belongs to the list item if the line after it does
     if (!isCode && line.trim() && indent < listColumn) {

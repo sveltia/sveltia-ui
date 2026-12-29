@@ -17,7 +17,7 @@ import { findCodeSpans, mapCodeSpans } from './code-spans.js';
 import { findSyntaxTokens } from './custom-syntax/tokens.js';
 import { getBlockquoteLevel, groupParagraphLines, isInSameBlockquote } from './formatting.js';
 import { HIDDEN_CHARS } from './placeholders.js';
-import { LIST_MARKER, MARKER_END, UNESCAPED_LOOKBEHIND } from './syntax.js';
+import { LIST_MARKER, MARKER_END, UNESCAPED_LOOKBEHIND, matchAt } from './syntax.js';
 
 /**
  * @import { TextEditorSyntax } from '#lib/typedefs.js';
@@ -37,13 +37,55 @@ const LINK_SPACE = String.raw`[ \t]*(?:\n[ \t]*)?`;
  */
 const LINK_RESOURCE_REGEX = new RegExp(
   [
-    String.raw`(?<=${UNESCAPED_LOOKBEHIND}\]\()${LINK_SPACE}(?!\s)(?:<[^<>\n]*>|[^\s<]\S*?)?`,
+    String.raw`${LINK_SPACE}(?!\s)(?:<[^<>\n]*>|[^\s<]\S*?)?`,
     String.raw`(?:(?=\s)${LINK_SPACE}`,
     String.raw`(?:"(?:[^"\\]|\\[^])*"|'(?:[^'\\]|\\[^])*'|\((?:[^()\\]|\\[^])*\)))?`,
     String.raw`(?=${LINK_SPACE}\))`,
   ].join(''),
-  'g',
+  'y',
 );
+
+/**
+ * Regular expression to match the end of a link text and the opening parenthesis after it.
+ */
+const LINK_RESOURCE_START_REGEX = new RegExp(String.raw`(?=\])${UNESCAPED_LOOKBEHIND}\]\(`, 'g');
+
+/**
+ * Replace the destinations and the titles of the links in a paragraph.
+ * @param {string} paragraph Paragraph.
+ * @param {(resource: string, offset: number) => string} replace Function to get the replacement of
+ * a destination with its title.
+ * @returns {string} Paragraph.
+ */
+const replaceLinkResources = (paragraph, replace) => {
+  let result = '';
+  let copied = 0;
+  // End of a destination that has been found not to be closed, so it’s not read again from each
+  // `](` in it
+  let unclosedEnd = 0;
+
+  [...paragraph.matchAll(LINK_RESOURCE_START_REGEX)].forEach(({ index }) => {
+    const start = index + 2;
+
+    if (start < copied || (start < unclosedEnd && paragraph[start] !== '<')) {
+      return;
+    }
+
+    const [resource] = matchAt(LINK_RESOURCE_REGEX, paragraph, start) ?? [];
+
+    if (resource === undefined) {
+      if (start >= unclosedEnd) {
+        unclosedEnd =
+          start + /** @type {RegExpMatchArray} */ (paragraph.slice(start).match(/^\S*/))[0].length;
+      }
+    } else {
+      result += paragraph.slice(copied, start) + replace(resource, start);
+      copied = start + resource.length;
+    }
+  });
+
+  return result + paragraph.slice(copied);
+};
 
 /**
  * Regular expression to match the first line of an indented code block.
@@ -230,7 +272,7 @@ export const hideTagsInLinks = (value, syntax) =>
         const codeSpans = paragraph.includes('`') ? findCodeSpans(paragraph) : [];
 
         // A `](` in a code span, like `` `a[0](` ``, doesn’t start a link
-        return paragraph.replace(LINK_RESOURCE_REGEX, (resource, offset) =>
+        return replaceLinkResources(paragraph, (resource, offset) =>
           codeSpans.some(({ start, end }) => start < offset - 2 && offset <= end)
             ? resource
             : hideLinkSyntax(resource, syntax),

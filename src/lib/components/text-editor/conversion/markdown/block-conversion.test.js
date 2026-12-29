@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { expectLinearTime } from '../../../../test-utils/complexity.js';
-import { INFO_BACKTICK } from '../placeholder-chars.js';
+import { INFO_BACKTICK, TILDE_PLACEHOLDER } from '../placeholder-chars.js';
 import {
   convertSetextHeadings,
   convertTildeFences,
@@ -90,6 +90,13 @@ describe('trimBlankBlockquoteLines', () => {
   });
 });
 
+/**
+ * Get what stands for a tilde fence after the opening line of a converted code block.
+ * @param {number} count Length of the fence.
+ * @returns {string} Placeholders.
+ */
+const tildes = (count) => TILDE_PLACEHOLDER.repeat(count);
+
 describe('convertTildeFences', () => {
   it('should leave a value without tilde fences as is', () => {
     expect(convertTildeFences('```js\ncode\n```\n\n~~strike~~')).toBe(
@@ -99,28 +106,30 @@ describe('convertTildeFences', () => {
 
   it('should convert tilde fences to backtick fences', () => {
     expect(convertTildeFences('a\n\n~~~py\nprint(1)\n~~~\n\nb\n\n  ~~~~\n  x\n  ~~~~~')).toBe(
-      'a\n\n```py\nprint(1)\n```\n\nb\n\n  ```\n  x\n  ```',
+      `a\n\n\`\`\`py${tildes(3)}\nprint(1)\n\`\`\`\n\nb\n\n  \`\`\`${tildes(4)}\n  x\n  \`\`\``,
     );
   });
 
   it('should make the fence longer than the backtick fences in the code', () => {
     expect(convertTildeFences('~~~md\n```js\ncode\n```\n  ````\n~~~')).toBe(
-      '`````md\n```js\ncode\n```\n  ````\n`````',
+      `\`\`\`\`\`md${tildes(3)}\n\`\`\`js\ncode\n\`\`\`\n  \`\`\`\`\n\`\`\`\`\``,
     );
   });
 
   it('should convert the opening fence of an unclosed code block', () => {
-    expect(convertTildeFences('~~~\ncode\n~~')).toBe('```\ncode\n~~');
+    expect(convertTildeFences('~~~\ncode\n~~')).toBe(`\`\`\`${tildes(3)}\ncode\n~~`);
   });
 
   it('should replace backticks after the language in the info string with a placeholder', () => {
     expect(convertTildeFences('~~~js `a`\ncode\n~~~')).toBe(
-      `\`\`\`js ${INFO_BACKTICK}a${INFO_BACKTICK}\ncode\n\`\`\``,
+      `\`\`\`js ${INFO_BACKTICK}a${INFO_BACKTICK}${tildes(3)}\ncode\n\`\`\``,
     );
   });
 
-  it('should remove backticks from an info string without a language', () => {
-    expect(convertTildeFences('~~~`js`\ncode\n~~~')).toBe('```js\ncode\n```');
+  it('should replace backticks in an info string without a language as well', () => {
+    expect(convertTildeFences('~~~`js`\ncode\n~~~')).toBe(
+      `\`\`\`${INFO_BACKTICK}js${INFO_BACKTICK}${tildes(3)}\ncode\n\`\`\``,
+    );
   });
 
   it('should leave a code block in a list item alone', () => {
@@ -132,7 +141,9 @@ describe('convertTildeFences', () => {
   });
 
   it('should not close a code block with a shorter or a different fence', () => {
-    expect(convertTildeFences('~~~~\n~~~\n```\n~~~~')).toBe('````\n~~~\n```\n````');
+    expect(convertTildeFences('~~~~\n~~~\n```\n~~~~')).toBe(
+      `\`\`\`\`${tildes(4)}\n~~~\n\`\`\`\n\`\`\`\``,
+    );
   });
 });
 

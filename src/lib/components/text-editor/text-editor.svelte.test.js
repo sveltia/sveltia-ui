@@ -756,15 +756,15 @@ describe('TextEditor Markdown round trip', () => {
   });
 
   it('imports a code block fenced with tildes', async () => {
-    expect(await roundTrip('~~~py\n# Comment\nx = **1**\n```\n~~~')).toBe(
-      '````py\n# Comment\nx = **1**\n```\n````',
-    );
+    const markdown = '~~~py\n# Comment\nx = **1**\n```\n~~~';
+
+    expect(await roundTrip(markdown)).toBe(markdown);
   });
 
   it('keeps the info string of a code block', async () => {
-    expect(await roundTrip('~~~js `x`\ncode\n~~~\n\n``` js title=x\ncode\n```')).toBe(
-      '~~~js `x`\ncode\n~~~\n\n```js title=x\ncode\n```',
-    );
+    const markdown = '~~~js `x`\ncode\n~~~\n\n``` js title=x\ncode\n```';
+
+    expect(await roundTrip(markdown)).toBe(markdown);
     expect(await roundTrip('```js title=x\ncode')).toBe('```js title=x\ncode\n```');
   });
 
@@ -831,7 +831,7 @@ describe('TextEditor Markdown round trip', () => {
 
   it('reads a formatting marker next to a backslash as CommonMark does', async () => {
     expect(await roundTrip('_a_\\x __b__\\y ~~c.~~\\z d \\\\_e_ f_\\_g [h](/i_\\j "k_\\l")')).toBe(
-      '_a_\\x **b**\\y ~~c.~~\\z d \\\\_e_ f__g [h](/i_\\\\j "k_\\\\l")',
+      '_a_\\x **b**\\y ~~c.~~\\z d \\\\_e_ f__g [h](/i_\\j "k_\\l")',
     );
   });
 
@@ -966,11 +966,12 @@ describe('TextEditor Markdown round trip', () => {
   });
 
   it('reads emphasis next to CJK punctuation as CommonMark does', async () => {
-    // Only the markers that could open emphasis are escaped
-    const markdown = '\\*\\*你好。**世界 a**「b」\\*\\*c **「d」**';
+    const markdown = '**你好。**世界 a**「b」**c **「d」**';
+    const escaped = '\\*\\*你好。**世界 a**「b」\\*\\*c **「d」**';
 
-    expect(await roundTrip('**你好。**世界 a**「b」**c **「d」**')).toBe(markdown);
+    // The markers that can’t make emphasis are kept as they are, escaped or not
     expect(await roundTrip(markdown)).toBe(markdown);
+    expect(await roundTrip(escaped)).toBe(escaped);
   });
 
   it('reads emphasis after Unicode punctuation', async () => {

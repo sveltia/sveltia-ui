@@ -1,6 +1,8 @@
 import { CHECK_LIST } from '@lexical/markdown';
 import { $isTextNode as isTextNode } from 'lexical';
 
+import { createListTransformer } from './list.js';
+
 /**
  * @import { ElementTransformer } from '@lexical/markdown';
  */
@@ -16,6 +18,11 @@ import { $isTextNode as isTextNode } from 'lexical';
 export const TASK_LIST_ITEM_REGEX = /^[-*+][ \t]{1,2}\[[ xX]\][ \t]/;
 
 /**
+ * Lexical’s transformer, which imports an item as CommonMark reads it.
+ */
+const LIST = createListTransformer(CHECK_LIST);
+
+/**
  * Transformer for task list items, based on Lexical’s `CHECK_LIST`, which also takes a line without
  * a list marker or with an empty check box, like `[x] Agreed` or `[] Empty`, for a task list item.
  * That suits a Markdown shortcut, like typing `[ ] ` at the start of a paragraph, but would turn
@@ -26,7 +33,7 @@ export const TASK_LIST_ITEM_REGEX = /^[-*+][ \t]{1,2}\[[ xX]\][ \t]/;
  * @type {ElementTransformer}
  */
 export const TASK_LIST = {
-  ...CHECK_LIST,
+  ...LIST,
   /**
    * Replace the matched line with a task list item, unless it’s imported and isn’t one.
    * @param {Parameters<ElementTransformer['replace']>} args Arguments.
@@ -48,6 +55,6 @@ export const TASK_LIST = {
       return false;
     }
 
-    return CHECK_LIST.replace(...args);
+    return LIST.replace(...args);
   },
 };

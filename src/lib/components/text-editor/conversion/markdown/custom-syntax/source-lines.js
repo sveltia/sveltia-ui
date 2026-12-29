@@ -5,6 +5,7 @@
  * of images and links that have been joined are also restored for it.
  */
 
+import { TILDE_PLACEHOLDER } from '../../placeholder-chars.js';
 import { ATX_HEADING_REGEX, SETEXT_UNDERLINE_REGEX } from '../block-structure.js';
 import { unmaskOriginalSyntax } from './mask.js';
 import { joinSourceLines } from './source.js';
@@ -108,7 +109,7 @@ export const isConvertedLine = (index) => currentSourceLines[index].isConverted;
  * @returns {string} Line, which can have turned into several.
  */
 export const unmaskImportedLine = (line) => {
-  const source = unmaskOriginalSyntax(line);
+  const source = unmaskOriginalSyntax(line.replaceAll(TILDE_PLACEHOLDER, ''));
 
   return ATX_HEADING_REGEX.test(line) ? joinSourceLines(source) : source;
 };

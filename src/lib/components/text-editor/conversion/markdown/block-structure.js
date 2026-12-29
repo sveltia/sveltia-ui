@@ -174,7 +174,7 @@ export const TABLE_ROW_LINE_REGEX = /^ {0,3}\|/;
  * Regular expression to match a line the editor imports as a table row, capturing the cells. Unlike
  * in GitHub Flavored Markdown, it needs a pipe at both ends and can’t be indented.
  */
-export const TABLE_ROW_REGEX = /^(?:\|)(.+)(?:\|)\s?$/;
+export const TABLE_ROW_REGEX = /^\|(.+)\|[ \t]*$/;
 
 /**
  * Regular expression to match a link reference definition on a single line.
@@ -200,11 +200,15 @@ const ITALIC_CLOSING = [
  * Regular expression to match the start of an abbreviation definition, like `*[HTML]: Hyper Text`,
  * which kramdown and PHP Markdown Extra read. A bullet list item has a space after the `*`. A line
  * whose next `*` closes the first one, like `*[Note]:* text`, starts with italic text instead. The
- * `**` of bold text is skipped.
+ * `**` of bold text is skipped. One in the label, like in `*[a*b]: c`, doesn’t matter, as kramdown
+ * reads the definition first.
  * @see https://kramdown.gettalong.org/syntax.html#abbreviations
  */
 export const ABBREVIATION_DEFINITION_REGEX = new RegExp(
-  String.raw`^ {0,3}\*(?!(?:[^*\\]|\\.|\*\*)*${ITALIC_CLOSING})${DEFINITION_LABEL}`,
+  [
+    String.raw`^ {0,3}\*(?!${DEFINITION_LABEL}(?:[^*\\]|\\.|\*\*)*${ITALIC_CLOSING})`,
+    DEFINITION_LABEL,
+  ].join(''),
   'u',
 );
 
@@ -251,12 +255,20 @@ const PARAGRAPH_INTERRUPTION_REGEX = new RegExp(
 );
 
 /**
+ * Check if a line is blank. Any other whitespace than spaces and tabs, like a full-width space, is
+ * text in Markdown.
+ * @param {string} line Line.
+ * @returns {boolean} Result.
+ */
+const isBlankLine = (line) => !/[^ \t]/.test(line);
+
+/**
  * Check if the given line is paragraph text: a line that isn’t blank and doesn’t start another
  * block, or continue one like an indented code block.
  * @param {string} line Line.
  * @returns {boolean} Result.
  */
-export const isParagraphLine = (line) => !!line.trim() && !NON_PARAGRAPH_LINE_REGEX.test(line);
+export const isParagraphLine = (line) => !isBlankLine(line) && !NON_PARAGRAPH_LINE_REGEX.test(line);
 
 /**
  * Check if a paragraph can’t continue after the given line: a blank line, or a block on its own,
@@ -264,7 +276,7 @@ export const isParagraphLine = (line) => !!line.trim() && !NON_PARAGRAPH_LINE_RE
  * @param {string} line Line.
  * @returns {boolean} Result.
  */
-export const endsParagraph = (line) => !line.trim() || SINGLE_LINE_BLOCK_REGEX.test(line);
+export const endsParagraph = (line) => isBlankLine(line) || SINGLE_LINE_BLOCK_REGEX.test(line);
 
 /**
  * Find the link reference definitions among the given lines. One can’t interrupt a paragraph, where
@@ -291,7 +303,7 @@ export const findLinkDefinitionLines = (lines) => {
  * @returns {boolean} Result.
  */
 export const interruptsParagraph = (line) =>
-  !line.trim() || PARAGRAPH_INTERRUPTION_REGEX.test(line);
+  isBlankLine(line) || PARAGRAPH_INTERRUPTION_REGEX.test(line);
 
 /**
  * Check if one of the lines in a range of a Markdown string is an abbreviation definition. A line
@@ -312,24 +324,31 @@ export const hasAbbreviationDefinition = (value, start, end) => {
       LINE_START_ITALIC_REGEX.lastIndex = nextLineStart;
       nextLineStart += line.length + 1;
 
-      if (!ABBREVIATION_DEFINITION_REGEX.test(line)) {
+      const [definition] = line.match(ABBREVIATION_DEFINITION_REGEX) ?? [];
+
+      if (!definition) {
         return false;
       }
 
       const [italic] = LINE_START_ITALIC_REGEX.exec(value) ?? [];
 
-      return !italic || italic.split('\n').slice(1).some(interruptsParagraph);
+      return (
+        !italic ||
+        italic.length < definition.length ||
+        italic.split('\n').slice(1).some(interruptsParagraph)
+      );
     });
 };
 
 /**
- * Find the lines of a part of a Markdown string that are in an HTML block, which is raw HTML,
- * without any Markdown syntax.
- * @param {string[]} lines Lines of a part of a Markdown string outside fenced code blocks.
- * @returns {boolean[]} Whether each line is in an HTML block.
+ * Create a reader that tells line by line if a part of a Markdown string is in an HTML block, which
+ * is raw HTML, without any Markdown syntax.
+ * @returns {{ isInBlock: (line: string) => boolean, isOpen: () => boolean }} Function to read the
+ * next line and check if it’s in an HTML block, and function to check if the block can go on in the
+ * line after it.
  * @see https://spec.commonmark.org/0.31.2/#html-blocks
  */
-export const findHtmlBlockLines = (lines) => {
+export const createHtmlBlockReader = () => {
   /**
    * End condition of the current HTML block: a regular expression, `null` for a blank line, or
    * `undefined` if the line is not in an HTML block.
@@ -338,37 +357,62 @@ export const findHtmlBlockLines = (lines) => {
   let end;
   let isInParagraph = false;
 
-  return lines.map((line) => {
-    const isBlankLine = !line.trim();
+  return {
+    /**
+     * Check if the block can go on in the next line.
+     * @returns {boolean} Result.
+     */
+    isOpen: () => end !== undefined,
+    /**
+     * Read the next line, and check if it’s in an HTML block.
+     * @param {string} line Line.
+     * @returns {boolean} Result.
+     */
+    isInBlock: (line) => {
+      const isBlank = isBlankLine(line);
 
-    if (end === null && isBlankLine) {
-      end = undefined;
-    }
-
-    if (end === undefined) {
-      const condition = HTML_BLOCK_CONDITIONS.find(([start]) => start.test(line));
-
-      if (condition) {
-        [, end] = condition;
-      } else if (!isInParagraph && STANDALONE_HTML_TAG_REGEX.test(line)) {
-        end = null;
-      } else {
-        // A heading or a thematic break doesn’t leave a paragraph open, so a standalone tag after
-        // it starts an HTML block. A line like `===` is a heading underline only after a
-        // paragraph line, and paragraph text otherwise
-        isInParagraph =
-          !endsParagraph(line) && !(isInParagraph && SETEXT_UNDERLINE_REGEX.test(line));
-
-        return false;
+      if (end === null && isBlank) {
+        end = undefined;
       }
-    }
 
-    if (end?.test(line)) {
-      end = undefined;
-    }
+      if (end === undefined) {
+        const condition = HTML_BLOCK_CONDITIONS.find(([start]) => start.test(line));
 
-    isInParagraph = false;
+        if (condition) {
+          [, end] = condition;
+        } else if (!isInParagraph && STANDALONE_HTML_TAG_REGEX.test(line)) {
+          end = null;
+        } else {
+          // A heading or a thematic break doesn’t leave a paragraph open, so a standalone tag after
+          // it starts an HTML block. A line like `===` is a heading underline only after a
+          // paragraph line, and paragraph text otherwise
+          isInParagraph =
+            !endsParagraph(line) &&
+            // Out of a paragraph, an indented line is code
+            (isInParagraph ? !SETEXT_UNDERLINE_REGEX.test(line) : !/^(?: {4}| {0,3}\t)/.test(line));
 
-    return true;
-  });
+          return false;
+        }
+      }
+
+      if (end?.test(line)) {
+        end = undefined;
+      }
+
+      isInParagraph = false;
+
+      return true;
+    },
+  };
+};
+
+/**
+ * Find the lines of a part of a Markdown string that are in an HTML block.
+ * @param {string[]} lines Lines of a part of a Markdown string outside fenced code blocks.
+ * @returns {boolean[]} Whether each line is in an HTML block.
+ */
+export const findHtmlBlockLines = (lines) => {
+  const { isInBlock } = createHtmlBlockReader();
+
+  return lines.map((line) => isInBlock(line));
 };

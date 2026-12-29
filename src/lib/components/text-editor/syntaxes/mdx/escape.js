@@ -5,7 +5,7 @@
 
 import { $isTextNode as isTextNode } from 'lexical';
 
-import { escapeLessThan } from '../../conversion/transformers/block-escape.js';
+import { escapeLessThan } from '../../conversion/transformers/less-than.js';
 import { isAtStatementStart } from '../../conversion/transformers/syntax-escape.js';
 
 /**
@@ -16,6 +16,7 @@ import { isAtStatementStart } from '../../conversion/transformers/syntax-escape.
  * Escape the characters in text that start other syntax in MDX: a brace, which would be an
  * expression, and a `<`, which is only text before whitespace, while anything else, like `<3` or
  * `<=`, is an error. So is one at the end of the document or a table cell, even after whitespace.
+ * Only a space, a tab or a line break counts: a tag can go on after a no-break space, for example.
  * Real MDX syntax is raw syntax, which isn’t escaped; see `SyntaxNode`. A `<` can be escaped with a
  * character reference; see `escapeLessThan()`.
  * @param {TextNode} node Text node.
@@ -25,7 +26,7 @@ import { isAtStatementStart } from '../../conversion/transformers/syntax-escape.
  * @see https://mdxjs.com/docs/troubleshooting-mdx/
  */
 const escapeMdxSyntax = (node, markdown) =>
-  markdown.replace(/\\[^]|[{}]|<(?!\s+[^\s|])/g, (match, offset, string) => {
+  markdown.replace(/\\[^]|[{}]|<(?![ \t\n\r]+[^\s|])/g, (match, offset, string) => {
     if (match.length > 1) {
       return match;
     }

@@ -20,7 +20,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BLOCK_SYNTAX_ESCAPE,
-  escapeBlockSyntax,
   escapeNamedCharacterReferences,
   escapeFootnoteBrackets,
   unescapeCharacterReferences,
@@ -222,62 +221,6 @@ describe('escapeFootnoteBrackets()', () => {
       '\\[^1] and \\\\\\[^2]',
     );
     expect(escapeFootnoteBrackets('\\\\[^1]', undefined)).toBe('\\\\\\[^1]');
-  });
-});
-
-describe('escapeBlockSyntax()', () => {
-  it('escapes an ATX heading', () => {
-    expect(escapeBlockSyntax('## Hours')).toBe('\\## Hours');
-    expect(escapeBlockSyntax('#')).toBe('\\#');
-    expect(escapeBlockSyntax('  ### Hours')).toBe('  \\### Hours');
-  });
-
-  it('leaves a hash that doesn’t start a heading', () => {
-    expect(escapeBlockSyntax('#hashtag')).toBe('#hashtag');
-    expect(escapeBlockSyntax('####### Seven')).toBe('####### Seven');
-    expect(escapeBlockSyntax('    # Indented')).toBe('    # Indented');
-  });
-
-  it('escapes a bullet list item', () => {
-    expect(escapeBlockSyntax('- Item')).toBe('\\- Item');
-    expect(escapeBlockSyntax('+ Item')).toBe('\\+ Item');
-    expect(escapeBlockSyntax('-')).toBe('\\-');
-  });
-
-  it('leaves a minus or plus sign before a number', () => {
-    expect(escapeBlockSyntax('-5 degrees')).toBe('-5 degrees');
-    expect(escapeBlockSyntax('+1')).toBe('+1');
-  });
-
-  it('escapes an ordered list item', () => {
-    expect(escapeBlockSyntax('1. Item')).toBe('1\\. Item');
-    expect(escapeBlockSyntax('2025) Item')).toBe('2025\\) Item');
-  });
-
-  it('leaves a number that doesn’t start a list item', () => {
-    expect(escapeBlockSyntax('3.14 is pi')).toBe('3.14 is pi');
-    expect(escapeBlockSyntax('1234567890. Too long')).toBe('1234567890. Too long');
-  });
-
-  it('escapes a blockquote', () => {
-    expect(escapeBlockSyntax('> Quote')).toBe('\\> Quote');
-    expect(escapeBlockSyntax('>Quote')).toBe('\\>Quote');
-  });
-
-  it('escapes a setext heading underline and a thematic break', () => {
-    expect(escapeBlockSyntax('===')).toBe('\\===');
-    expect(escapeBlockSyntax('--')).toBe('\\--');
-    expect(escapeBlockSyntax('--- ')).toBe('\\--- ');
-  });
-
-  it('leaves dashes and equal signs followed by text', () => {
-    expect(escapeBlockSyntax('--verbose')).toBe('--verbose');
-    expect(escapeBlockSyntax('==> Next')).toBe('==> Next');
-  });
-
-  it('leaves plain text', () => {
-    expect(escapeBlockSyntax('The dome opens.')).toBe('The dome opens.');
-    expect(escapeBlockSyntax('')).toBe('');
   });
 });
 
@@ -537,6 +480,20 @@ describe('BLOCK_SYNTAX_ESCAPE', () => {
     // A node without anything to tidy up next to it still gets its reference
     expect(exportTextNodes([['「a」', 'bold'], ['b'], ['snake_case', 'italic']])).toBe(
       '**「a」**&#98;*snake_case*',
+    );
+  });
+
+  it('keeps the escape of a spaced marker where a delimiter run needs a reference', () => {
+    // Lexical only writes the reference when it exports the node itself
+    expect(exportTextNodes([['3 * 4は'], ['「大事」', 'bold']])).toBe(
+      '3 \\* 4&#12399;**「大事」**',
+    );
+    expect(exportTextNodes([['a'], ['"b * c"', 'bold']])).toBe('&#97;**"b \\* c"**');
+    expect(exportTextNodes([['"a"', 'bold'], ['b * c']])).toBe('**"a"**&#98; \\* c');
+    // No reference is needed here
+    expect(exportTextNodes([['3 * 4は'], ['大事', 'bold']])).toBe('3 * 4は**大事**');
+    expect(exportTextNodes([['a * b ('], ['"c * d"', 'bold'], [') * e']])).toBe(
+      'a * b (**"c * d"**) * e',
     );
   });
 

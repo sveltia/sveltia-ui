@@ -2,6 +2,7 @@
  * Importing a Markdown or HTML value to the editor.
  */
 
+import { $isLinkNode as isLinkNode } from '@lexical/link';
 import { $generateNodesFromDOM as generateNodesFromDOM } from '@lexical/html';
 import {
   HEADING,
@@ -18,8 +19,14 @@ import { IMPORT_UPDATE_TAG } from '../constants.js';
 import { $appendBlocks } from './blocks.js';
 import { MARKDOWN_IMPORT_OPTIONS } from './import-options.js';
 import { removePlaceholders } from './imported-placeholders.js';
+import { getAllNodes } from './nodes.js';
 import { exportHtml, findUnsupportedNode, getCodeLanguage } from './html/index.js';
-import { convertBlockSyntax, hideTagsInLinks, toLexicalMarkdown } from './markdown/index.js';
+import {
+  convertBlockSyntax,
+  hideTagsInLinks,
+  markIndentedCode,
+  toLexicalMarkdown,
+} from './markdown/index.js';
 import { findCodeBlocks, parseOpeningFence } from './markdown/code-blocks.js';
 import { maskSyntax } from './markdown/custom-syntax/mask.js';
 import {
@@ -27,15 +34,19 @@ import {
   withJoinedLines,
   withSourceLines,
 } from './markdown/custom-syntax/source-lines.js';
+import { findSyntaxTokens } from './markdown/custom-syntax/tokens.js';
 import { neutralizePlaceholders } from './placeholder-chars.js';
 import { loadCodeHighlighter } from '../shiki/preload.js';
 import { CODE } from './transformers/code.js';
+import { $rememberContainers } from './transformers/list-column.js';
 import { getTransformerSyntax } from './transformers/syntax-node.js';
-import { exportMarkdown } from './update.js';
+import { trustLinkPart, withLinkTrust } from './transformers/trusted-links.js';
+import { exportMarkdown, $rememberImportedCode } from './update.js';
 
 /**
  * @import { LexicalEditor, LexicalNode } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
+ * @import { BuiltinSyntax } from '../syntaxes/types.js';
  * @import { SourceLine } from './markdown/custom-syntax/source-lines.js';
  */
 
@@ -89,7 +100,30 @@ export const prepareMarkdown = (value, enabledTransformers) => {
   );
 
   const syntax = getTransformerSyntax(enabledTransformers);
-  const safeValue = hideTagsInLinks(neutralizePlaceholders(value), syntax);
+  const { startCharacters = '', hasHtml = true } = /** @type {BuiltinSyntax} */ (syntax ?? {});
+  const neutralValue = neutralizePlaceholders(value);
+
+  // Like HTML blocks, MDX has no indented code blocks
+  const markedValue = hasHtml
+    ? markIndentedCode(neutralValue, {
+        /**
+         * Check if a line has the syntax of the editor.
+         * @param {string} line Line.
+         * @returns {boolean} Result.
+         */
+        hasSyntax: (line) => {
+          if (!syntax || ![...startCharacters].some((char) => line.includes(char))) {
+            return false;
+          }
+
+          const { tokens, errorIndex } = findSyntaxTokens(line.trim(), syntax);
+
+          return !!tokens.length || errorIndex !== undefined;
+        },
+      })
+    : neutralValue;
+
+  const safeValue = hideTagsInLinks(markedValue, syntax);
   // The syntax is hidden from all the other steps
   const source = syntax ? maskSyntax(safeValue, syntax) : safeValue;
   const markdown = convertBlockSyntax(source, { hasCodeBlocks, hasHeadings });
@@ -141,12 +175,18 @@ export const $importMarkdown = (
     return getRoot().getChildren();
   };
 
-  const nodes = withSourceLines(sourceLines, () => withJoinedLines(joinedLines, $convert));
+  const nodes = withSourceLines(sourceLines, () =>
+    withJoinedLines(joinedLines, () => withLinkTrust($convert)),
+  );
 
   // The text of raw HTML and raw syntax is restored as well. The lines of an HTML block have a
   // placeholder. Other raw syntax, like an autolink or a definition label, only differs from its
-  // text if Lexical has decoded an escape or a character reference in it
-  if (hasPlaceholders || /[\\&]/.test(preparedValue) || getTransformerSyntax(enabledTransformers)) {
+  // text if Lexical has decoded an escape or a character reference in it. The links are trusted
+  if (
+    hasPlaceholders ||
+    /[\\&]|\]\(|\{[{%]/.test(preparedValue) ||
+    getTransformerSyntax(enabledTransformers)
+  ) {
     removePlaceholders(nodes);
   }
 
@@ -233,14 +273,16 @@ const importValue = async (editor, { languages, $import, $export, formatName }) 
 /**
  * Convert Markdown to Lexical nodes.
  * @param {LexicalEditor} editor Editor instance.
- * @param {string} value Current Markdown value.
+ * @param {string} source Current Markdown value.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
  * @returns {Promise<string | undefined>} The value as the editor exports it once imported, which
  * can differ in style from the given value, e.g. `_text_` for `*text*`. `undefined` if another
  * import has been started for the same editor in the meantime, in which case this value is skipped.
  * @throws {Error} Failed to convert the value to Lexical nodes.
  */
-export const convertMarkdownToLexical = async (editor, value, enabledTransformers) => {
+export const convertMarkdownToLexical = async (editor, source, enabledTransformers) => {
+  // Lexical only takes `\n` as a line break, and would write a `\r` as a character reference
+  const value = source.replace(/\r\n?/g, '\n');
   const prepared = prepareMarkdown(value, enabledTransformers);
 
   return importValue(editor, {
@@ -250,6 +292,8 @@ export const convertMarkdownToLexical = async (editor, value, enabledTransformer
      */
     $import: () => {
       $importMarkdown(prepared, enabledTransformers, { toRoot: true });
+      $rememberContainers(getRoot().getChildren());
+      $rememberImportedCode(value, enabledTransformers);
     },
     /**
      * Export the content as Markdown.
@@ -298,6 +342,11 @@ export const convertHtmlToLexical = async (editor, value) => {
 
       root.clear();
       $appendBlocks(root, generateNodesFromDOM(editor, dom));
+
+      // Any scheme that does no harm is fine in a link that’s already in the content
+      getAllNodes(root.getChildren())
+        .filter(isLinkNode)
+        .forEach((link) => trustLinkPart(link.getURL()));
 
       // Like the Markdown import, there should be at least one paragraph
       // @see https://github.com/facebook/lexical/issues/2308

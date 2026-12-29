@@ -258,6 +258,12 @@ const skipMarkdownSyntax = (text, index, isLineStart, skipsDestinations, keepsLi
 };
 
 /**
+ * How many parentheses can be nested in the destination of a link, like in the reference parser of
+ * CommonMark. Without a limit, a run of `](` that is never closed would take quadratic time.
+ */
+const MAX_DESTINATION_DEPTH = 32;
+
+/**
  * Find the end of the destination of a link that starts at the given index, and read the tokens in
  * it, like `{{< ref "a.md" >}}` in `[a]({{< ref "a.md" >}})`. A token can have whitespace or
  * brackets that a destination can’t, which don’t end it. The title and the closing bracket after
@@ -308,6 +314,10 @@ const readLinkDestination = (text, index, syntax, readTokenAt) => {
       } else {
         depth += { '(': 1, ')': -1 }[char] ?? 0;
         position += 1;
+
+        if (depth > MAX_DESTINATION_DEPTH) {
+          return null;
+        }
       }
     }
   }

@@ -16,10 +16,8 @@ import {
   INLINE_CODE,
   ITALIC_STAR,
   ITALIC_UNDERSCORE,
-  ORDERED_LIST,
   QUOTE,
   STRIKETHROUGH,
-  UNORDERED_LIST,
 } from '@lexical/markdown';
 import { HeadingNode, QuoteNode } from '@lexical/rich-text';
 import { createCommand } from 'lexical';
@@ -28,6 +26,7 @@ import { CODE } from './conversion/transformers/code.js';
 import { WHITESPACE_INLINE_CODE } from './conversion/transformers/inline-code.js';
 import { LINK } from './conversion/transformers/link.js';
 import { IMAGE_IN_LINK, LINK_WITH_IMAGE } from './conversion/transformers/linked-image.js';
+import { ORDERED_LIST, UNORDERED_LIST } from './conversion/transformers/list.js';
 import { TASK_LIST } from './conversion/transformers/task-list.js';
 
 /**

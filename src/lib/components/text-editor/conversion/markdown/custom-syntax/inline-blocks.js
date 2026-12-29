@@ -4,7 +4,7 @@
 
 import { isMathSource } from '../../../syntaxes/math/token.js';
 import { SYNTAX_FILL_PLACEHOLDER } from '../../placeholder-chars.js';
-import { getColumn } from '../line-indents.js';
+import { getColumn } from '../columns.js';
 import {
   ATX_HEADING_MARKER,
   countBackslashesBefore,

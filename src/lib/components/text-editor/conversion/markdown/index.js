@@ -11,12 +11,18 @@ import {
 import { withLineCache } from './code-blocks.js';
 import { splitMultilineFormatting } from './formatting.js';
 import { hideTagsInCodeSpans } from './hidden-tags.js';
+import { indentListContent } from './list-indents.js';
 import { joinMultilineLinks } from './multiline-links.js';
 import { addImportPlaceholders, HIDDEN_CHAR_PLACEHOLDER_REGEX } from './placeholders.js';
-import { LINE_BREAK_PLACEHOLDER } from '../placeholder-chars.js';
+import {
+  CODE_LINE_PLACEHOLDER,
+  CODE_TAG_PLACEHOLDER,
+  LINE_BREAK_PLACEHOLDER,
+} from '../placeholder-chars.js';
 
 export { restoreTildeFences, trimBlankBlockquoteLines } from './block-conversion.js';
 export { hideTagsInLinks } from './hidden-tags.js';
+export { markIndentedCode } from './indented-code.js';
 export { removeImportPlaceholders } from './placeholders.js';
 
 /**
@@ -38,7 +44,8 @@ export const convertBlockSyntax = (value, { hasCodeBlocks, hasHeadings }) =>
 
 /**
  * Get the Markdown Lexical reads as CommonMark does, from Markdown converted with
- * {@link convertBlockSyntax}. The lines of an image or a link over lines are joined first; see
+ * {@link convertBlockSyntax}. What’s in a list is indented as it’s exported first; see
+ * `indentListContent()`. The lines of an image or a link over lines are then joined; see
  * `joinMultilineLinks()`. Then formatting that spans line breaks is split into one per line, as
  * Lexical reads Markdown line by line, so the placeholders that follow are added to the final
  * lines: they mark the backslashes, the tabs in code spans and raw HTML. Blank blockquote lines
@@ -51,7 +58,7 @@ export const convertBlockSyntax = (value, { hasCodeBlocks, hasHeadings }) =>
  */
 export const toLexicalMarkdown = (value) =>
   withLineCache(() => {
-    const { markdown: joinedValue, joinedLines } = joinMultilineLinks(value);
+    const { markdown: joinedValue, joinedLines } = joinMultilineLinks(indentListContent(value));
     const splitValue = hideTagsInCodeSpans(splitMultilineFormatting(joinedValue));
     const markedValue = addImportPlaceholders(splitValue);
 
@@ -60,6 +67,8 @@ export const toLexicalMarkdown = (value) =>
       hasPlaceholders:
         markedValue !== splitValue ||
         markedValue.includes(LINE_BREAK_PLACEHOLDER) ||
+        markedValue.includes(CODE_LINE_PLACEHOLDER) ||
+        markedValue.includes(CODE_TAG_PLACEHOLDER) ||
         HIDDEN_CHAR_PLACEHOLDER_REGEX.test(markedValue),
       joinedLines,
     };
