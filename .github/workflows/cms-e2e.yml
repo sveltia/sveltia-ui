@@ -62,8 +62,13 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
           pnpm pack --out ../sveltia-ui.tgz
+      # `pnpm add` keeps the `@sveltia/i18n` version in the CMS lockfile, so if the library needs a newer
+      # one, two copies are installed, and the library can’t find its strings, which the CMS adds to the
+      # other copy. Updating the package leaves a single copy
       - name: Install the library in the CMS
-        run: pnpm add @sveltia/ui@file:sveltia-ui.tgz
+        run: |
+          pnpm add @sveltia/ui@file:sveltia-ui.tgz
+          pnpm update @sveltia/i18n
       - name: Build the CMS
         run: pnpm build
       - name: Upload the bundle
@@ -107,9 +112,11 @@ jobs:
         with:
           name: bundle
       # The tests don’t import the library, but it’s installed all the same, so the dependency tree
-      # is the one the bundle was built with
+      # is the one the bundle was built with, including the `@sveltia/i18n` update
       - name: Install the library in the CMS
-        run: pnpm add @sveltia/ui@file:sveltia-ui.tgz
+        run: |
+          pnpm add @sveltia/ui@file:sveltia-ui.tgz
+          pnpm update @sveltia/i18n
       # The browser is cached per runner image and Playwright version, which together pin the
       # Chromium build, made for the image’s Ubuntu release. Only the headless shell is installed,
       # as in the CMS
