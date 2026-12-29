@@ -185,9 +185,9 @@ text_editor:
   # HTML mode toggle button aria-label
   edit_in_html: Editar em HTML
   # Fullscreen mode toggle button aria-label
-  enter_fullscreen: Entrar em ecrã inteiro
+  enter_fullscreen: Entrar no modo de ecrã inteiro
   # Fullscreen mode toggle button aria-label while in fullscreen mode
-  exit_fullscreen: Sair do ecrã inteiro
+  exit_fullscreen: Sair do modo de ecrã inteiro
   # Error message when rich text conversion fails
   converter_error: Não foi possível ativar o modo de texto formatado. Utilize o editor de texto simples.
   # Language selector aria-label
