@@ -107,11 +107,18 @@ select_tags:
   # Remove button aria-label, e.g. “Remove Option 1”
   remove_x: Usuń {$name}
 
+# Slider component
+slider:
+  # Read out by screen readers in place of the value of a slider that has none
+  no_value: Brak wartości
+
 # Text editor component
 text_editor:
   # Toolbar aria-labels
   text_editor: Edytor tekstu
   code_editor: Edytor kodu
+  # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
+  toolbar_unavailable: Nie można używać tych przycisków podczas edytowania komponentu w tym edytorze
   # Block style menu button and menu aria-labels
   text_style_options: Opcje stylu tekstu
   show_text_style_options: Pokaż opcje stylu tekstu
@@ -163,6 +170,8 @@ text_editor:
   delete_table: Usuń tabelę
   # Horizontal rule button aria-label
   insert_horizontal_rule: Wstaw linię poziomą
+  # Equation button aria-label
+  insert_equation: Wstaw równanie
   # Alignment menu button and menu aria-labels
   alignment_options: Opcje wyrównania
   show_alignment_options: Pokaż opcje wyrównania
@@ -175,6 +184,10 @@ text_editor:
   edit_in_markdown: Edytuj w Markdown
   # HTML mode toggle button aria-label
   edit_in_html: Edytuj w HTML
+  # Fullscreen mode toggle button aria-label
+  enter_fullscreen: Włącz pełny ekran
+  # Fullscreen mode toggle button aria-label while in fullscreen mode
+  exit_fullscreen: Wyłącz pełny ekran
   # Error message when rich text conversion fails
   converter_error: Nie można włączyć trybu tekstu sformatowanego. Zamiast tego użyj zwykłego edytora tekstu.
   # Language selector aria-label
@@ -183,3 +196,8 @@ text_editor:
   plain_text: Zwykły tekst
   # Switch for line wrapping
   wrap_long_lines: Zawijaj długie wiersze
+  # Block handle button and menu aria-labels, and menu items
+  block_options: Opcje bloku
+  show_block_options: Pokaż opcje bloku
+  move_up: Przenieś w górę
+  move_down: Przenieś w dół

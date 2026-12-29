@@ -117,6 +117,8 @@ text_editor:
   # Toolbar aria-labels
   text_editor: Editor de text
   code_editor: Editor de cod
+  # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
+  toolbar_unavailable: Aceste butoane nu pot fi folosite cât timp editezi o componentă în acest editor
   # Block style menu button and menu aria-labels
   text_style_options: Opțiuni de formatare a textului
   show_text_style_options: Afișează opțiunile de formatare a textului

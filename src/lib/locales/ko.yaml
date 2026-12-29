@@ -107,11 +107,18 @@ select_tags:
   # Remove button aria-label, e.g. “Remove Option 1”
   remove_x: '{$name} 제거'
 
+# Slider component
+slider:
+  # Read out by screen readers in place of the value of a slider that has none
+  no_value: 값 없음
+
 # Text editor component
 text_editor:
   # Toolbar aria-labels
   text_editor: 텍스트 에디터
   code_editor: 코드 에디터
+  # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
+  toolbar_unavailable: 이 에디터에서 컴포넌트를 편집하는 동안에는 이 버튼을 사용할 수 없습니다
   # Block style menu button and menu aria-labels
   text_style_options: 텍스트 스타일 옵션
   show_text_style_options: 텍스트 스타일 옵션 표시
@@ -163,6 +170,8 @@ text_editor:
   delete_table: 표 삭제
   # Horizontal rule button aria-label
   insert_horizontal_rule: 가로줄 삽입
+  # Equation button aria-label
+  insert_equation: 수식 삽입
   # Alignment menu button and menu aria-labels
   alignment_options: 정렬 옵션
   show_alignment_options: 정렬 옵션 표시
@@ -175,6 +184,10 @@ text_editor:
   edit_in_markdown: 마크다운으로 편집
   # HTML mode toggle button aria-label
   edit_in_html: HTML로 편집
+  # Fullscreen mode toggle button aria-label
+  enter_fullscreen: 전체 화면으로 전환
+  # Fullscreen mode toggle button aria-label while in fullscreen mode
+  exit_fullscreen: 전체 화면 종료
   # Error message when rich text conversion fails
   converter_error: 리치 텍스트 모드를 사용할 수 없습니다. 일반 텍스트 에디터를 사용하십시오.
   # Language selector aria-label
@@ -183,3 +196,8 @@ text_editor:
   plain_text: 일반 텍스트
   # Switch for line wrapping
   wrap_long_lines: 긴 줄 자동 줄바꿈
+  # Block handle button and menu aria-labels, and menu items
+  block_options: 블록 옵션
+  show_block_options: 블록 옵션 표시
+  move_up: 위로 이동
+  move_down: 아래로 이동

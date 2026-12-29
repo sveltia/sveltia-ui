@@ -112,11 +112,18 @@ select_tags:
   # Remove button aria-label, e.g. “Remove Option 1”
   remove_x: הסרת {$name}
 
+# Slider component
+slider:
+  # Read out by screen readers in place of the value of a slider that has none
+  no_value: אין ערך
+
 # Text editor component
 text_editor:
   # Toolbar aria-labels
   text_editor: עורך טקסט
   code_editor: עורך קוד
+  # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
+  toolbar_unavailable: לא ניתן להשתמש בכפתורים האלה בזמן עריכת רכיב בעורך זה
   # Block style menu button and menu aria-labels
   text_style_options: אפשרויות עיצוב טקסט
   show_text_style_options: הצגת אפשרויות עיצוב טקסט
@@ -168,6 +175,8 @@ text_editor:
   delete_table: מחיקת טבלה
   # Horizontal rule button aria-label
   insert_horizontal_rule: הוספת קו אופקי
+  # Equation button aria-label
+  insert_equation: הוספת משוואה
   # Alignment menu button and menu aria-labels
   alignment_options: אפשרויות יישור
   show_alignment_options: הצגת אפשרויות יישור
@@ -180,6 +189,10 @@ text_editor:
   edit_in_markdown: עריכה ב-Markdown
   # HTML mode toggle button aria-label
   edit_in_html: עריכה ב-HTML
+  # Fullscreen mode toggle button aria-label
+  enter_fullscreen: כניסה למסך מלא
+  # Fullscreen mode toggle button aria-label while in fullscreen mode
+  exit_fullscreen: יציאה ממסך מלא
   # Error message when rich text conversion fails
   converter_error: לא ניתן להפעיל מצב טקסט עשיר. יש להשתמש בעורך טקסט פשוט במקום.
   # Language selector aria-label
@@ -188,3 +201,8 @@ text_editor:
   plain_text: טקסט פשוט
   # Switch for line wrapping
   wrap_long_lines: גלישת שורות ארוכות
+  # Block handle button and menu aria-labels, and menu items
+  block_options: אפשרויות בלוק
+  show_block_options: הצגת אפשרויות בלוק
+  move_up: העברה למעלה
+  move_down: העברה למטה

@@ -107,11 +107,18 @@ select_tags:
   # Remove button aria-label, e.g. “Remove Option 1”
   remove_x: Видалити «{$name}»
 
+# Slider component
+slider:
+  # Read out by screen readers in place of the value of a slider that has none
+  no_value: Немає значення
+
 # Text editor component
 text_editor:
   # Toolbar aria-labels
   text_editor: Текстовий редактор
   code_editor: Редактор коду
+  # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
+  toolbar_unavailable: Ці кнопки недоступні, поки ви редагуєте компонент у цьому редакторі
   # Block style menu button and menu aria-labels
   text_style_options: Параметри стилю тексту
   show_text_style_options: Показати параметри стилю тексту
@@ -163,6 +170,8 @@ text_editor:
   delete_table: Видалити таблицю
   # Horizontal rule button aria-label
   insert_horizontal_rule: Вставити горизонтальну лінію
+  # Equation button aria-label
+  insert_equation: Вставити формулу
   # Alignment menu button and menu aria-labels
   alignment_options: Параметри вирівнювання
   show_alignment_options: Показати параметри вирівнювання
@@ -175,6 +184,10 @@ text_editor:
   edit_in_markdown: Редагувати в Markdown
   # HTML mode toggle button aria-label
   edit_in_html: Редагувати в HTML
+  # Fullscreen mode toggle button aria-label
+  enter_fullscreen: Перейти в повноекранний режим
+  # Fullscreen mode toggle button aria-label while in fullscreen mode
+  exit_fullscreen: Вийти з повноекранного режиму
   # Error message when rich text conversion fails
   converter_error: Не вдалося ввімкнути режим форматованого тексту. Натомість скористайтеся редактором звичайного тексту.
   # Language selector aria-label
@@ -183,3 +196,8 @@ text_editor:
   plain_text: Звичайний текст
   # Switch for line wrapping
   wrap_long_lines: Переносити довгі рядки
+  # Block handle button and menu aria-labels, and menu items
+  block_options: Параметри блока
+  show_block_options: Показати параметри блока
+  move_up: Перемістити вгору
+  move_down: Перемістити вниз

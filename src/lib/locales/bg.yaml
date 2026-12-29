@@ -107,11 +107,18 @@ select_tags:
   # Remove button aria-label, e.g. “Remove Option 1”
   remove_x: Премахване на {$name}
 
+# Slider component
+slider:
+  # Read out by screen readers in place of the value of a slider that has none
+  no_value: Няма стойност
+
 # Text editor component
 text_editor:
   # Toolbar aria-labels
   text_editor: Текстов редактор
   code_editor: Редактор на код
+  # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
+  toolbar_unavailable: Тези бутони не могат да се използват, докато редактирате компонент в този редактор
   # Block style menu button and menu aria-labels
   text_style_options: Опции за стил на текста
   show_text_style_options: Показване на опциите за стил на текста
@@ -163,6 +170,8 @@ text_editor:
   delete_table: Изтриване на таблицата
   # Horizontal rule button aria-label
   insert_horizontal_rule: Вмъкване на хоризонтална линия
+  # Equation button aria-label
+  insert_equation: Вмъкване на уравнение
   # Alignment menu button and menu aria-labels
   alignment_options: Опции за подравняване
   show_alignment_options: Показване на опциите за подравняване
@@ -175,6 +184,10 @@ text_editor:
   edit_in_markdown: Редактиране в Markdown
   # HTML mode toggle button aria-label
   edit_in_html: Редактиране в HTML
+  # Fullscreen mode toggle button aria-label
+  enter_fullscreen: Към цял екран
+  # Fullscreen mode toggle button aria-label while in fullscreen mode
+  exit_fullscreen: Изход от цял екран
   # Error message when rich text conversion fails
   converter_error: Режимът за форматиран текст не може да бъде включен. Използвайте редактора за обикновен текст.
   # Language selector aria-label
@@ -183,3 +196,8 @@ text_editor:
   plain_text: Обикновен текст
   # Switch for line wrapping
   wrap_long_lines: Пренасяне на дългите редове
+  # Block handle button and menu aria-labels, and menu items
+  block_options: Опции за блока
+  show_block_options: Показване на опциите за блока
+  move_up: Преместване нагоре
+  move_down: Преместване надолу

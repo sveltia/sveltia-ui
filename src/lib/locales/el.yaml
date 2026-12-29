@@ -107,11 +107,18 @@ select_tags:
   # Remove button aria-label, e.g. “Remove Option 1”
   remove_x: Κατάργηση {$name}
 
+# Slider component
+slider:
+  # Read out by screen readers in place of the value of a slider that has none
+  no_value: Χωρίς τιμή
+
 # Text editor component
 text_editor:
   # Toolbar aria-labels
   text_editor: Επεξεργαστής κειμένου
   code_editor: Επεξεργαστής κώδικα
+  # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
+  toolbar_unavailable: Αυτά τα κουμπιά δεν μπορούν να χρησιμοποιηθούν όσο επεξεργάζεστε ένα component σε αυτόν τον επεξεργαστή
   # Block style menu button and menu aria-labels
   text_style_options: Επιλογές μορφοποίησης κειμένου
   show_text_style_options: Εμφάνιση επιλογών μορφοποίησης κειμένου
@@ -163,6 +170,8 @@ text_editor:
   delete_table: Διαγραφή πίνακα
   # Horizontal rule button aria-label
   insert_horizontal_rule: Εισαγωγή οριζόντιας γραμμής
+  # Equation button aria-label
+  insert_equation: Εισαγωγή εξίσωσης
   # Alignment menu button and menu aria-labels
   alignment_options: Επιλογές στοίχισης
   show_alignment_options: Εμφάνιση επιλογών στοίχισης
@@ -175,6 +184,10 @@ text_editor:
   edit_in_markdown: Επεξεργασία σε Markdown
   # HTML mode toggle button aria-label
   edit_in_html: Επεξεργασία σε HTML
+  # Fullscreen mode toggle button aria-label
+  enter_fullscreen: Είσοδος σε πλήρη οθόνη
+  # Fullscreen mode toggle button aria-label while in fullscreen mode
+  exit_fullscreen: Έξοδος από την πλήρη οθόνη
   # Error message when rich text conversion fails
   converter_error: Δεν ήταν δυνατή η ενεργοποίηση της λειτουργίας εμπλουτισμένου κειμένου. Παρακαλούμε χρησιμοποιήστε τον επεξεργαστή απλού κειμένου.
   # Language selector aria-label
@@ -183,3 +196,8 @@ text_editor:
   plain_text: Απλό κείμενο
   # Switch for line wrapping
   wrap_long_lines: Αναδίπλωση μεγάλων γραμμών
+  # Block handle button and menu aria-labels, and menu items
+  block_options: Επιλογές μπλοκ
+  show_block_options: Εμφάνιση επιλογών μπλοκ
+  move_up: Μετακίνηση πάνω
+  move_down: Μετακίνηση κάτω
