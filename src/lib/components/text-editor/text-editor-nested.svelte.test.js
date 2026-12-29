@@ -316,6 +316,51 @@ it('enables the toolbar once the focus leaves the editor in a modal dialog', asy
   }
 });
 
+it('treats a non-modal dialog around the editor or elsewhere as a box on the page', async () => {
+  const screen = await render(TextEditor, {
+    value: 'Outer\n\n[field]',
+    buttons: ['bold'],
+    components: [field],
+  });
+
+  const outerToolbar = screen.getByRole('toolbar', { name: 'Text Editor' });
+  const fieldInput = screen.getByRole('textbox', { name: 'Field Input' });
+  const otherInput = document.createElement('input');
+
+  // Like two panes, each of which can be shown as a modal
+  const [pane, otherPane] = [screen.container, otherInput].map((content) => {
+    const dialog = document.createElement('dialog');
+
+    dialog.setAttribute('open', '');
+    dialog.setAttribute('role', 'group');
+    dialog.style.position = 'static';
+    dialog.append(content);
+    document.body.append(dialog);
+
+    return dialog;
+  });
+
+  otherInput.setAttribute('aria-label', 'Other Input');
+
+  try {
+    await userEvent.click(fieldInput);
+    await expect.element(outerToolbar).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(screen.getByRole('textbox', { name: 'Other Input' }));
+    await expect.element(outerToolbar).toHaveAttribute('aria-disabled', 'false');
+
+    // A dialog of `<Modal>` counts even while it isn’t modal, like a popup being closed
+    await userEvent.click(fieldInput);
+    await expect.element(outerToolbar).toHaveAttribute('aria-disabled', 'true');
+    otherPane.classList.add('sui', 'modal');
+    otherInput.focus();
+    await sleep(50);
+    await expect.element(outerToolbar).toHaveAttribute('aria-disabled', 'true');
+  } finally {
+    pane.remove();
+    otherPane.remove();
+  }
+});
+
 it('applies a keyboard shortcut in a nested editor only to that editor', async () => {
   const value = 'Outer\n\n[nested]';
   /** @type {ComponentProps<typeof TextEditor>} */

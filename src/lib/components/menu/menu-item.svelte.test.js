@@ -96,6 +96,33 @@ it('shows the submenu of an item in a menu that isn’t in a dialog', async () =
   await expect.element(item).toHaveAttribute('aria-expanded', 'true');
 });
 
+it('opens the submenu in a popup of its own within a dialog that isn’t a popup', async () => {
+  const dialog = document.createElement('dialog');
+
+  dialog.setAttribute('open', '');
+  dialog.setAttribute('role', 'group');
+  document.body.append(dialog);
+
+  try {
+    const screen = await render(MenuItem, {
+      props: { label: 'Share', items: html('<div role="menuitem" tabindex="-1">Copy Link</div>') },
+      target: dialog,
+    });
+
+    await screen.getByRole('menuitem', { name: /Share/ }).click();
+    await vi.waitFor(() => {
+      const subitem = [...document.querySelectorAll('[role="menuitem"]')].find(
+        (element) => element.textContent === 'Copy Link',
+      );
+
+      expect(subitem?.closest('dialog')?.matches('.popup:modal')).toBe(true);
+    });
+    await screen.unmount();
+  } finally {
+    dialog.remove();
+  }
+});
+
 it('cancels a pending submenu open when the pointer leaves quickly', async () => {
   const screen = await render(MenuItem, {
     label: 'Share',

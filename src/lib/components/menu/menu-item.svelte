@@ -64,7 +64,7 @@
   let buttonElement = $state();
 
   /**
-   * Reference to the `<dialog>` element the menu is in, if any.
+   * Reference to the `<dialog>` element of the popup the menu is in, if any.
    * @type {HTMLDialogElement | undefined}
    */
   let dialogElement = $state();
@@ -82,7 +82,9 @@
   };
 
   onMount(() => {
-    dialogElement = buttonElement?.closest('dialog') ?? undefined;
+    dialogElement = /** @type {HTMLDialogElement | undefined} */ (
+      buttonElement?.closest('dialog.sui.popup') ?? undefined
+    );
 
     return () => {
       window.clearTimeout(hoverTimer);

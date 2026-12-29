@@ -130,10 +130,12 @@
   // reported as an unsafe mutation. See also `<FloatingLinkEditor>`.
 
   /**
-   * Selector for the dialogs the focus can be in. An editor is a `<dialog>` itself, which only
-   * counts as one while it’s in fullscreen mode, as a modal.
+   * Selector for the dialogs the focus can be in: any modal one, and those of `<Modal>`, like a
+   * popup or a non-modal dialog, which don’t match `:modal` while closing either. Any other open
+   * non-modal `<dialog>` is just a box on the page, like an editor itself while it’s not in
+   * fullscreen mode, or a wrapper around it which can be shown as a modal the same way.
    */
-  const DIALOG_SELECTOR = 'dialog:not(.text-editor), dialog.text-editor:modal';
+  const DIALOG_SELECTOR = 'dialog:modal, dialog.sui.modal';
 
   /**
    * Check if the given element is a dialog other than the one the editor is in, if any, like a menu
