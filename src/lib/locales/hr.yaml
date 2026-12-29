@@ -16,7 +16,7 @@ collapse: Sažmi
 expand: Proširi
 
 # Infobar/toast dismiss button label
-dismiss: Odbaci
+dismiss: Sakrij
 
 # Alert & infobar status, read out by screen readers before the message (visually hidden)
 alert:
@@ -140,7 +140,7 @@ text_editor:
   italic: Kurziv
   underline: Podcrtano
   strikethrough: Precrtano
-  code: Kod
+  code: Kôd
   link: Poveznica
   # Link dialog title
   insert_link: Umetni poveznicu
@@ -189,7 +189,7 @@ text_editor:
   # Fullscreen mode toggle button aria-label while in fullscreen mode
   exit_fullscreen: Izađi iz prikaza preko cijelog zaslona
   # Error message when rich text conversion fails
-  converter_error: Nije moguće omogućiti način obogaćenog teksta. Umjesto toga upotrijebite uređivač običnog teksta.
+  converter_error: Nije moguće omogućiti način rada s obogaćenim tekstom. Umjesto toga upotrijebite uređivač običnog teksta.
   # Language selector aria-label
   language: Jezik
   # Plain text mode option in language selector
