@@ -89,15 +89,16 @@ describe('escapeCodeInHtml', () => {
     expect(convert(markdown)).toBe(markdown.replaceAll('CODE', code));
   });
 
-  it('takes linear time', () => {
-    const marked = mark('<b>');
+  it.each(['<div>\n', '- <pre>\n', '> <pre>\n', '> ', '- ', '<div>', '\n'])(
+    'takes linear time with many of %j',
+    (text) => {
+      const marked = mark('<b>');
 
-    ['<div>\n', '- <pre>\n', '> <pre>\n', '> ', '- ', '<div>', '\n'].forEach((text) => {
       expectLinearTime(
         (count) => `${text.repeat(count)}${marked}\n${text.repeat(count)}`,
         (markdown) => escapeCodeInHtml(markdown, true),
         2000,
       );
-    });
-  });
+    },
+  );
 });

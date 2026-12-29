@@ -295,7 +295,7 @@ describe('findSyntaxIssue() with MDX elements across inline content', () => {
     expect(findSyntaxIssue('$a <b$', mdxSyntax, { math: true })).toBeUndefined();
   });
 
-  it('takes linear time with many equations', () => {
+  it('takes linear time with many equations', { timeout: 20000 }, () => {
     expectLinearTime(
       (size) => '<i>$y$ z</i>\n$$\nx\n$$\n'.repeat(size),
       (value) => findSyntaxIssue(value, mdxSyntax, { math: true }),

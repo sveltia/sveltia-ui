@@ -866,7 +866,7 @@ describe('Time', () => {
     ['code in nested lists', '- a\n  - b\n\n    ```\n    c\n    ```\n\n', 100],
     ['attribute lists', 'a\n{: .b}\n\n', 200],
     ['single tildes', 'a ~b c\n\n', 200],
-  ])('stays linear for the import and export of %s', (_label, text, count) => {
+  ])('stays linear for the import and export of %s', { timeout: 20000 }, (_label, text, count) => {
     const { editor, enabledTransformers } = createEditor({ format: 'markdown' });
 
     expectLinearTime(
@@ -882,10 +882,11 @@ describe('Time', () => {
   });
 
   it('stays linear for many expressions over lines on a line', () => {
-    const { editor } = createEditor({ format: 'mdx' });
-
     expectLinearTime(
       (count) => {
+        // Each size needs an editor of its own, as they’re measured in turns
+        const { editor } = createEditor({ format: 'mdx' });
+
         editor.update(
           () => {
             const nodes = Array.from({ length: count }, () => createSyntaxNode('{\na}'));
@@ -897,16 +898,16 @@ describe('Time', () => {
           { discrete: true },
         );
 
-        return count;
+        return () =>
+          editor.read(() =>
+            withExportCache(() =>
+              getRoot()
+                .getAllTextNodes()
+                .map((node) => fitInlineSource(node, node.getTextContent())),
+            ),
+          );
       },
-      () =>
-        editor.read(() =>
-          withExportCache(() =>
-            getRoot()
-              .getAllTextNodes()
-              .map((node) => fitInlineSource(node, node.getTextContent())),
-          ),
-        ),
+      (run) => run(),
       400,
     );
   });

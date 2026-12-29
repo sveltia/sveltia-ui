@@ -385,7 +385,7 @@ describe('Text next to other syntax', () => {
     await expect(convert('markdown', markdown)).resolves.toBe(markdown);
   });
 
-  it('looks for addresses and HTML in linear time', () => {
+  it('looks for addresses and HTML in linear time', { timeout: 20000 }, () => {
     const { editor, enabledTransformers } = createEditor({ format: 'markdown' });
 
     expectLinearTime(

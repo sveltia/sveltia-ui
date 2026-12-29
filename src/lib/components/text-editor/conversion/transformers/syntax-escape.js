@@ -109,7 +109,8 @@ const CONTAINER_MARKER_REGEX = new RegExp(`^\\s*(?:>|${LIST_MARKER}${MARKER_END}
  * What’s on one side of a node on its line.
  * @typedef {object} LineContent
  * @property {string} text Text.
- * @property {string} syntax First character of each piece of other syntax.
+ * @property {string} syntax First character of the nearest piece of other syntax, or `{{` if any
+ * two in a row start with a `{`. Keeping them all would take quadratic time on a long line.
  * @property {LexicalNode | null} lastNode Node at the start or the end of the line, if any.
  */
 
@@ -150,14 +151,23 @@ const getLineContent = (node, method) => {
         : 'component';
 
     // The markers of a format are text as well
-    const key = isSyntaxNode(sibling) && !sibling.getFormat() ? 'syntax' : 'text';
-    const added = key === 'syntax' ? text[0] : text;
+    const isOtherSyntax = isSyntaxNode(sibling) && !sibling.getFormat();
+    const hasBracePair = rest.syntax === '{{' || (rest.syntax === '{' && text[0] === '{');
 
-    return cacheResult(getCacheKey('line', method, item.getKey()), {
-      ...rest,
-      [key]: isNext ? added + rest[key] : rest[key] + added,
-      lastNode: rest.lastNode ?? sibling,
-    });
+    return cacheResult(
+      getCacheKey('line', method, item.getKey()),
+      isOtherSyntax
+        ? {
+            ...rest,
+            syntax: hasBracePair ? '{{' : text[0],
+            lastNode: rest.lastNode ?? sibling,
+          }
+        : {
+            ...rest,
+            text: isNext ? text + rest.text : rest.text + text,
+            lastNode: rest.lastNode ?? sibling,
+          },
+    );
   }, content);
 };
 
