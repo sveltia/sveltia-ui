@@ -118,7 +118,7 @@ text_editor:
   text_editor: Éditeur de texte
   code_editor: Éditeur de code
   # Tooltip of the toolbar, disabled while the focus is in an editor component within the editor
-  toolbar_unavailable: Ces boutons sont inutilisables pendant que vous modifiez un composant dans cet éditeur
+  toolbar_unavailable: Ces boutons ne peuvent pas être utilisés pendant que vous modifiez un composant dans cet éditeur
   # Block style menu button and menu aria-labels
   text_style_options: Options de style de texte
   show_text_style_options: Afficher les options de style de texte
@@ -197,7 +197,7 @@ text_editor:
   # Switch for line wrapping
   wrap_long_lines: Retour à la ligne automatique
   # Block handle button and menu aria-labels, and menu items
-  block_options: Options de bloc
-  show_block_options: Afficher les options de bloc
+  block_options: Options du bloc
+  show_block_options: Afficher les options du bloc
   move_up: Déplacer vers le haut
   move_down: Déplacer vers le bas
