@@ -12,12 +12,34 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { createTestComponent } from '#lib/test-utils/editor.js';
 import { liquidSyntax } from '#lib/test-utils/liquid-syntax.js';
 import {
+  $createAddedSyntaxNode as createAddedSyntaxNode,
+  $createSyntaxNode as createSyntaxNode,
+  SyntaxNode,
+} from '../transformers/syntax-node.js';
+import {
   createActiveContentCheck,
-  getComponentValues,
+  getTrustedValues,
   loadParsers,
   mayHaveActiveContent,
 } from './check.js';
 import * as parsers from './parsers.js';
+
+/**
+ * Syntax with a statement that can’t be read anywhere but at the start of a block.
+ */
+const statementSyntax = {
+  ...liquidSyntax,
+  /**
+   * Read a token.
+   * @type {typeof liquidSyntax.readToken}
+   */
+  readToken: (text, start, options) =>
+    text.startsWith('{{ use ', start)
+      ? options.isBlockStart
+        ? { type: 'statement', start, end: text.indexOf('}}', start) + 2 }
+        : undefined
+      : liquidSyntax.readToken(text, start, options),
+};
 
 const TAG = '<img src=x onerror=alert(1)>';
 /**
@@ -78,7 +100,7 @@ describe('createActiveContentCheck', () => {
 
   it.each([
     ['what was there', { source: `${TAG}\n\na`, value: `b\n\n${TAG}` }],
-    ['an editor component', { source: 'a', value: `a ${TAG}`, trustedValues: [TAG] }],
+    ['an editor component', { source: 'a', value: `a ${TAG}`, trustedValues: [{ value: TAG }] }],
     ['what the user has agreed to', { source: 'a', value: `a ${TAG}`, approvedValues: [TAG] }],
     ['inert content', { source: 'a', value: '`<script>` <b>c</b> [d](e)' }],
     ['plain text', { source: TAG, value: 'a' }],
@@ -130,6 +152,56 @@ describe('createActiveContentCheck', () => {
 
     expect(isSafe({ source: '`{{ a }}`', value: '{{ a }} \\{{ b }}' })).toBe(false);
     expect(getReports()).toEqual(['template code (CommonMark)', 'template code (GFM)']);
+  });
+
+  it('accepts syntax added on purpose, but nothing else that is a part of it', () => {
+    const { isSafe } = createActiveContentCheck({ format: 'mdx' });
+    const source = "import A from 'a'\n\nb";
+    const value = "import A from 'a'\nimport C from 'c'";
+    const target = { source, value: `${value}\n\nb` };
+
+    expect(isSafe(target)).toBe(false);
+    expect(
+      isSafe({ ...target, trustedValues: [{ value, includedSources: ["import A from 'a'"] }] }),
+    ).toBe(true);
+
+    const trustedValues = [{ value, includedSources: ["import C from 'c'"] }];
+
+    expect(isSafe({ ...target, trustedValues })).toBe(false);
+    expect(isSafe({ ...target, trustedValues, approvedValues: ["import C from 'c'"] })).toBe(true);
+  });
+
+  it('accepts the tag of a component after a statement', () => {
+    const { isSafe } = createActiveContentCheck({ syntax: statementSyntax });
+    const tag = '{{ a "<b src=c>" }}';
+
+    [
+      '{{ use d }}',
+      '# {{ e }}\n{{ use d }}',
+      '\n  {{ use d }}',
+      'e\n===\n{{ use d }}',
+      '```\ne\n```\n{{ use d }}',
+      '{{ use d }}\n{{ use e }}',
+      '{{ use d }}\r\n{{ use e }}',
+      'e\r\n\r\n{{ use d }}',
+    ].forEach((start) => {
+      const source = `${start}\n\nf`;
+      const value = `${source}\n\n${tag}`;
+
+      expect(isSafe({ source, value, trustedValues: [{ value: tag }] })).toBe(true);
+      expect(isSafe({ source, value })).toBe(false);
+    });
+  });
+
+  it('finds code after a statement the app has added to another one', () => {
+    const { isSafe } = createActiveContentCheck({ syntax: statementSyntax });
+    const statement = '{{ use a }}';
+    const value = `${statement}\n{{ use b }}`;
+    const trustedValues = [{ value, includedSources: [statement] }];
+    const source = `${statement}\n\nc`;
+
+    expect(isSafe({ source, value: `${value}\n\nc`, trustedValues })).toBe(true);
+    expect(isSafe({ source, value: `${value}\n\nc {{ d }}`, trustedValues })).toBe(false);
   });
 
   it('finds Liquid code that was inert', () => {
@@ -337,12 +409,70 @@ describe('createActiveContentCheck', () => {
     expect(getReports()).toEqual(['Liquid code']);
   });
 
-  it('takes nothing for known in MDX that can’t be read', () => {
+  it('compares MDX that can’t be read as far as possible', () => {
     const { isSafe } = createActiveContentCheck({ format: 'mdx' });
 
-    expect(isSafe({ source: '{a', value: '{b' })).toBe(false);
+    expect(isSafe({ source: '{a', value: '{b' })).toBe(true);
     expect(isSafe({ source: '{a', value: '<B c={d} />' })).toBe(false);
     expect(isSafe({ source: '{a', value: 'b' })).toBe(true);
+  });
+
+  it.each(['<!-- a -->', 'a<br>b', '<div class=a>b</div>', '<https://a.b>'])(
+    'still finds what’s new in MDX with errors: %s',
+    (start) => {
+      const { isSafe } = createActiveContentCheck({ format: 'mdx' });
+      const source = `${start}\n\n{b} \`{c()}\` \`${TAG}\``;
+
+      expect(isSafe({ source, value: `${source} d` })).toBe(true);
+      expect(isSafe({ source, value: source.replace('`{c()}`', '\\{c()\\}') })).toBe(true);
+      expect(isSafe({ source, value: source.replace('`{c()}`', '{c()}') })).toBe(false);
+      expect(isSafe({ source, value: source.replace(`\`${TAG}\``, TAG) })).toBe(false);
+      // It would only be code in Markdown
+      expect(isSafe({ source, value: `${source}\n\n    {c()}` })).toBe(false);
+      // It would only be HTML in Markdown
+      expect(isSafe({ source, value: `${source}\n\n<div>\n[d](javascript:e)\n</div>` })).toBe(
+        false,
+      );
+      // Also once the errors are fixed, when what’s there starts to run
+      expect(isSafe({ source, value: '{b} {c()}' })).toBe(false);
+      expect(
+        isSafe({ source, value: `${source}\n\n<D />`, trustedValues: [{ value: '<D />' }] }),
+      ).toBe(true);
+    },
+  );
+
+  it.each([
+    // A backtick in an expression doesn’t start any code
+    ['{/* ```js\nb()\n``` */}\n\nc', '\n\n{d()}'],
+    ['{/* ```js\nb()\n``` */}\n\nc', '\n\n[d](javascript:e)'],
+    ["{'`'} b `c`", ' {d()} `e`'],
+    ['b', '\n\nexport const c = d()'],
+  ])('finds what’s new in MDX with an HTML comment: %j', (text, added) => {
+    const { isSafe } = createActiveContentCheck({ format: 'mdx' });
+
+    ['', '\uFEFF'].forEach((mark) => {
+      const source = `${mark}<!-- a -->\n\n${text}`;
+
+      expect(isSafe({ source, value: `${source} f` })).toBe(true);
+      expect(isSafe({ source, value: source + added })).toBe(false);
+      expect(isSafe({ source, value: source.replace('<!-- a -->\n\n', '') })).toBe(true);
+    });
+    expect(
+      isSafe({ source: "<!-- a -->\n\n{'`'} b `c`", value: "<!-- a -->\n\n{'`'} {d()} b `c`" }),
+    ).toBe(false);
+    // What was only code
+    expect(
+      isSafe({ source: "<!-- a -->\n\n{'`'} `{c()}`", value: "<!-- a -->\n\n{'`'} {c()}" }),
+    ).toBe(false);
+  });
+
+  it('holds back a change that makes MDX with errors readable', () => {
+    const { isSafe } = createActiveContentCheck({ format: 'mdx' });
+    // The code span only ends at the last backtick when read as Markdown
+    const source = "a<br>b {'`'} {c()} `d`";
+
+    expect(isSafe({ source, value: `${source} e` })).toBe(true);
+    expect(isSafe({ source, value: source.replace('<br>', '<br />') })).toBe(false);
   });
 
   it.each(["{'{'}", '{/* { */}', '{`{`}', '<Code>{"if (a) {"}</Code>'])(
@@ -393,7 +523,53 @@ describe('createActiveContentCheck', () => {
   });
 });
 
-describe('getComponentValues', () => {
+describe('getTrustedValues', () => {
+  it('gets the syntax the app has added, with the other syntax in it', () => {
+    const editor = createEditor({ nodes: [SyntaxNode] });
+    /**
+     * Get the values.
+     * @returns {ReturnType<typeof getTrustedValues>} Values.
+     */
+    const getValues = () => editor.read(() => getTrustedValues(editor, []));
+
+    editor.update(
+      () => {
+        getRoot().append(
+          createParagraphNode().append(createSyntaxNode('{{ a }}'), createSyntaxNode('{{ b }}')),
+        );
+      },
+      { discrete: true },
+    );
+    expect(getValues()).toEqual([]);
+
+    editor.update(
+      () => {
+        getRoot().getFirstDescendant()?.replace(createAddedSyntaxNode('{{ a }}{{ c }}'));
+      },
+      { discrete: true },
+    );
+    expect(getValues()).toEqual([{ value: '{{ a }}{{ c }}', includedSources: ['{{ a }}'] }]);
+
+    // What was a part of the syntax it’s added to is still known, also once the node is changed
+    editor.update(
+      () => {
+        const node = /** @type {SyntaxNode} */ (getRoot().getFirstDescendant());
+
+        node.toggleFormat('bold');
+        node.insertAfter(createAddedSyntaxNode('{{ a }}{{ c }}{{ d }}'));
+      },
+      { discrete: true },
+    );
+    expect(getValues()).toEqual([
+      { value: '{{ a }}{{ c }}', includedSources: ['{{ a }}'] },
+      { value: '{{ a }}{{ c }}{{ d }}', includedSources: ['{{ a }}'] },
+    ]);
+
+    // Anyone can write the JSON, like in the clipboard
+    editor.setEditorState(editor.parseEditorState(JSON.stringify(editor.getEditorState())));
+    expect(getValues()).toEqual([]);
+  });
+
   it('gets what each component is exported as, but no other content', () => {
     const component = createTestComponent({ id: 'a', label: 'A', markdown: '<b-c />' });
     const editor = createEditor({ nodes: [/** @type {any} */ (component.node)] });
@@ -409,11 +585,14 @@ describe('getComponentValues', () => {
     );
 
     editor.read(() => {
-      expect(getComponentValues(editor, [])).toEqual([]);
-      expect(getComponentValues(editor, [component])).toEqual(['<b-c />', '<b-c />']);
-      expect(getComponentValues(editor, [component], 'html')).toEqual([
-        '<div>A</div>',
-        '<div>A</div>',
+      expect(getTrustedValues(editor, [])).toEqual([]);
+      expect(getTrustedValues(editor, [component])).toEqual([
+        { value: '<b-c />' },
+        { value: '<b-c />' },
+      ]);
+      expect(getTrustedValues(editor, [component], 'html')).toEqual([
+        { value: '<div>A</div>' },
+        { value: '<div>A</div>' },
       ]);
     });
   });

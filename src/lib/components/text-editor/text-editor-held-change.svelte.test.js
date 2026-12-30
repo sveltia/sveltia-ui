@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import { createTestComponent } from '../../test-utils/editor.js';
+import { mdxSyntax } from './syntaxes/mdx/index.js';
 import TextEditor from './text-editor.svelte';
 
 /**
@@ -279,6 +280,20 @@ describe('change held back', () => {
     await screen.unmount();
     await sleep(50);
     expect(props.value).toBe(`${SOURCE}\n\nb`);
+    expect(props.heldValue).toBeUndefined();
+  });
+
+  it.each([
+    ['format', { format: 'mdx' }],
+    ['syntax', { syntax: mdxSyntax }],
+  ])('isn’t there for text typed in MDX with an HTML comment: %s', async (_name, args) => {
+    const { props, root } = await setUp({ value: '<!-- b -->\n\na', ...args });
+
+    await userEvent.click([...root.querySelectorAll('p')].at(-1));
+    await userEvent.keyboard('{End}c');
+    await vi.waitFor(() => {
+      expect(props.value).toBe('<!-- b -->\n\nac');
+    });
     expect(props.heldValue).toBeUndefined();
   });
 

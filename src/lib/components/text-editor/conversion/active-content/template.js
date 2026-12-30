@@ -21,6 +21,11 @@ import { tryReadToken } from '../markdown/custom-syntax/tokens.js';
  * capturing its name.
  */
 const INERT_TAG_REGEX = /^\{%-?\s*(raw|comment)\b/;
+/**
+ * The most tokens that can’t be read to go past in a value with errors. Each can be read up to the
+ * end of the value, so many of them would take quadratic time.
+ */
+const MAX_ERROR_COUNT = 100;
 
 /**
  * Find the Liquid code that runs. Like Liquid itself, this doesn’t care about the Markdown around
@@ -76,16 +81,26 @@ const findLiquid = (markdown) => {
  * @param {Range[]} [options.codeRanges] Positions of the code, which the syntax isn’t read in, in
  * order.
  * @param {Set<number>} [options.blockStarts] Indexes of the blocks at the top level, where a
- * statement can be.
+ * statement can be. One can also be right below a token that takes a whole line.
+ * @param {boolean} [options.readsStatements] Whether to read a statement on any line where there’s
+ * no other token that can be read, if the blocks aren’t known.
+ * @param {boolean} [options.skipsErrors] Whether to go past a token that can’t be read.
  * @returns {{ tokens: Range[], isReadable: boolean }} Positions, up to a token that can’t be read,
  * if any.
  */
-const findTokens = (markdown, syntax, { codeRanges = [], blockStarts = new Set() } = {}) => {
+const findTokens = (
+  markdown,
+  syntax,
+  { codeRanges = [], blockStarts = new Set(), readsStatements = false, skipsErrors = false } = {},
+) => {
   const { startCharacters, escapeCharacters = '' } = syntax;
   /** @type {Range[]} */
   const tokens = [];
   let codeIndex = 0;
   let index = 0;
+  let errorCount = 0;
+  /** End index of the last token that starts a line. */
+  let blockEnd = 0;
 
   while (index < markdown.length) {
     while (codeRanges[codeIndex]?.end <= index) {
@@ -100,19 +115,36 @@ const findTokens = (markdown, syntax, { codeRanges = [], blockStarts = new Set()
     ) {
       index += 2;
     } else {
-      const isBlockStart = blockStarts.has(index);
+      const isLineStart = !index || markdown[index - 1] === '\n';
 
-      const token =
+      const isBlockStart =
+        blockStarts.has(index) ||
+        (isLineStart && !!blockEnd && /^\r?\n$/.test(markdown.slice(blockEnd, index)));
+
+      let token =
         isBlockStart || startCharacters.includes(markdown[index])
           ? tryReadToken(syntax, markdown, index, isBlockStart)
           : null;
 
+      if (
+        token === undefined &&
+        readsStatements &&
+        !markdown.slice(markdown.lastIndexOf('\n', index) + 1, index).trim()
+      ) {
+        token = tryReadToken(syntax, markdown, index, true);
+      }
+
       if (token === undefined) {
-        return { tokens, isReadable: false };
+        errorCount += 1;
+
+        if (!skipsErrors || errorCount > MAX_ERROR_COUNT) {
+          return { tokens, isReadable: false };
+        }
       }
 
       if (token) {
         tokens.push({ start: index, end: token.end });
+        blockEnd = isLineStart ? token.end : blockEnd;
       }
 
       index = token?.end ?? index + 1;
@@ -129,6 +161,7 @@ const findTokens = (markdown, syntax, { codeRanges = [], blockStarts = new Set()
  * @param {object} context Context.
  * @param {Range[]} context.codeRanges Positions of the code in order.
  * @param {Set<number>} context.blockStarts Indexes of the blocks at the top level.
+ * @param {boolean} [context.skipsErrors] Whether to go past a token that can’t be read.
  * @returns {ActiveContent[]} Active content.
  */
 export const findActiveTokens = (markdown, syntax, context) => {
@@ -157,7 +190,10 @@ export const findActiveTokens = (markdown, syntax, context) => {
  * @returns {string} Value without the code.
  */
 export const removeTemplateCode = (markdown, syntax) => {
-  const ranges = syntax ? findTokens(markdown, syntax).tokens : findLiquid(markdown);
+  const ranges = syntax
+    ? findTokens(markdown, syntax, { readsStatements: true }).tokens
+    : findLiquid(markdown);
+
   let position = 0;
   let result = '';
 

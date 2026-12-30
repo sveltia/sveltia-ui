@@ -1,6 +1,11 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mdxSyntax } from '../../syntaxes/mdx/index.js';
 import { loadParsers } from './check.js';
 import { createChangeHold } from './hold.svelte.js';
+
+/**
+ * @import { TextEditorSyntax } from '#lib/typedefs.js';
+ */
 
 const TAG = '<img src=x onerror=void(0)>';
 const accept = vi.fn();
@@ -9,15 +14,16 @@ const accept = vi.fn();
  * Create a gate.
  * @param {string} [source] Imported value.
  * @param {string} [format] Value format.
+ * @param {TextEditorSyntax} [syntax] Registered syntax.
  * @returns {ReturnType<typeof createChangeHold>} Gate.
  */
-const createHold = (source = `\`${TAG}\``, format = 'markdown') => {
+const createHold = (source = `\`${TAG}\``, format = 'markdown', syntax = undefined) => {
   const hold = createChangeHold({
     /**
      * Get the configuration.
      * @returns {any} Configuration.
      */
-    getConfig: () => ({ format }),
+    getConfig: () => ({ format, syntax }),
     accept,
   });
 
@@ -56,12 +62,25 @@ describe('createChangeHold', () => {
     await loadParsers();
   });
 
+  it('checks MDX given as a syntax like the format', () => {
+    ['mdx', 'markdown'].forEach((format) => {
+      const hold = createHold('a', format, { ...mdxSyntax, name: 'b' });
+
+      accept.mockClear();
+      // The backslash is an escape in MDX
+      hold.submit('a \\{b\\}');
+      expect(accept.mock.calls).toEqual([['a \\{b\\}']]);
+      hold.submit('a {b}');
+      expect(hold.change?.value).toBe('a {b}');
+    });
+  });
+
   it('hands over a safe value right away', () => {
     const hold = createHold();
 
     hold.submit('a');
     hold.submit('<b>a</b>');
-    hold.submit(TAG, [TAG]);
+    hold.submit(TAG, [{ value: TAG }]);
     expect(accept.mock.calls).toEqual([['a'], ['<b>a</b>'], [TAG]]);
     expect(hold.change).toBeUndefined();
   });

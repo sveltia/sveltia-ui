@@ -741,9 +741,14 @@ const moveFootnotes = (tree) => {
  * @param {boolean} [options.isMdx] Whether the Markdown is MDX.
  * @param {TextEditorSyntax} [options.syntax] Syntax of a template language in the Markdown, which
  * isn’t read in code.
+ * @param {boolean} [options.skipsErrors] Whether to go past what can’t be read of the syntax.
  * @returns {ActiveContent[]} Active content.
  */
-export const findActiveMarkdown = (tree, markdown, { isMdx = false, syntax } = {}) => {
+export const findActiveMarkdown = (
+  tree,
+  markdown,
+  { isMdx = false, syntax, skipsErrors = false } = {},
+) => {
   const nodes = getNodes(tree);
   const topLevelNodes = new Set(tree.children);
 
@@ -771,6 +776,7 @@ export const findActiveMarkdown = (tree, markdown, { isMdx = false, syntax } = {
     ? findActiveTokens(markdown, syntax, {
         codeRanges: getRanges(nodes.filter(({ type }) => type === 'code' || type === 'inlineCode')),
         blockStarts: new Set(getRanges([...topLevelNodes]).map(({ start }) => start)),
+        skipsErrors,
       })
     : [];
 

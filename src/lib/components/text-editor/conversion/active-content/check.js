@@ -5,6 +5,7 @@
  */
 
 import { $getRoot as getRoot, $isElementNode as isElementNode } from 'lexical';
+import { $isSyntaxNode as isSyntaxNode } from '../transformers/syntax-node.js';
 
 /**
  * @import { LexicalEditor, LexicalNode } from 'lexical';
@@ -13,12 +14,20 @@ import { $getRoot as getRoot, $isElementNode as isElementNode } from 'lexical';
  */
 
 /**
+ * Value of something the user or the app has added on purpose.
+ * @typedef {object} TrustedValue
+ * @property {string} value Markdown or HTML.
+ * @property {string[]} [includedSources] Parts of it that have come from elsewhere in the editor.
+ * If there’s anything new in one of them, the value isn’t trusted.
+ */
+
+/**
  * Value to check.
  * @typedef {object} CheckTarget
  * @property {string} source Value imported to the editor.
  * @property {string} value Value exported from it after a change.
- * @property {string[]} [trustedValues] Values of the editor components, which can have something
- * active on purpose, like an embedded video.
+ * @property {TrustedValue[]} [trustedValues] Values of the editor components and the syntax added
+ * by the app, which can have something active on purpose, like an embedded video.
  * @property {string[]} [approvedValues] Values with something active the user has agreed to.
  */
 
@@ -69,20 +78,16 @@ export const mayHaveActiveContent = (value, { format, syntax } = {}) =>
 
 /**
  * Get the values of the editor components in the content, without that of any other content in
- * them. Call this within an editor update or read.
+ * them, and of the syntax the app has added. Call this within an editor update or read.
  * @param {LexicalEditor} editor Editor instance.
  * @param {TextEditorComponent[]} components Editor components.
  * @param {TextEditorValueFormat} [format] Value format.
- * @returns {string[]} Markdown or HTML values.
+ * @returns {TrustedValue[]} Values.
  */
-export const getComponentValues = (editor, components, format = 'markdown') => {
-  if (!components.length) {
-    return [];
-  }
-
+export const getTrustedValues = (editor, components, format = 'markdown') => {
   /** @type {LexicalNode[]} */
   const nodes = [getRoot()];
-  /** @type {string[]} */
+  /** @type {TrustedValue[]} */
   const values = [];
 
   // The nodes added are visited as well
@@ -96,9 +101,13 @@ export const getComponentValues = (editor, components, format = 'markdown') => {
     if (component && format === 'html') {
       const { element } = node.exportDOM(editor);
 
-      values.push(/** @type {Element | null} */ (element)?.outerHTML ?? '');
+      values.push({ value: /** @type {Element | null} */ (element)?.outerHTML ?? '' });
     } else if (component) {
-      values.push(/** @type {any} */ (component.transformer).export?.(node, () => '') ?? '');
+      values.push({
+        value: /** @type {any} */ (component.transformer).export?.(node, () => '') ?? '',
+      });
+    } else if (isSyntaxNode(node) && node.__includedSources) {
+      values.push({ value: node.getTextContent(), includedSources: node.__includedSources });
     }
 
     if (isElementNode(node)) {
@@ -128,9 +137,12 @@ const DERIVED_CONTENTS = ['template', 'kramdown'];
 export const createActiveContentCheck = ({ format = 'markdown', syntax, math } = {}) => {
   /** Source last read. */
   let lastSource = '';
+  /** Whether that source is MDX that no parser can read. */
+  let sourceHasErrors = false;
   /**
    * What’s active in that source and in the values the user has agreed to, by the name of the
-   * parser. They stay the same while the user is typing, so they’re only read once.
+   * parser. They stay the same while the user is typing, so they’re only read once. The key also
+   * tells if errors are skipped.
    * @type {Map<string, Record<string, ActiveContent[] | undefined>>}
    */
   const knownContents = new Map();
@@ -140,29 +152,51 @@ export const createActiveContentCheck = ({ format = 'markdown', syntax, math } =
   /**
    * Find what’s new in a value.
    * @param {CheckTarget} target Value to check.
+   * @param {boolean} [skipErrors] Whether to go past what can’t be read. By default, that’s only
+   * done if neither the source nor the value can be read otherwise.
    * @returns {string[]} Kinds of content.
    * @throws {Error} If the parsers aren’t there.
    */
-  const findNewKinds = ({ source, value, trustedValues = [], approvedValues = [] }) => {
+  const findNewKinds = (
+    { source, value, trustedValues = [], approvedValues = [] },
+    skipErrors = undefined,
+  ) => {
     // They couldn’t be loaded, so nothing is trusted
     if (!parsers) {
       throw new Error('The parsers are not loaded');
     }
 
-    const { findActiveContent, findRevivedLiquid } = parsers;
+    const { findActiveContent, findActiveContentWithErrors, findRevivedLiquid } = parsers;
+    /** @type {string[]} */
+    const kinds = [];
+
+    /**
+     * Check if a value is MDX that no parser can read.
+     * @param {string} item Value.
+     * @returns {boolean} Result.
+     */
+    const hasErrors = (item) =>
+      !Object.values(findActiveContent(item, format, syntax, { math })).some((items) => !!items);
+
+    if (lastSource !== source) {
+      lastSource = source;
+      knownContents.clear();
+      sourceHasErrors = format === 'mdx' && hasErrors(source);
+    }
+
+    // There would be nothing to compare with, and any change would be held back. That’s right if
+    // the change makes the value readable, as everything active in it starts to run
+    const skipsErrors = skipErrors ?? (sourceHasErrors && hasErrors(value));
+
     /**
      * Find what’s active in a value.
      * @param {string} item Value.
      * @returns {Record<string, ActiveContent[] | undefined>} Active content.
      */
-    const read = (item) => findActiveContent(item, format, syntax, { math });
-    /** @type {string[]} */
-    const kinds = [];
-
-    if (lastSource !== source) {
-      lastSource = source;
-      knownContents.clear();
-    }
+    const read = (item) =>
+      skipsErrors
+        ? findActiveContentWithErrors(item, { math })
+        : findActiveContent(item, format, syntax, { math });
 
     /**
      * Find what’s active in a value that is used again for the next check.
@@ -170,9 +204,10 @@ export const createActiveContentCheck = ({ format = 'markdown', syntax, math } =
      * @returns {Record<string, ActiveContent[] | undefined>} Active content.
      */
     const getKnownContent = (item) => {
-      const content = knownContents.get(item) ?? read(item);
+      const key = `${skipsErrors}:${item}`;
+      const content = knownContents.get(key) ?? read(item);
 
-      knownContents.set(item, content);
+      knownContents.set(key, content);
 
       return content;
     };
@@ -192,7 +227,18 @@ export const createActiveContentCheck = ({ format = 'markdown', syntax, math } =
 
     const knownContent = getKnownContent(source);
     const approvedContent = approvedValues.map(getKnownContent);
-    const trustedContent = [...approvedContent, ...trustedValues.map(read)];
+
+    const trustedContent = [
+      ...approvedContent,
+      ...trustedValues
+        .filter(({ includedSources = [] }) =>
+          includedSources.every(
+            (item) => !findNewKinds({ source, value: item, approvedValues }, skipsErrors).length,
+          ),
+        )
+        .map((item) => read(item.value)),
+    ];
+
     /** New content found so far. The parsers find most of it alike. */
     const newDescriptions = new Set();
 

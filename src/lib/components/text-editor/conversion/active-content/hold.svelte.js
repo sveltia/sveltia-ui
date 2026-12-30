@@ -5,6 +5,7 @@
  * text is never repaired here, as whatever has gone wrong could go wrong again.
  */
 
+import { mdxSyntax } from '../../syntaxes/mdx/index.js';
 import {
   createActiveContentCheck,
   hasParsers,
@@ -14,13 +15,14 @@ import {
 
 /**
  * @import { TextEditorConfig } from '#lib/typedefs.js';
+ * @import { TrustedValue } from './check.js';
  */
 
 /**
  * Change that is held back.
  * @typedef {object} HeldChange
  * @property {string} value Value with the change.
- * @property {string[]} trustedValues Values of the editor components in it.
+ * @property {TrustedValue[]} trustedValues Values of what has been added to it on purpose.
  * @property {boolean} isPasted Whether everything new in it comes from text the user has pasted.
  */
 
@@ -49,7 +51,7 @@ const MAX_CHECK_TIME = 300;
  * readonly waitingValue: string | undefined,
  * setBaseline: (source: string) => void,
  * addPastedValue: (value: string) => void,
- * submit: (value: string, trustedValues?: string[]) => void,
+ * submit: (value: string, trustedValues?: TrustedValue[]) => void,
  * hold: (value: string) => void,
  * edit: (value: string) => void,
  * keep: () => void,
@@ -61,11 +63,24 @@ const MAX_CHECK_TIME = 300;
  * to be checked.
  */
 export const createChangeHold = ({ getConfig, accept }) => {
+  /**
+   * Get the options of the check. MDX can also be given as a syntax for the `markdown` format, but
+   * it isn’t checked like the code of a template language.
+   * @returns {TextEditorConfig} Options.
+   */
+  const getCheckConfig = () => {
+    const config = getConfig();
+
+    return config.format !== 'html' && config.syntax?.readToken === mdxSyntax.readToken
+      ? { ...config, format: 'mdx' }
+      : config;
+  };
+
   /** @type {HeldChange | undefined} */
   let change = $state.raw();
   /**
    * Value that has yet to be checked, along with those of the editor components in it.
-   * @type {{ value: string, trustedValues: string[] } | undefined}
+   * @type {{ value: string, trustedValues: TrustedValue[] } | undefined}
    */
   let waiting = $state.raw();
   /** Value the changes are compared with. */
@@ -120,10 +135,10 @@ export const createChangeHold = ({ getConfig, accept }) => {
   /**
    * Check a value, and either hand it over or hold it back.
    * @param {string} value Value.
-   * @param {string[]} trustedValues Values of the editor components in it.
+   * @param {TrustedValue[]} trustedValues Values of what has been added to it on purpose.
    */
   const check = (value, trustedValues) => {
-    activeContentCheck ??= createActiveContentCheck(getConfig());
+    activeContentCheck ??= createActiveContentCheck(getCheckConfig());
 
     const target = { source: baseline, value, trustedValues, approvedValues };
     const startTime = performance.now();
@@ -171,7 +186,7 @@ export const createChangeHold = ({ getConfig, accept }) => {
   /**
    * Take a changed value.
    * @param {string} value Value.
-   * @param {string[]} [trustedValues] Values of the editor components in it, which can have
+   * @param {TrustedValue[]} [trustedValues] Values of the editor components in it, which can have
    * something active on purpose, like an embedded video.
    */
   const submit = (value, trustedValues = []) => {
@@ -181,7 +196,7 @@ export const createChangeHold = ({ getConfig, accept }) => {
 
     cancel();
 
-    if (!mayHaveActiveContent(value, getConfig())) {
+    if (!mayHaveActiveContent(value, getCheckConfig())) {
       release(value);
     } else if (value.length < LONG_VALUE_LENGTH && checkTime < MAX_CHECK_TIME && hasParsers()) {
       check(value, trustedValues);
@@ -228,7 +243,7 @@ export const createChangeHold = ({ getConfig, accept }) => {
      * @param {string} value Text.
      */
     addPastedValue: (value) => {
-      if (mayHaveActiveContent(value, getConfig())) {
+      if (mayHaveActiveContent(value, getCheckConfig())) {
         pastedValues.push(value);
       }
     },

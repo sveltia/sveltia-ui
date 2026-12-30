@@ -93,7 +93,7 @@ export { mathSyntax } from './components/text-editor/syntaxes/math/index.js';
 export { mdxSyntax } from './components/text-editor/syntaxes/mdx/index.js';
 export { parseLiteral } from './components/text-editor/syntaxes/mdx/literals.js';
 export {
-  $createSyntaxNode,
+  $createAddedSyntaxNode as $createSyntaxNode,
   $isSyntaxNode,
 } from './components/text-editor/conversion/transformers/syntax-node.js';
 export { loadCodeHighlighter } from './components/text-editor/shiki/preload.js';

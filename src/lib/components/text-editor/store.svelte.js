@@ -9,6 +9,7 @@ import { normalizeConfig } from './config.js';
  * @import { LexicalEditor } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
  * @import { TextEditorConfig, TextEditorSelectionState, TextEditorStore } from '#lib/typedefs.js';
+ * @import { TrustedValue } from './conversion/active-content/check.js';
  */
 
 /**
@@ -352,7 +353,7 @@ export const createEditorStore = () => {
      * Take a value exported from the Lexical editor after a change, which is held back if it would
      * make something active by mistake.
      * @param {string} value Exported value.
-     * @param {string[]} [trustedValues] Values of the editor components in it.
+     * @param {TrustedValue[]} [trustedValues] Values of what has been added to it on purpose.
      */
     submitChange: (value, trustedValues) => {
       if (value === inputValue) {

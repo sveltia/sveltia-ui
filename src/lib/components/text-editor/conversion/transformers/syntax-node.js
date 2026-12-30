@@ -3,7 +3,12 @@
  * or removed as a whole, but not edited, and is exported as it was.
  */
 
-import { $getEditor as getEditor, $setState as setState, TextNode } from 'lexical';
+import {
+  $getEditor as getEditor,
+  $getRoot as getRoot,
+  $setState as setState,
+  TextNode,
+} from 'lexical';
 
 import { decodeSyntax, encodeSyntax, MASKED_SYNTAX_REGEX } from '../markdown/custom-syntax/mask.js';
 import { isCodeBlockSource } from '../markdown/custom-syntax/source.js';
@@ -69,6 +74,13 @@ export const runShortcut = (shortcut) => {
  */
 export class SyntaxNode extends TextNode {
   /**
+   * Sources of the other syntax that has been made a part of this one, if the app has added it;
+   * see {@link $createAddedSyntaxNode}. It’s left out of the JSON, which can be pasted.
+   * @type {string[] | undefined}
+   */
+  __includedSources = undefined;
+
+  /**
    * Get the node type.
    * @returns {string} Type.
    */
@@ -82,7 +94,11 @@ export class SyntaxNode extends TextNode {
    * @returns {SyntaxNode} New node.
    */
   static clone(node) {
-    return new SyntaxNode(node.__text, node.__key);
+    const clone = new SyntaxNode(node.__text, node.__key);
+
+    clone.__includedSources = node.__includedSources;
+
+    return clone;
   }
 
   /**
@@ -175,15 +191,9 @@ export class SyntaxNode extends TextNode {
 }
 
 /**
- * Create a node for a piece of syntax, like a tag, an expression or a statement. The node is
- * exported as the given source, though the lines can be joined or indented to fit in the block it’s
- * in. Call this within an update of a rich text editor with the `mdx` format or a `syntax`. The
- * node is inline, so it goes in a paragraph or another block. Statements need a paragraph of
- * their own at the top level.
- * @param {string} source Source of the syntax, which isn’t checked; see `findSyntaxIssue()`.
+ * Create a node for a piece of syntax, like a tag, an expression or a statement.
+ * @param {string} source Source of the syntax.
  * @returns {SyntaxNode} Node.
- * @example
- * $getRoot().append($createParagraphNode().append($createSyntaxNode("import A from './a.js'")));
  */
 export const $createSyntaxNode = (source) =>
   setState(new SyntaxNode(source).setMode('token'), rawSyntaxState, source);
@@ -195,6 +205,36 @@ export const $createSyntaxNode = (source) =>
  * @returns {node is SyntaxNode} Result.
  */
 export const $isSyntaxNode = (node) => node instanceof SyntaxNode;
+
+/**
+ * Create a node for a piece of syntax the app adds, like a tag, an expression or a statement. The
+ * node is exported as the given source, though the lines can be joined or indented to fit in the
+ * block it’s in. Call this within an update of a rich text editor with the `mdx` format or a
+ * `syntax`. The node is inline, so it goes in a paragraph or another block. Statements need a
+ * paragraph of their own at the top level.
+ *
+ * Like an editor component, the syntax is meant to be active, so the change isn’t held back because
+ * of it. The source can include other syntax in the editor, like a statement it’s added to, which
+ * is still checked. Don’t pass any other text that could come from somewhere else.
+ * @param {string} source Source of the syntax, which isn’t checked; see `findSyntaxIssue()`.
+ * @returns {SyntaxNode} Node.
+ * @example
+ * $getRoot().append($createParagraphNode().append($createSyntaxNode("import A from './a.js'")));
+ */
+export const $createAddedSyntaxNode = (source) => {
+  const node = $createSyntaxNode(source);
+
+  node.__includedSources = getRoot()
+    .getAllTextNodes()
+    .filter((item) => $isSyntaxNode(item) && source.includes(item.getTextContent()))
+    .flatMap((item) => {
+      const { __includedSources: sources } = /** @type {SyntaxNode} */ (item);
+
+      return sources ?? [item.getTextContent()];
+    });
+
+  return node;
+};
 
 /**
  * Text match transformer that carries the syntax of the editor.

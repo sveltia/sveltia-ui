@@ -3,7 +3,7 @@
   import { getContext, onMount, untrack } from 'svelte';
   import { on } from 'svelte/events';
   import { IMPORT_UPDATE_TAG } from './constants.js';
-  import { getComponentValues } from './conversion/active-content/check.js';
+  import { getTrustedValues } from './conversion/active-content/check.js';
   import { handleEditorMouseDown, isStaticDecoratorContent } from './editing/caret.js';
   import { saveSelection } from './editing/selection.js';
   import { initEditor } from './core.js';
@@ -101,7 +101,7 @@
     editorStore.submitChange(
       newValue,
       editor && inputValue !== newValue && !config.isCodeEditor
-        ? getComponentValues(editor, config.components, config.format)
+        ? getTrustedValues(editor, config.components, config.format)
         : [],
     );
 

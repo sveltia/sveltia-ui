@@ -747,6 +747,7 @@
 
 /**
  * @import { HeldChange } from './components/text-editor/conversion/active-content/hold.svelte.js';
+ * @import { TrustedValue } from './components/text-editor/conversion/active-content/check.js';
  */
 
 /**
@@ -789,9 +790,9 @@
  * @property {() => () => void} startOperation Function marking an operation the user started, which
  * only updates the editor after an `await`, as running. It returns a function to call once the
  * operation is done. The content counts as {@link TextEditorStore.pending} meanwhile.
- * @property {(value: string, trustedValues?: string[]) => void} submitChange Function to take a
- * value exported from the Lexical editor after a change, along with the values of the editor
- * components in it. It’s held back if it would make something active by mistake.
+ * @property {(value: string, trustedValues?: TrustedValue[]) => void} submitChange
+ * Function to take a value exported from the Lexical editor after a change, along with the values
+ * of the editor components in it. It’s held back if it would make something active by mistake.
  * @property {(value: string) => void} addPastedValue Function to remember a text the user pastes as
  * Markdown.
  * @property {(options?: { force?: boolean }) => void} flushCheck Function to check a submitted

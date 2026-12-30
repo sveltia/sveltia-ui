@@ -66,6 +66,10 @@ describe('removeTemplateCode', () => {
     expect(removeTemplateCode('{% raw %}{{ a }}')).toBe('{{ a }}');
   });
 
+  it('removes the code of a registered syntax after a statement', () => {
+    expect(removeTemplateCode('{% extends "a" %}\n\nb{{ c }}d', liquidSyntax)).toBe('\n\nbd');
+  });
+
   it.each(['{{ ', '{% ', '{{ {% ', '{% raw %}', '{{ a }} {% b '])(
     'takes linear time: %j',
     (piece) => {

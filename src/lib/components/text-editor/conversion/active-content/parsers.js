@@ -102,7 +102,7 @@ const getMdxOptions = (options) => ({
 /**
  * Options of the parsers by the name of what they read. What’s inert in one can be active in
  * another, so the content has to be safe in each of them.
- * @type {Record<'markdown' | 'mdx', Record<string, Options>>}
+ * @type {Record<'markdown' | 'mdx' | 'mdxWithErrors', Record<string, Options>>}
  */
 const PARSER_OPTIONS = {
   markdown: {
@@ -115,12 +115,29 @@ const PARSER_OPTIONS = {
     // Those in a string or a comment aren’t, which takes some knowledge of JavaScript
     'MDX with JavaScript': getMdxOptions({ acorn: JAVASCRIPT_READER }),
   },
+  mdxWithErrors: {
+    // There’s no indented code in MDX, so what looks like it can be active
+    'MDX with errors': {
+      extensions: [gfm(), { disable: { null: ['codeIndented'] } }],
+      mdastExtensions: [gfmFromMarkdown()],
+    },
+    // What’s between two tags is Markdown in MDX, not a part of an HTML block
+    'MDX with errors, without HTML': {
+      extensions: [gfm(), { disable: { null: ['codeIndented', 'htmlFlow', 'htmlText'] } }],
+      mdastExtensions: [gfmFromMarkdown()],
+    },
+  },
 };
+
+/**
+ * Syntax to read MDX with errors with, where a backslash makes the characters inert.
+ */
+const LENIENT_MDX_SYNTAX = { ...mdxSyntax, escapeCharacters: '<{' };
 
 /**
  * Find what’s active in Markdown with each parser of the format.
  * @param {string} markdown Markdown.
- * @param {'markdown' | 'mdx'} format Format.
+ * @param {'markdown' | 'mdx' | 'mdxWithErrors'} format Format.
  * @param {TextEditorSyntax} [syntax] Registered syntax.
  * @param {string[]} [names] Names of the parsers to use. All of them by default.
  * @returns {Record<string, ActiveContent[] | undefined>} Active content by the name of the parser.
@@ -150,7 +167,11 @@ const parseMarkdown = (markdown, format, syntax, names = Object.keys(PARSER_OPTI
 
       return [
         name,
-        findActiveMarkdown(result.tree, result.markdown, { isMdx, syntax }).map((item) => ({
+        findActiveMarkdown(result.tree, result.markdown, {
+          isMdx,
+          syntax,
+          skipsErrors: format === 'mdxWithErrors',
+        }).map((item) => ({
           ...item,
           description: removeTextMarks(item.description),
         })),
@@ -278,6 +299,42 @@ const neutralizeEquations = (mdx) => {
 };
 
 /**
+ * Take care of a byte order mark. The parsers leave it out, so the positions would be off. Another
+ * one is text.
+ * @param {string} value Value.
+ * @returns {string} Value without the mark.
+ */
+const removeByteOrderMark = (value) => value.replace(/^\uFEFF/, '').replace(/^\uFEFF/, '\uFFFD');
+
+/**
+ * Find what’s active in MDX. An HTML comment isn’t allowed there, but some sites turn it into one
+ * that is, like Docusaurus, so that’s done for the parsers that can’t read the value otherwise.
+ * @param {string} mdx MDX.
+ * @param {boolean} math Whether the site renders math.
+ * @returns {Record<string, ActiveContent[] | undefined>} Active content by the name of the parser.
+ */
+const findActiveMdx = (mdx, math) => {
+  /**
+   * Parse MDX.
+   * @param {string} value MDX.
+   * @returns {Record<string, ActiveContent[] | undefined>} Active content.
+   */
+  const parse = (value) => parseMarkdown(math ? neutralizeEquations(value) : value, 'mdx');
+  const content = parse(mdx);
+  const rewritten = mdx.replace(/<!--([^]*?)-->/g, '{/* $1*/}');
+
+  if (rewritten === mdx || Object.values(content).every((items) => !!items)) {
+    return content;
+  }
+
+  const rewrittenContent = parse(rewritten);
+
+  return Object.fromEntries(
+    Object.entries(content).map(([name, items]) => [name, items ?? rewrittenContent[name]]),
+  );
+};
+
+/**
  * Find what’s active in a value.
  * @param {string} source Markdown or HTML value.
  * @param {TextEditorValueFormat} format Value format.
@@ -292,15 +349,14 @@ const neutralizeEquations = (mdx) => {
  * nothing.
  */
 export const findActiveContent = (source, format, syntax, { math = false } = {}) => {
-  // The parsers leave out a byte order mark, so the positions would be off. Another one is text
-  const value = source.replace(/^\uFEFF/, '').replace(/^\uFEFF/, '\uFFFD');
+  const value = removeByteOrderMark(source);
 
   if (format === 'html') {
     return { HTML: findActiveHtml(value), template: findActiveHtml(removeTemplateCode(value)) };
   }
 
   if (format === 'mdx') {
-    return parseMarkdown(math ? neutralizeEquations(value) : value, format);
+    return findActiveMdx(value, math);
   }
 
   const content = parseMarkdown(value, format, syntax);
@@ -316,4 +372,19 @@ export const findActiveContent = (source, format, syntax, { math = false } = {})
       (items) => items ?? [],
     ),
   };
+};
+
+/**
+ * Find what’s active in MDX that no parser can read, like with a `<br>`. It’s read as Markdown with
+ * the syntax of MDX, going past what can’t be read. That can miss something, like after a backtick
+ * in an expression, so it’s only for a value that can’t be rendered as MDX either.
+ * @param {string} source MDX.
+ * @param {object} [options] Options.
+ * @param {boolean} [options.math] Whether the site renders math.
+ * @returns {Record<string, ActiveContent[] | undefined>} Active content by the name of the parser.
+ */
+export const findActiveContentWithErrors = (source, { math = false } = {}) => {
+  const mdx = removeByteOrderMark(source);
+
+  return parseMarkdown(math ? neutralizeEquations(mdx) : mdx, 'mdxWithErrors', LENIENT_MDX_SYNTAX);
 };
