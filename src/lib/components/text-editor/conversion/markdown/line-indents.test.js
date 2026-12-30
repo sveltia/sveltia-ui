@@ -27,7 +27,7 @@ describe('getLineIndents()', () => {
     expect(getListColumns(['```', '- a', '  - b', 'c', '```', 'd'])).toEqual(
       Array(6).fill(Infinity),
     );
-    expect(getListColumns(['- a', '  ```', '  - b', 'c', '  ```', 'd'])).toEqual([
+    expect(getListColumns(['- a', '  ```', '  - b', '', '  ```', 'd'])).toEqual([
       2,
       2,
       2,
@@ -35,5 +35,7 @@ describe('getLineIndents()', () => {
       2,
       Infinity,
     ]);
+    // It ends with the list item
+    expect(getListColumns(['- a', '  ```', '  - b', 'c'])).toEqual([2, 2, 2, Infinity]);
   });
 });

@@ -2,7 +2,7 @@
 
 import { $createCodeNode as createCodeNode, $isCodeNode as isCodeNode } from '@lexical/code-core';
 import { $isLinkNode as isLinkNode } from '@lexical/link';
-import { $isListNode as isListNode } from '@lexical/list';
+import { $isListItemNode as isListItemNode, $isListNode as isListNode } from '@lexical/list';
 import { $createHeadingNode as createHeadingNode } from '@lexical/rich-text';
 import {
   $createParagraphNode as createParagraphNode,
@@ -22,6 +22,7 @@ import {
   prepareMarkdown,
 } from './import.js';
 import { hideTagsInLinks } from './markdown/hidden-tags.js';
+import { getAllNodes } from './nodes.js';
 import { $fixPastedFence } from './transformers/code.js';
 import { withExportCache } from './transformers/export-cache.js';
 import { fitInlineSource } from './transformers/syntax-escape.js';
@@ -380,9 +381,9 @@ describe('Lists and lines', () => {
       '- a\n  - ```js\n    *b*\n      _c_\n    ```\n  - d',
       '- a\n    - ```js\n      *b*\n        _c_\n      ```\n    - d',
     ],
-    // The code can have tabs, or less indentation than the fence
+    // The code can have tabs
     [
-      '- a\n  - b\n\n    ```\n    \tc\n\n   d\n    ```',
+      '- a\n  - b\n\n    ```\n    \tc\n\n    d\n    ```',
       '- a\n    - b\n\n      ```\n      \tc\n\n      d\n      ```',
     ],
     // The numbers take more space once they’re in order
@@ -618,9 +619,9 @@ describe('A line with only a full-width space', () => {
   );
 
   it('is text in a list item', async () => {
-    await expect(convert('  1. a\n  \u3000\n\n\t<img src=x onerror=a>')).resolves.toBe(
-      '1. a\n  \u3000\n\n\t&#60;img src=x onerror=a>',
-    );
+    const markdown = '  1. a\n  \u3000\n\n\t<img src=x onerror=a>';
+
+    await expect(convert(markdown)).resolves.toBe(markdown);
   });
 });
 
@@ -630,6 +631,28 @@ describe('Code in a footnote', () => {
   it('stays in it, even after other blocks', async () => {
     await expect(convert(markdown)).resolves.toBe(markdown);
   });
+
+  it.each([
+    '[^a\\]b]',
+    '[^a\\[b]',
+    '[^a\\\\]',
+    '[^a\\_b]',
+    // Only a footnote for some renderers
+    '[^a b]',
+  ])('stays in it with the label %s', async (label) => {
+    const code = `${label}: a\n\n    \`\`\`\n    d\n    \`\`\``;
+    const list = `${label}: a\n\n    - b\n    1. c\n\n    \`\`\`\n    d\n    \`\`\``;
+
+    await expect(convert(code)).resolves.toBe(code);
+    await expect(convert(list)).resolves.toBe(list);
+  });
+
+  it.each(['a[^b\\]c] d', 'a [^b\\[c]', '[^b\\]c]: d', 'a [^b\\] c', 'a [^b\\]'])(
+    'has a reference that is kept: %s',
+    async (source) => {
+      await expect(convert(source)).resolves.toBe(source);
+    },
+  );
 
   it('is moved out if the footnote is gone', async () => {
     await expect(
@@ -648,12 +671,61 @@ describe('Code on the line of a nested item in MDX', () => {
   });
 });
 
+describe('Code on the line of an item in MDX', () => {
+  it.each([
+    [' - ```\n   a\n     b\n   ```\n - c', '- ```\n  a\n    b\n  ```\n- c'],
+    ['   1. \n      ```\n      a\n      ```', '1. ```\n   a\n   ```'],
+    ['*   ```\n    a\n    ```', '*   ```\n    a\n    ```'],
+  ])('keeps its indentation: %j', async (markdown, result) => {
+    await expect(convert(markdown, undefined, { format: 'mdx' })).resolves.toBe(result);
+  });
+
+  it.each([
+    ['- a\n- ```\n  b\n    c\n  ```', '- a\n    - ```\n      b\n        c\n      ```'],
+    ['1. a\n2. ```\n   b\n     c\n   ```', '1. a\n    1. ```\n       b\n         c\n       ```'],
+    // Below text, with lines that look alike, and with text that has to be moved
+    [
+      '- a\n- b\n  ```\n  }\n    }\n  ```',
+      '- a\n    - b\n      ```\n      }\n        }\n      ```',
+    ],
+    [
+      '- a\n- ```\n  b\n  ```\n  c\n  > d',
+      '- a\n    - ```\n      b\n      ```\n      c\n      > d',
+    ],
+    // Less indentation than the content of the item
+    ['- a\n- <B\n c="d" />', '- a\n    - <B\n      c="d" />'],
+  ])('moves along with the item: %j', async (markdown, result) => {
+    /** Move the second item to the next level. */
+    const indent = () => {
+      getAllNodes(getRoot().getChildren()).filter(isListItemNode)[1].setIndent(1);
+    };
+
+    await expect(convert(markdown, indent, { format: 'mdx' })).resolves.toBe(result);
+  });
+
+  it('stays in the item with text typed before it', async () => {
+    /** Move the second item to the next level, and type text in it. */
+    const edit = () => {
+      const item = getAllNodes(getRoot().getChildren()).filter(isListItemNode)[1];
+
+      item.getFirstChild()?.insertBefore(createTextNode('b '));
+      item.setIndent(1);
+    };
+
+    await expect(convert('- a\n- ```\n  c\n  ```', edit, { format: 'mdx' })).resolves.toBe(
+      '- a\n    - b \n      ```\n      c\n      ```',
+    );
+  });
+});
+
 describe('Blocks that aren’t closed or are indented too little', () => {
   it.each([
+    // Below text that looks like a definition
+    ['- [x] ~~~\n  [a]: b\n  ~~~\n- c', '- [x] ~~~\n  [a]: b\n\n  ~~~\n  ~~~\n\n- c'],
     // The fence ends with the item it’s in
     ['- a\n  ```\n  b\n\nc', '- a\n\n  ```\n  b\n  ```\n\nc'],
     ['1. a\n\n    b\n    ```\n    c\n\nd *e*', '1. a\n\n    b\n\n    ```\n    c\n    ```\n\nd _e_'],
-    ['  1. a\n    1. b\n\n    2. c', '1. a\n1\\. b\n\n    2\\. c'],
+    ['  1. a\n    1. b\n\n    2. c', '  1. a\n1\\. b\n\n    2. c'],
   ])('aren’t joined with the rest: %j', async (markdown, result) => {
     await expect(convert(markdown)).resolves.toBe(result);
     await expect(convert(result)).resolves.toBe(result);
@@ -811,6 +883,74 @@ describe('Other text', () => {
 
   it('keeps the escape of an address right before code', async () => {
     await expect(convert('www.a.b_`c`')).resolves.toBe('www.a.b\\_`c`');
+  });
+});
+
+describe('Lines like a definition', () => {
+  /**
+   * Remove the first text that is the given one.
+   * @param {string} text Text.
+   * @returns {() => void} Edit.
+   */
+  const $remove = (text) => () =>
+    getRoot()
+      .getAllTextNodes()
+      .find((node) => node.getTextContent().trim() === text)
+      ?.remove();
+
+  it.each([
+    // The marker above is gone, or all the text
+    ['> > a\n> > [b]: c', '>', '>  a\n> > \\[b]: c'],
+    ['* a\n  > b\n  > [c]: d', '>', '* a\n b\n  > \\[c]: d'],
+    ['> > a\n> > [b]: c', 'a', '> >\n> > \\[b]: c'],
+    ['a\n[b]: c', 'a', '\n\\[b]: c'],
+    // Only other text
+    ['d\n\n> > a\n> > [b]: c', 'd', '\n> > a\n> > [b]: c'],
+  ])('stay text in %j without %j', async (markdown, text, expected) => {
+    await expect(convert(markdown, $remove(text))).resolves.toBe(expected);
+  });
+
+  it('stay text in a blockquote in a nested list item', async () => {
+    await expect(convert('- a\n  * > b\n    > [c]: d')).resolves.toBe(
+      '- a\n    * > b\n    > \\[c]: d',
+    );
+  });
+
+  it('stay text in a heading', async () => {
+    await expect(
+      convert('a\n[b]: c', () => {
+        const paragraph = getRoot().getFirstChildOrThrow();
+        const heading = createHeadingNode('h2');
+
+        heading.append(.../** @type {any} */ (paragraph).getChildren());
+        paragraph.replace(heading);
+      }),
+    ).resolves.toBe('## a\n\\[b]: c');
+  });
+});
+
+describe('A byte order mark', () => {
+  it.each(['\uFEFF# a', '\uFEFF[a]: b\n\n[a]', '\uFEFF\uFEFF\n[a]: b', '\uFEFFa'])(
+    'is kept at the start: %j',
+    async (markdown) => {
+      await expect(convert(markdown)).resolves.toBe(markdown);
+    },
+  );
+
+  it('is gone with the next value', async () => {
+    const { editor, enabledTransformers } = createEditor({ format: 'markdown' });
+
+    await convertMarkdownToLexical(editor, '\uFEFFa', enabledTransformers);
+    await expect(convertMarkdownToLexical(editor, 'b', enabledTransformers)).resolves.toBe('b');
+  });
+});
+
+describe('Code under an empty item with a parenthesis', () => {
+  it.each([
+    ['- p\n  - q\n1) \n   ```\n   c\n   ```', '- p\n    - q\n1) \n\n   ```\n   c\n   ```'],
+    ['- a\n\n    1)\n       ```\n       *b*\n       ```', '- a\n\n    1\\)\n\n  ```\n  *b*\n  ```'],
+  ])('stays as it is: %j', async (markdown, expected) => {
+    await expect(convert(markdown)).resolves.toBe(expected);
   });
 });
 

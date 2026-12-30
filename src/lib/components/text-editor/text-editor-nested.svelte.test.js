@@ -69,6 +69,40 @@ afterEach(() => {
   innerEditors.splice(0).forEach((editor) => unmount(editor));
 });
 
+it('keeps the message of the outer editor on a held change clear of a nested one', async () => {
+  const { container } = await render(TextEditor, {
+    value: '[nested] `<img src=x onerror=void(0)>`',
+    heldValue: '[nested] <img src=x onerror=void(0)>',
+    buttons: ['bold'],
+    components: [nested],
+    readonly: true,
+  });
+
+  container.style.height = '400px';
+  container.style.overflow = 'auto';
+
+  await vi.waitFor(() => {
+    expect(container.querySelectorAll('[role="toolbar"]')).toHaveLength(2);
+    expect(container.querySelector('.held-change')).not.toBeNull();
+  });
+
+  const message = /** @type {HTMLElement} */ (container.querySelector('.held-change'));
+  const innerToolbar = [...container.querySelectorAll('[role="toolbar"]')][1];
+
+  container.scrollTop = 600;
+
+  await vi.waitFor(() => {
+    expect(message.getBoundingClientRect().height).toBeGreaterThan(20);
+    expect(innerToolbar.getBoundingClientRect().top).toBeCloseTo(
+      message.getBoundingClientRect().bottom,
+      0,
+    );
+  });
+  expect(Number(getComputedStyle(innerToolbar).zIndex)).toBeLessThan(
+    Number(getComputedStyle(message).zIndex),
+  );
+});
+
 it('stacks the sticky toolbar of a nested editor below the outer one', async () => {
   const after = Array.from({ length: 40 }, (_, index) => `After ${index + 1}`).join('\n\n');
 

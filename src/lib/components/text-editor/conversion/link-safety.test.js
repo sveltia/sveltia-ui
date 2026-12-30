@@ -114,6 +114,8 @@ describe('escapeAddedDefinition', () => {
   it.each([
     ['[a]: javascript:b', 'c \\[a]: javascript:b', '[a]&#58; javascript:b'],
     ['> - [a]: <javascript:b>', '', '> - [a]&#58; <javascript:b>'],
+    // Only kramdown reads a list item with such a long number
+    ['1234567890. [a]: javascript:b', '', '1234567890. [a]&#58; javascript:b'],
     // The destination can be on the next line
     ['[a]:', '', '[a]&#58;'],
     ['[a]: javascript:b', '[c]: javascript:b', '[a]&#58; javascript:b'],

@@ -8,6 +8,7 @@ import { getLinkSyntax } from '../../syntaxes/link-syntax.js';
 import { LESS_THAN_PLACEHOLDER } from '../placeholder-chars.js';
 import {
   endsParagraph,
+  findHtmlBlockLines,
   interruptsParagraph,
   TABLE_DELIMITER_ROW_REGEX,
   TABLE_ROW_LINE_REGEX,
@@ -15,9 +16,16 @@ import {
 import { mapOutsideCodeBlocks } from './code-blocks.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
 import { findSyntaxTokens } from './custom-syntax/tokens.js';
-import { getBlockquoteLevel, groupParagraphLines, isInSameBlockquote } from './formatting.js';
+import { groupParagraphLines, isInSameBlockquote } from './formatting.js';
+import { findHtmlLines } from './html-lines.js';
 import { HIDDEN_CHARS } from './placeholders.js';
-import { LIST_MARKER, MARKER_END, UNESCAPED_LOOKBEHIND, matchAt } from './syntax.js';
+import {
+  getBlockquoteLevel,
+  LIST_MARKER,
+  MARKER_END,
+  matchAt,
+  UNESCAPED_LOOKBEHIND,
+} from './syntax.js';
 
 /**
  * @import { TextEditorSyntax } from '#lib/typedefs.js';
@@ -98,6 +106,208 @@ const INDENTED_CODE_REGEX = /^(?: {4}|\t)/;
 const LIST_ITEM_REGEX = new RegExp(`^ {0,3}${LIST_MARKER}${MARKER_END}`);
 
 /**
+ * Regular expression to match the marker of a list item, with the whitespace after it if text
+ * follows, up to four columns. With more, the item starts with indented code.
+ */
+const ITEM_MARKER_REGEX = new RegExp(
+  `${LIST_MARKER}(?:[ \\t]{1,4}(?![ \\t])|[ \\t](?=[ \\t]*\\S)|(?=[ \\t]*$))`,
+  'y',
+);
+
+/**
+ * Regular expression to match the marker of a list item that can interrupt a paragraph: one with
+ * text, and with the number 1 if it’s ordered.
+ */
+const INTERRUPTING_ITEM_REGEX = /(?:[-+*]|0{0,8}1[.)])[ \t]+\S/y;
+/**
+ * Regular expression to match the underline of a heading that isn’t a thematic break.
+ */
+const HEADING_UNDERLINE_REGEX = /^ {0,3}=+[ \t]*$/;
+/**
+ * Regular expression to match a run of whitespace.
+ */
+const WHITESPACE_REGEX = /[ \t]*/y;
+
+/**
+ * Blockquote or list item a line is in. An item has the width of its marker, which its other lines
+ * are indented by.
+ * @typedef {{ width?: number }} Container
+ */
+
+/**
+ * Line with what blockquote it’s in.
+ * @typedef {object} QuotedLine
+ * @property {string} prefix Markers up to that of the innermost blockquote, including those of the
+ * list items it’s in, like `- >`, without the whitespace after them. It’s empty if there’s none, as
+ * in a lazy continuation line.
+ * @property {Container | undefined} quote Innermost blockquote.
+ * @property {boolean} isText Whether the line looks like a list item, but goes on with the
+ * paragraph above, like one that starts with `2.` out of a list.
+ */
+
+/**
+ * Create a function to find the blockquote a line is in, which can be in a list item. A
+ * blockquote only goes on in the item it’s in, so `> b` isn’t in the one of `- > a`.
+ * @returns {(line: string) => QuotedLine} Function to call with each line in order.
+ * @see https://spec.commonmark.org/0.31.2/#container-blocks
+ */
+const createQuoteReader = () => {
+  /** @type {Container[]} */
+  let containers = [];
+  // Whether the previous line is in a paragraph, which can go on in a line without the markers
+  let isInParagraph = false;
+
+  return (line) => {
+    let position = 0;
+    let prefixEnd = 0;
+    /** @type {Container | undefined} */
+    let quote;
+
+    /**
+     * Get the whitespace at the current position.
+     * @returns {string} Whitespace. A tab counts as four columns.
+     */
+    const getIndent = () => {
+      WHITESPACE_REGEX.lastIndex = position;
+
+      return /** @type {RegExpMatchArray} */ (line.match(WHITESPACE_REGEX))[0];
+    };
+
+    /**
+     * Read the marker of a blockquote.
+     * @param {Container} container Blockquote.
+     * @returns {boolean} Whether there’s one.
+     */
+    const readQuote = (container) => {
+      const indent = getIndent();
+
+      if (indent.length > 3 || indent.includes('\t') || line[position + indent.length] !== '>') {
+        return false;
+      }
+
+      position += indent.length + 1;
+      prefixEnd = position;
+      quote = container;
+
+      // The space after the marker isn’t indentation
+      if (line[position] === ' ') {
+        position += 1;
+      }
+
+      return true;
+    };
+
+    /**
+     * Read the indentation of a line in a list item.
+     * @param {number} width Width of the marker.
+     * @returns {boolean} Whether there’s enough of it.
+     */
+    const readIndent = (width) => {
+      const indent = getIndent();
+      let columns = 0;
+      let length = 0;
+
+      while (columns < width && length < indent.length) {
+        columns += indent[length] === '\t' ? 4 : 1;
+        length += 1;
+      }
+
+      // A blank line is in the item without any
+      if (columns < width && position + indent.length < line.length) {
+        return false;
+      }
+
+      position += length;
+
+      return true;
+    };
+
+    const unmatched = containers.findIndex((container) =>
+      container.width === undefined ? !readQuote(container) : !readIndent(container.width),
+    );
+
+    /** Start of the last characters that are all the same, where a thematic break can be. */
+    let breakStart = line.trimEnd().length;
+    const lastChar = line[breakStart - 1];
+
+    while (breakStart && [lastChar, ' ', '\t'].includes(line[breakStart - 1])) {
+      breakStart -= 1;
+    }
+
+    const current = unmatched === -1 ? containers : containers.slice(0, unmatched);
+    const matchedCount = current.length;
+    let isText = false;
+
+    for (;;) {
+      const container = {};
+
+      if (readQuote(container)) {
+        current.push(container);
+      } else {
+        const indent = getIndent();
+        const start = position + indent.length;
+
+        ITEM_MARKER_REGEX.lastIndex = start;
+        INTERRUPTING_ITEM_REGEX.lastIndex = start;
+
+        const [marker] = line.match(ITEM_MARKER_REGEX) ?? [];
+
+        // An item out of the block the paragraph is in, like the next one of the list, can start
+        // with anything
+        const canStart =
+          !isInParagraph ||
+          current.length > matchedCount ||
+          unmatched !== -1 ||
+          INTERRUPTING_ITEM_REGEX.test(line);
+
+        if (
+          marker === undefined ||
+          indent.length > 3 ||
+          indent.includes('\t') ||
+          !canStart ||
+          (start >= breakStart && endsParagraph(line.slice(start)))
+        ) {
+          isText = marker !== undefined && isInParagraph && !canStart;
+          break;
+        }
+
+        position = start + marker.length;
+        current.push({
+          width: indent.length + marker.trimEnd().length + (/\s*$/.exec(marker)?.[0].length || 1),
+        });
+      }
+    }
+
+    const content = line.slice(position);
+
+    const isLazy =
+      unmatched !== -1 &&
+      current.length === matchedCount &&
+      isInParagraph &&
+      (isText || !interruptsParagraph(content));
+
+    if (!isLazy) {
+      containers = current;
+    }
+
+    // Indented code can only start out of a paragraph
+    isInParagraph =
+      !endsParagraph(content) &&
+      !(isInParagraph && HEADING_UNDERLINE_REGEX.test(content)) &&
+      ((isInParagraph && current.length === matchedCount) || !INDENTED_CODE_REGEX.test(content));
+
+    return { prefix: line.slice(0, prefixEnd), quote, isText };
+  };
+};
+
+/**
+ * Check if the markers of a line start a list item.
+ * @param {string} markers Markers.
+ * @returns {boolean} Result.
+ */
+const hasListMarker = (markers) => /[^ \t>]/.test(markers);
+
+/**
  * Count the cells of a table row, split by the pipes that aren’t escaped.
  * @param {string} row Row.
  * @returns {number} Count.
@@ -113,7 +323,9 @@ const countCells = (row) =>
 /**
  * @typedef {object} MarkdownParagraph
  * @property {number[]} indexes Indexes of its lines.
- * @property {boolean} isCode Whether it’s an indented code block.
+ * @property {boolean} isCode Whether it’s an indented code block, or a line of an HTML block, which
+ * has no Markdown in it either.
+ * @property {boolean} [isHtml] Whether it’s a line of an HTML block.
  */
 
 /**
@@ -126,6 +338,19 @@ const countCells = (row) =>
  */
 export const findParagraphs = (lines) => {
   let isInTable = false;
+  // The lines imported as they are; see `markHtml()`. Only those that are certainly HTML, as the
+  // tags in any other line have to be hidden
+  const hasHtml = lines.some((line) => line.includes('<'));
+  const certainHtmlLines = hasHtml ? findHtmlLines(lines) : [];
+
+  const htmlLines = (hasHtml ? findHtmlBlockLines(lines) : []).map(
+    (isInBlock, index) =>
+      isInBlock && certainHtmlLines[index].isInBlock && certainHtmlLines[index].isCertain,
+  );
+
+  const quotedLines = lines.map(createQuoteReader());
+  // Blockquote the current paragraph is in
+  let quote = quotedLines[0]?.quote;
 
   /**
    * Check if a line continues the paragraph before it.
@@ -153,12 +378,31 @@ export const findParagraphs = (lines) => {
     return (
       isSameQuote &&
       !isInTable &&
+      !hasListMarker(prefixes[index]) &&
+      (!prefixes[index] || quotedLines[index].quote === quote) &&
+      !htmlLines[index] &&
+      !htmlLines[index - 1] &&
       !endsParagraph(contents[index - 1]) &&
-      (!interruptsParagraph(content) || TABLE_ROW_LINE_REGEX.test(content))
+      (!interruptsParagraph(content) ||
+        TABLE_ROW_LINE_REGEX.test(content) ||
+        quotedLines[index].isText)
     );
   };
 
-  const { prefixes, contents, paragraphs } = groupParagraphLines(lines, canContinue);
+  const { prefixes, contents, paragraphs } = groupParagraphLines(
+    lines,
+    (index, context) => {
+      const isContinued = canContinue(index, context);
+
+      if (!isContinued) {
+        ({ quote } = quotedLines[index]);
+      }
+
+      return isContinued;
+    },
+    (_line, index) => quotedLines[index].prefix,
+  );
+
   // Whether the last block that isn’t blank is in a list item, where an indented block is text
   let isInListItem = false;
 
@@ -167,6 +411,16 @@ export const findParagraphs = (lines) => {
     contents,
     paragraphs: paragraphs.map((indexes) => {
       const first = contents[indexes[0]];
+
+      if (htmlLines[indexes[0]]) {
+        return { indexes, isCode: true, isHtml: true };
+      }
+
+      if (hasListMarker(prefixes[indexes[0]])) {
+        isInListItem = true;
+
+        return { indexes, isCode: INDENTED_CODE_REGEX.test(first) };
+      }
 
       // A block that starts with an indented line is code
       if (INDENTED_CODE_REGEX.test(first)) {

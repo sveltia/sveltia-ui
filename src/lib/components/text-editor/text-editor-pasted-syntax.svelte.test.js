@@ -176,7 +176,13 @@ describe('pasted Lexical data', () => {
 
   it('is kept if it’s a line of a script copied in the script', async () => {
     const script = '<script>\nif (a<b) x();';
-    const props = $state({ value: script, modes: /** @type {any} */ (['rich-text']) });
+
+    const props = $state({
+      value: script,
+      heldValue: undefined,
+      modes: /** @type {any} */ (['rich-text']),
+    });
+
     const screen = await render(TextEditor, props);
 
     const root = await vi.waitFor(() => {
@@ -207,8 +213,11 @@ describe('pasted Lexical data', () => {
     await userEvent.keyboard('{ArrowRight}');
     dispatch('paste');
 
+    // The user has to agree to a change to a script, but its text is kept as it is
     await vi.waitFor(() => {
-      expect(props.value).toBe(`${script}if (a<b) x();`);
+      expect(props.heldValue).toBeDefined();
     });
+    expect(props.value).toBe(script);
+    expect(screen.container.querySelector('textarea')?.value).toBe(`${script}if (a<b) x();`);
   });
 });

@@ -14,6 +14,7 @@ import { mapOutsideCodeBlocks } from './code-blocks.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
 import {
   countBackslashesBefore,
+  getBlockquoteLevel,
   UNESCAPED_LOOKBEHIND,
   WHITESPACE_OR_PUNCTUATION,
 } from './syntax.js';
@@ -107,13 +108,6 @@ const MULTILINE_FORMATTING_REGEXES = [
 ];
 
 /**
- * Get the number of blockquote markers in a prefix, which is the nesting level of the blockquote.
- * @param {string} prefix Prefix returned by {@link getBlockquotePrefix}.
- * @returns {number} Level, or `0` if the line isn’t in a blockquote.
- */
-export const getBlockquoteLevel = (prefix) => prefix.split('>').length - 1;
-
-/**
  * @typedef {object} FormattedLine
  * @property {string} quote Blockquote markers at the start of the line, outside the formatting.
  * Always empty for the first line.
@@ -182,10 +176,12 @@ export const isInSameBlockquote = (level, prefix) =>
  * boolean} canContinue Function to check if the line at the given index, after the first one,
  * continues the paragraph before it. It’s called for each line in order, and given the blockquote
  * level of the first line of that paragraph.
+ * @param {(line: string, index: number) => string} [getPrefix] Function to get what comes before
+ * the content of a line. By default, only the blockquote markers.
  * @returns {ParagraphLines} Lines and paragraphs.
  */
-export const groupParagraphLines = (lines, canContinue) => {
-  const prefixes = lines.map(getBlockquotePrefix);
+export const groupParagraphLines = (lines, canContinue, getPrefix = getBlockquotePrefix) => {
+  const prefixes = lines.map(getPrefix);
   const contents = lines.map((line, index) => line.slice(prefixes[index].length));
   /** @type {number[][]} */
   const paragraphs = [];

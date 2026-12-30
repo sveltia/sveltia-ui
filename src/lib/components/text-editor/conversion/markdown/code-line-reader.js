@@ -13,7 +13,7 @@ import {
 import { FOOTNOTE_COLUMN, getColumn, getIndent, getItemColumn } from './columns.js';
 import { createElementReader } from './element-reader.js';
 import { findHighlightedLines } from './highlight-tags.js';
-import { LIST_MARKER, MARKER_END, matchAt } from './syntax.js';
+import { FOOTNOTE_LABEL, LIST_MARKER, MARKER_END, matchAt, OPENING_FENCE } from './syntax.js';
 import { createBreakCheck } from './thematic-breaks.js';
 
 /**
@@ -28,6 +28,15 @@ import { createBreakCheck } from './thematic-breaks.js';
  * @property {number} [quoteLength] Length of what comes before the code in a blockquote, if any.
  * @property {boolean} [isPartial] Whether the line has anything else that can’t be told from the
  * code, like the marker of a list item, so it can’t be kept as a whole.
+ * @property {boolean} [isOpening] Whether the line isn’t code, but has the opening fence of a code
+ * block after the marker of a definition or a footnote.
+ * @property {boolean} [isInDefinition] Whether it’s only code for a renderer that reads the
+ * definitions of kramdown, as the block starts on the line of one, rather than of a footnote.
+ * @property {boolean} [isCodeInNote] Whether the line isn’t code for every renderer, but is for one
+ * that reads the definition or the footnote it’s in.
+ * @property {boolean} [isFenced] Whether the line is in a fenced code block the editor has as such.
+ * @property {boolean} [isParagraphFence] Whether the line isn’t code, but looks like the fence of a
+ * code block, while it goes on in a paragraph as it has too much indentation.
  */
 
 /**
@@ -37,7 +46,10 @@ import { createBreakCheck } from './thematic-breaks.js';
  * @property {boolean} isNumbered Whether it’s an item of a numbered list.
  * @property {boolean} isEmpty Whether there’s nothing in it yet.
  * @property {boolean} isUnclear Whether there’s nothing after its marker, or more whitespace than
- * needed. Renderers don’t agree on what’s in it then.
+ * needed, or it’s in a list that starts right after the label of a footnote. Renderers don’t agree
+ * on what’s in it then.
+ * @property {boolean} [isAfterLabel] Whether it’s in such a list. Kramdown takes the whitespace
+ * after the label for a part of the indentation.
  */
 
 /**
@@ -45,9 +57,19 @@ import { createBreakCheck } from './thematic-breaks.js';
  * @typedef {object} OpenFence
  * @property {string} fence Fence.
  * @property {number} index Index of the line it starts at.
- * @property {boolean} isUnclear Whether kramdown may not read it.
+ * @property {boolean} isUnclear Whether some renderers, like kramdown, may not read it.
  * @property {number[] | undefined} codeLines Indexes of the lines in it that aren’t blank, if the
  * editor has it as text.
+ * @property {boolean} isInDefinition Whether it starts on the line of a definition of kramdown.
+ */
+
+/**
+ * Result of reading the markers at the start of a line.
+ * @typedef {object} MarkerResult
+ * @property {string} rest Text after the markers.
+ * @property {boolean} isCode Whether it’s code.
+ * @property {boolean} hasNote Whether there’s a definition or a footnote among them.
+ * @property {boolean} hasLabel Whether there’s a footnote.
  */
 
 /**
@@ -64,7 +86,7 @@ import { createBreakCheck } from './thematic-breaks.js';
 /**
  * Regular expression to match the marker of a list item, a definition of kramdown or a footnote.
  */
-const CONTAINER_REGEX = new RegExp(`(?:${LIST_MARKER}|:)${MARKER_END}|\\[\\^[^\\]]+\\]:`, 'y');
+const CONTAINER_REGEX = new RegExp(`(?:${LIST_MARKER}|:)${MARKER_END}|${FOOTNOTE_LABEL}`, 'y');
 /**
  * Regular expression to match the marker of a list item, or of a definition of kramdown, at the
  * start of a line.
@@ -81,16 +103,18 @@ const PARAGRAPH_MARKER_REGEX = new RegExp(
 /**
  * Regular expression to match the fence of a code block.
  */
-const FENCE_REGEX = /^(?:`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_REGEX = new RegExp(`^${OPENING_FENCE}`);
 /**
  * Regular expression to match the opening fence that kramdown reads, with at most one word.
  */
 const KRAMDOWN_FENCE_REGEX = /^(?:`+|~+)[ \t]*[^ \t]*[ \t]*$/;
+
 /**
  * Regular expression to match the marker of a definition or a footnote, which not every renderer
  * reads.
  */
-const NOTE_MARKER_REGEX = /^(?::(?:[ \t]|$)|\[\^[^\]]+\]:)/;
+export const NOTE_MARKER_REGEX = new RegExp(`^(?::(?:[ \\t]|$)|${FOOTNOTE_LABEL})`);
+
 /**
  * Regular expression to match a line that ends a paragraph, but not that of a container it isn’t
  * in, where it goes on in the paragraph: a table row, or the underline of a heading. So does a
@@ -126,6 +150,8 @@ const LINE_START_REGEX = new RegExp(`^[ \\t]*(?:(?:${LIST_MARKER}[ \\t]+)*(?:>[ 
 const MAX_QUOTE_DEPTH = 20;
 /** @type {IndentedCodeLine} */
 const NO_CODE = { isCode: false, isCertain: false };
+/** @type {IndentedCodeLine} */
+const CODE_IN_NOTE = { ...NO_CODE, isCodeInNote: true };
 
 /**
  * Reader that finds the lines of the code blocks the editor has as text. It goes through the lines
@@ -200,7 +226,11 @@ class CodeLineReader {
    */
   closeFence(isCertain) {
     this.openFence?.codeLines?.forEach((index) => {
-      this.codeLines[index] = { isCode: true, isCertain };
+      this.codeLines[index] = {
+        isCode: true,
+        isCertain,
+        isInDefinition: this.openFence?.isInDefinition,
+      };
     });
     this.openFence = undefined;
   }
@@ -216,6 +246,10 @@ class CodeLineReader {
     const code = this.lines[index].trim();
 
     fencedLines?.push(index);
+
+    if (!fencedLines) {
+      this.codeLines[index] = { ...NO_CODE, isFenced: true };
+    }
 
     if (offset < 4 && code.startsWith(fence) && !code.replaceAll(fence[0], '')) {
       this.closeFence(
@@ -241,8 +275,12 @@ class CodeLineReader {
    * Read the blockquote that starts at the given line.
    * @param {number} start Index of the line.
    * @param {number} firstLength Length of what comes before the content on that line.
+   * @param {object} note What starts on that line, so the quote is in it, although not for every
+   * renderer.
+   * @param {boolean} note.hasNote Whether a definition or a footnote does.
+   * @param {boolean} note.hasLabel Whether a footnote does.
    */
-  readQuote(start, firstLength) {
+  readQuote(start, firstLength, { hasNote, hasLabel }) {
     const column = this.containers.at(-1)?.column ?? 0;
     const prefixLengths = [firstLength];
 
@@ -273,7 +311,11 @@ class CodeLineReader {
     });
 
     const isUnclear =
-      this.isInParagraph || this.isInLazyCode || this.isListEndUnclear || this.elements.isOpen();
+      hasNote ||
+      this.isInParagraph ||
+      this.isInLazyCode ||
+      this.isListEndUnclear ||
+      this.elements.isOpen();
 
     const isNested = !!this.containers.length || !!this.quoteDepth;
 
@@ -299,20 +341,23 @@ class CodeLineReader {
       const isOutermost = !this.quoteDepth && this.lines[start + index].startsWith('>');
 
       this.codeLines[start + index] =
-        codeLine.isCode && !this.isInNoteText
+        codeLine.isCode && (hasNote || !this.isInNoteText)
           ? {
               isCode: true,
               isCertain: codeLine.isCertain && !isUnclear && !isNested && !space.includes('\t'),
               isNested:
                 (codeLine.isCertain || codeLine.isNested) && !isUnclear && !space.includes('\t'),
               isPartial: codeLine.isPartial || space.includes('\t'),
+              isInDefinition: hasNote && !hasLabel,
               // The editor only takes a marker with a space for a quote, and has any other as text
               quoteLength:
                 length +
                 (space && (isOutermost || codeLine.quoteLength !== undefined) ? 1 : 0) +
                 (codeLine.quoteLength ?? 0),
             }
-          : NO_CODE;
+          : codeLine.isCode
+            ? CODE_IN_NOTE
+            : NO_CODE;
       this.paragraphLines[start + index] = quote?.paragraphLines[index] ?? true;
     });
 
@@ -325,13 +370,18 @@ class CodeLineReader {
    * Read the markers of the containers at the start of a line.
    * @param {string} text Line without the indentation.
    * @param {number} indent Column the text starts at.
-   * @returns {{ rest: string, isCode: boolean }} Text after the markers, and whether it’s code.
+   * @returns {MarkerResult} Text after the markers, and what’s known about it.
    */
   readMarkers(text, indent) {
     const isBreak = createBreakCheck(text);
     let index = 0;
+    // Column in the line, which a tab depends on
     let column = indent;
+    // Difference between that and the column in the footnote on the line, if any
+    let offset = 0;
     let isCode = false;
+    let hasNote = false;
+    let hasLabel = false;
 
     while (!isCode && !isBreak(index)) {
       const [marker] = matchAt(CONTAINER_REGEX, text, index) ?? [];
@@ -354,22 +404,34 @@ class CodeLineReader {
       index += marker.length + padding.length;
 
       const isEmpty = index === text.length;
+      const isLabel = marker.startsWith('[');
 
-      column = getItemColumn(markerEnd, contentColumn, isEmpty);
+      // All the whitespace after a label is before the content, unlike after any other marker
+      column = isLabel ? contentColumn : getItemColumn(markerEnd, contentColumn, isEmpty);
       // Any whitespace that isn’t before the content is a part of it
       isCode = !isEmpty && column !== contentColumn;
 
+      const parent = this.containers.at(-1);
+      const isAfterLabel = hasLabel || !!parent?.isAfterLabel;
+
+      if (isLabel) {
+        hasLabel = true;
+        // What’s after the label, like a list item, starts at that column as well
+        offset = (parent?.column ?? 0) + FOOTNOTE_COLUMN - column;
+      }
+
       this.containers.push({
-        column: marker.startsWith('[')
-          ? (this.containers.at(-1)?.column ?? 0) + FOOTNOTE_COLUMN
-          : column,
+        column: column + offset,
         isNumbered: /^\d/.test(marker),
         isEmpty,
-        isUnclear: isEmpty || isCode,
+        isUnclear: isEmpty || isCode || isAfterLabel,
+        isAfterLabel,
       });
       this.htmlBlock = createHtmlBlockReader();
-      this.isInNoteText ||= NOTE_MARKER_REGEX.test(marker);
+      hasNote ||= NOTE_MARKER_REGEX.test(marker);
     }
+
+    this.isInNoteText ||= hasNote;
 
     const rest = text.slice(index);
 
@@ -378,7 +440,7 @@ class CodeLineReader {
       /** @type {Container} */ (this.containers.at(-1)).isUnclear = true;
     }
 
-    return { rest, isCode };
+    return { rest, isCode, hasNote, hasLabel };
   }
 
   /**
@@ -454,7 +516,7 @@ class CodeLineReader {
         !container?.isUnclear &&
         (container ? /^ {4}/ : KRAMDOWN_INDENT_REGEX).test(line));
 
-    this.codeLines[index] = this.isInNoteText ? NO_CODE : { isCode: true, isCertain };
+    this.codeLines[index] = { isCode: true, isCertain: isCertain && !this.isInNoteText };
     this.isInLazyCode ||= isCertain && !container;
     this.isAfterBlankLine = false;
     this.isInCode = true;
@@ -490,6 +552,10 @@ class CodeLineReader {
       this.isListEndUnclear ||= MARKER_REGEX.test(text);
       this.elements.read(text);
 
+      if (FENCE_REGEX.test(text)) {
+        this.codeLines[index] = { ...NO_CODE, isParagraphFence: true };
+      }
+
       return;
     }
 
@@ -500,6 +566,8 @@ class CodeLineReader {
     const isInHtml = this.htmlBlock.isOpen();
     let rest = text;
     let isCode = false;
+    let hasNote = false;
+    let hasLabel = false;
 
     // Kramdown reads a list in HTML, but not in a paragraph unless that’s in an item
     this.isListEndUnclear ||=
@@ -512,7 +580,7 @@ class CodeLineReader {
       !(this.isInParagraph && !this.isInQuoteParagraph && PARAGRAPH_MARKER_REGEX.test(text)) &&
       !(isLazy && NOTE_MARKER_REGEX.test(text))
     ) {
-      ({ rest, isCode } = this.readMarkers(text, indent));
+      ({ rest, isCode, hasNote, hasLabel } = this.readMarkers(text, indent));
     }
 
     const hasMarker = rest !== text;
@@ -527,7 +595,7 @@ class CodeLineReader {
 
     if (isCode) {
       this.codeLines[index] = this.isInNoteText
-        ? NO_CODE
+        ? CODE_IN_NOTE
         : { isCode: true, isCertain: false, isPartial: true };
       this.isInCode = true;
       this.isCodeUnclear = true;
@@ -536,12 +604,18 @@ class CodeLineReader {
     }
 
     if (!isInHtml && rest.startsWith('>')) {
-      this.readQuote(index, line.length - rest.length + 1);
+      this.readQuote(index, line.length - rest.length + 1, { hasNote, hasLabel });
 
       return;
     }
 
-    this.readContent(rest, index, { offset, hasMarker, isLazy });
+    this.readContent(rest, index, {
+      offset,
+      hasMarker,
+      hasNote,
+      hasLabel,
+      isLazy,
+    });
   }
 
   /**
@@ -551,10 +625,12 @@ class CodeLineReader {
    * @param {object} context Where the text is.
    * @param {number} context.offset Column of the line in its container.
    * @param {boolean} context.hasMarker Whether a container starts on the line.
+   * @param {boolean} context.hasNote Whether a definition or a footnote does.
+   * @param {boolean} context.hasLabel Whether a footnote does.
    * @param {boolean} context.isLazy Whether the line goes on in the paragraph of an item it’s not
    * in.
    */
-  readContent(rest, index, { offset, hasMarker, isLazy }) {
+  readContent(rest, index, { offset, hasMarker, hasNote, hasLabel, isLazy }) {
     const isInHtmlBlock = this.htmlBlock.isInBlock(`${' '.repeat(Math.min(offset, 4))}${rest}`);
 
     this.elements.read(rest);
@@ -562,14 +638,23 @@ class CodeLineReader {
     const [fence] = (!isInHtmlBlock && rest.match(FENCE_REGEX)) || [];
 
     if (fence) {
+      if (hasNote) {
+        this.codeLines[index] = { ...NO_CODE, isOpening: true };
+      }
+
       this.openFence = {
         fence,
         index,
+        isInDefinition: hasNote && !hasLabel,
         isUnclear:
           this.isInParagraph ||
+          this.isInNoteText ||
           !!this.containers.at(-1)?.isUnclear ||
           !KRAMDOWN_FENCE_REGEX.test(rest),
-        codeLines: (hasMarker || !this.hasCodeBlocks) && !this.isInNoteText ? [] : undefined,
+        // The closing fence of a block on the line of a definition or a footnote would otherwise be
+        // read as an opening one, along with everything after it
+        codeLines:
+          hasNote || ((hasMarker || !this.hasCodeBlocks) && !this.isInNoteText) ? [] : undefined,
       };
     }
 
@@ -614,7 +699,8 @@ class CodeLineReader {
     // After a blank line, a code block needs its indentation
     this.isInLazyCode &&= !this.isAfterBlankLine || KRAMDOWN_INDENT_REGEX.test(line);
 
-    if (offset > 3 && !this.isInParagraph && !this.htmlBlock.isOpen()) {
+    // An HTML block ends with the item it’s in as well
+    if (offset > 3 && !this.isInParagraph && !(isInnermost && this.htmlBlock.isOpen())) {
       this.readIndentedLine(line, index, container);
     } else {
       this.readText(line, index, { indent, container });

@@ -15,10 +15,10 @@ import {
 } from 'lexical';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { findActiveContent } from '#lib/test-utils/active-content.js';
+import { listNewActiveContent } from '#lib/test-utils/active-content.js';
 import { disableCodeHighlighter } from '#lib/test-utils/editor.js';
 import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
-import { createRandom, pick as pickItem } from '../syntaxes/mdx/test-utils.js';
+import { createRandom, pick as pickItem } from '#lib/test-utils/random-mdx.js';
 import { convertMarkdownToLexical } from './import.js';
 import { pasteMarkdown } from './paste.js';
 import { exportMarkdown } from './update.js';
@@ -29,7 +29,8 @@ import { exportMarkdown } from './update.js';
 
 /**
  * Text and code must never turn into something that runs a script, whatever is around it, and
- * however it’s edited. The saved Markdown is read by real parsers here, so there’s no need to think
+ * however it’s edited. What already runs in the document is left alone, as that’s how it was
+ * written. The saved Markdown is read by real parsers here, so there’s no need to think
  * of each way it could happen. The content is the same on every run. To look for more bugs after
  * changing the conversion, try other seeds and a higher count, e.g. `CONTENT_TEST_SEED=2
  * CONTENT_TEST_COUNT=5000 pnpm vitest run --project unit random-content`. Add a test for the cause
@@ -217,17 +218,27 @@ const createSource = () => {
 };
 
 /**
- * Put random blocks together.
+ * Put random blocks together. Each script is different, so one that already runs can’t be taken for
+ * another that was only text.
  * @param {Random} random Random source.
  * @returns {string} Markdown.
  */
-const createDocument = ({ int, pick }) =>
-  Array.from({ length: 3 + int(7) }, () => {
+const createDocument = ({ int, pick }) => {
+  let count = 1;
+
+  const markdown = Array.from({ length: 3 + int(7) }, () => {
     const isSeparate = !int(3);
     const block = pick(isSeparate ? SEPARATE_BLOCKS : BLOCKS);
 
     return `${isSeparate || int(2) ? '\n' : ''}${block.replace(/^/gm, pick(INDENTS))}`;
   }).join('\n');
+
+  return markdown.replaceAll('alert(1)', () => {
+    count += 1;
+
+    return `alert(${count})`;
+  });
+};
 
 /**
  * Pick a text a user could type.
@@ -380,12 +391,11 @@ const createTypedBlocks = (random) => {
 };
 
 /**
- * Open a document, change it, and find the Markdown flavors in which the result could run a script.
- * A document that already could in one of them is left alone, as that’s how it was written.
+ * Open a document, change it, and find what the result runs that the document didn’t.
  * @param {string} markdown Document.
  * @param {Edit[]} edits Changes.
  * @param {string} [pastedText] Markdown to paste at the end.
- * @returns {Promise<{ flavors: string[], result: string }>} Flavors and saved Markdown.
+ * @returns {Promise<{ found: string[], result: string }>} What it runs, and saved Markdown.
  */
 const save = async (markdown, edits, pastedText) => {
   const { editor, enabledTransformers } = createEditor({ format: 'markdown' });
@@ -421,14 +431,13 @@ const save = async (markdown, edits, pastedText) => {
 
   const result = editor.read(() => exportMarkdown(enabledTransformers));
 
-  const isActiveSource = [markdown, pastedText ?? ''].some(
-    (value) => findActiveContent(`${value}${REFERENCES}`).length,
-  );
-
   disposeEditors();
 
   return {
-    flavors: isActiveSource ? [] : findActiveContent(`${result}${REFERENCES}`),
+    found: listNewActiveContent(
+      [markdown, pastedText ?? ''].map((source) => `${source}${REFERENCES}`),
+      `${result}${REFERENCES}`,
+    ),
     result,
   };
 };
@@ -474,14 +483,14 @@ describe('Random content', () => {
         const { markdown, pastedText, edits } = /** @type {any} */ (createCase(random));
 
         // eslint-disable-next-line no-await-in-loop
-        const { flavors, result } = await save(markdown, edits, pastedText).catch((error) => ({
-          flavors: [String(error)],
+        const { found, result } = await save(markdown, edits, pastedText).catch((error) => ({
+          found: [String(error)],
           result: undefined,
         }));
 
-        if (flavors.length) {
+        if (found.length) {
           failures.push({
-            flavors,
+            found,
             markdown,
             pastedText,
             edits: edits.map((/** @type {Edit} */ [label]) => label),

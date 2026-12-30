@@ -252,10 +252,10 @@ describe('createEditorStore', () => {
     store.editor = mockEditor;
     store.initialized = true;
     store.inputValue = 'some text'; // triggers convertToLexical (line 89), which awaits the rejection
-    await new Promise((r) => {
-      setTimeout(r, 0);
+    // The parsers of the check are loaded first
+    await vi.waitFor(() => {
+      expect(store.hasConverterError).toBe(true);
     });
-    expect(store.hasConverterError).toBe(true);
     // The editor falls back to the plain text mode, and the error is shown
     expect(store.useRichText).toBe(false);
     expect(store.showConverterError).toBe(true);
@@ -472,5 +472,45 @@ describe('syncEditorProps', () => {
     expect(bound.value).toBe('Other');
     await vi.advanceTimersByTimeAsync(150);
     expect(bound.value).toBe('Other');
+  });
+});
+
+describe('leaving the source', () => {
+  it('should go back to the rich text mode with another value if there’s no plain text mode', () => {
+    const store = createEditorStore();
+
+    store.config = { ...store.config, modes: ['rich-text'] };
+    store.useRichText = false;
+    // Typed in the source
+    store.sourceValue = 'a';
+    expect(store.inputValue).toBe('a');
+    expect(store.useRichText).toBe(false);
+    // Passed on to the app and back
+    store.inputValue = 'a';
+    expect(store.useRichText).toBe(false);
+    store.inputValue = 'b';
+    expect(store.useRichText).toBe(true);
+  });
+
+  it('should stay there if there’s a plain text mode', () => {
+    const store = createEditorStore();
+
+    store.config = { ...store.config, modes: ['rich-text', 'plain-text'] };
+    store.useRichText = false;
+    store.inputValue = 'a';
+    expect(store.useRichText).toBe(false);
+  });
+
+  it('should let the user try again once the value has changed', () => {
+    const store = createEditorStore();
+
+    store.config = { ...store.config, modes: ['rich-text', 'plain-text'] };
+    store.inputValue = 'a';
+    store.hasConverterError = true;
+    store.sourceValue = 'a';
+    expect(store.hasConverterError).toBe(true);
+    store.sourceValue = 'b';
+    expect(store.hasConverterError).toBe(false);
+    expect(store.useRichText).toBe(false);
   });
 });

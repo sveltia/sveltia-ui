@@ -190,6 +190,14 @@ text_editor:
   exit_fullscreen: Exit Fullscreen
   # Error message when rich text conversion fails
   converter_error: Unable to enable rich text mode. Please use the plain text editor instead.
+  # Message when a change is held back in rich text mode, as it would add code that can run
+  held_change: This change can’t be saved yet because it would add code that can run on your site. Check the source to fix it.
+  # Same as above, when the code comes from text the user has pasted
+  held_paste: The text you pasted has code that can run on your site. Keep it only if you trust where it came from.
+  # Same as above, while the source is shown
+  held_source: This text has new code that can run on your site. Remove it, or keep it if you added it on purpose.
+  # Button to save the code anyway
+  keep_code: Keep Code
   # Language selector aria-label
   language: Language
   # Plain text mode option in language selector

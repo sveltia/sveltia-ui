@@ -87,7 +87,14 @@
     "@shikijs/themes": "4.8.2",
     "@sveltia/i18n": "^1.7.0",
     "@sveltia/utils": "^0.14.0",
-    "lexical": "^0.54.0"
+    "lexical": "^0.54.0",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-gfm": "^3.1.0",
+    "mdast-util-mdx-expression": "^2.0.1",
+    "mdast-util-mdx-jsx": "^3.2.2",
+    "micromark-extension-gfm": "^3.0.0",
+    "micromark-extension-mdx-expression": "^3.0.1",
+    "micromark-extension-mdx-jsx": "^3.0.2"
   },
   "devDependencies": {
     "@fontsource-variable/material-symbols-outlined": "5.3.13",

@@ -29,7 +29,9 @@ import {
   INDENTED_RAW_SYNTAX,
   NESTED_RAW_SYNTAX,
   RAW_CODE_SPAN,
+  RAW_ADDRESS,
   RAW_HTML,
+  RAW_NOTE_FENCE,
   RAW_SYNTAX,
   UNREAD_MARKERS,
 } from './conversion/transformers/raw-syntax.js';
@@ -83,6 +85,8 @@ import { registerPasteAsMarkdown } from './conversion/paste.js';
  * @typedef {object} InitEditorOptions
  * @property {(detail: ExportDetail) => void} [onExport] Function to call with the Markdown or HTML
  * value and the selection state, a moment after the editor content or selection has changed.
+ * @property {(value: string) => void} [onPaste] Function to call with the text the user pastes as
+ * Markdown.
  */
 
 /**
@@ -207,7 +211,7 @@ const getEnabledTransformers = ({
     ...mathTransformers,
     // Raw HTML comes before the editor’s own syntax, so a line of an HTML block that starts like a
     // link, for example, is still raw HTML. Only an editor component takes precedence
-    ...(isCodeEditor ? [] : [RAW_HTML, UNREAD_MARKERS]),
+    ...(isCodeEditor ? [] : [RAW_NOTE_FENCE, RAW_ADDRESS, RAW_HTML, UNREAD_MARKERS]),
     ...liquidTransformers,
     ...(isCodeEditor || enabledButtons.includes('code') ? [] : [RAW_CODE_SPAN]),
     // Before the lists, as a rule like `* * *` starts like an item
@@ -243,7 +247,7 @@ const getEnabledTransformers = ({
  * @param {LexicalEditor} editor Editor instance.
  * @param {EditorSetup} setup Editor setup.
  * @param {Transformer[]} enabledTransformers Enabled Markdown transformers.
- * @param {(detail: ExportDetail) => void} onExport Function to call with the exported value.
+ * @param {Required<InitEditorOptions>} options Options.
  * @returns {{ flush: () => void, unregister: () => void }} Function to export the value right
  * away, and function to unregister them all.
  */
@@ -263,7 +267,7 @@ const registerEditorListeners = (
     hasLink,
   },
   enabledTransformers,
-  onExport,
+  { onExport, onPaste },
 ) => {
   // The order matters, as listeners with the same priority are called in the registration order
   const unregisterFeatures = mergeUnregisters(
@@ -320,7 +324,7 @@ const registerEditorListeners = (
 
   const unregisterInput = mergeUnregisters(
     registerTabIndentation(editor),
-    isCodeEditor ? undefined : registerPasteAsMarkdown(editor, enabledTransformers),
+    isCodeEditor ? undefined : registerPasteAsMarkdown(editor, enabledTransformers, onPaste),
   );
 
   return {
@@ -335,7 +339,7 @@ const registerEditorListeners = (
  * @param {InitEditorOptions} [options] Options.
  * @returns {InitEditorResult} Editor instance and cleanup.
  */
-export const initEditor = (config, { onExport = () => {} } = {}) => {
+export const initEditor = (config, { onExport = () => {}, onPaste = () => {} } = {}) => {
   const setup = getEditorSetup(normalizeConfig(config));
   const enabledTransformers = getEnabledTransformers(setup);
   const editor = buildEditorFromExtensions(createEditorExtension(setup));
@@ -348,12 +352,10 @@ export const initEditor = (config, { onExport = () => {} } = {}) => {
     editorSyntaxes.set(editor, setup.syntax);
   }
 
-  const { flush, unregister } = registerEditorListeners(
-    editor,
-    setup,
-    enabledTransformers,
+  const { flush, unregister } = registerEditorListeners(editor, setup, enabledTransformers, {
     onExport,
-  );
+    onPaste,
+  });
 
   return {
     editor,

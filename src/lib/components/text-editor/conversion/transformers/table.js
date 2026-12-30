@@ -36,7 +36,7 @@ import { WHITESPACE_INLINE_CODE } from './inline-code.js';
 import { LINK } from './link.js';
 import { IMAGE_IN_LINK, LINK_WITH_IMAGE } from './linked-image.js';
 import { RAW_LIQUID_CODE } from './liquid-link.js';
-import { RAW_HTML, RAW_SYNTAX, UNREAD_MARKERS } from './raw-syntax.js';
+import { RAW_ADDRESS, RAW_HTML, RAW_SYNTAX, UNREAD_MARKERS } from './raw-syntax.js';
 import { hideLiquidPipes } from './table-pipes.js';
 import {
   createLineBreakTransformer,
@@ -411,6 +411,7 @@ export const createTableTransformer = (cellTransformers = [], importTransformers
     ...editorTransformers,
     ...importTransformers.map(keepLineBreakSource),
     ...inlineTransformers,
+    RAW_ADDRESS,
     RAW_HTML,
     UNREAD_MARKERS,
     RAW_SYNTAX,

@@ -2,6 +2,8 @@
  * Measuring whitespace, and where the content of a list item or a footnote starts.
  */
 
+import { PARAGRAPH_LINE_PLACEHOLDER } from '../placeholder-chars.js';
+
 /**
  * Number of columns Lexical indents each level of a list by.
  */
@@ -25,11 +27,16 @@ export const getColumn = (lineStart, startColumn = 0) =>
   );
 
 /**
- * Get the column the text of a line starts at.
+ * Get the column the text of a line starts at. The placeholder of a line in a paragraph doesn’t
+ * count.
  * @param {string} line Line.
  * @returns {number} Column, which is that of the end if the line is blank.
  */
-export const getIndent = (line) => getColumn(line.slice(0, line.search(/[^ \t]|$/)));
+export const getIndent = (line) => {
+  const text = line.startsWith(PARAGRAPH_LINE_PLACEHOLDER) ? line.slice(1) : line;
+
+  return getColumn(text.slice(0, text.search(/[^ \t]|$/)));
+};
 
 /**
  * Get the column the content of a list item starts at. More than four columns of whitespace after

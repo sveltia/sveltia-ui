@@ -149,6 +149,20 @@ export const MARKER_END = String.raw`(?=[ \t]|$)`;
  * @see https://spec.commonmark.org/0.31.2/#fenced-code-blocks
  */
 export const CODE_FENCE = '(?:`{3,}|~{3,})';
+/**
+ * Regular expression source to match a code fence that can open a block: one of backticks can’t be
+ * followed by a backtick on the same line. It only works on a single line.
+ * @see https://spec.commonmark.org/0.31.2/#fenced-code-blocks
+ */
+export const OPENING_FENCE = '(?:`{3,}(?=[^`]*$)|~{3,})';
+
+/**
+ * Get the number of blockquote markers in what comes before the content of a line, which is the
+ * nesting level of the blockquote.
+ * @param {string} markers Start of a line, with nothing but markers and whitespace.
+ * @returns {number} Level, or `0` if the line isn’t in a blockquote.
+ */
+export const getBlockquoteLevel = (markers) => markers.split('>').length - 1;
 
 /**
  * Placeholders of whitespace within an HTML tag: a tab and a line break; see
@@ -253,6 +267,42 @@ export const AUTOLINK_REGEX = new RegExp(
 export const DEFINITION_LABEL = String.raw`\[(?:[^\\[\]]|\\.)+\]:`;
 
 /**
+ * Regular expression source to match the label a footnote starts with, like `[^1]:`, which can have
+ * an escaped bracket. Any whitespace other than spaces and tabs, like a no-break space, is a part
+ * of the label.
+ * @see https://github.github.com/gfm/
+ */
+export const FOOTNOTE_LABEL = String.raw`\[\^(?:[^ \t\r\n\\[\]]|\\[^ \t\r\n])+\]:`;
+/**
+ * Regular expression source to match the label of a footnote for any renderer. Some, like
+ * Python-Markdown, allow whitespace or an opening bracket in it, unlike {@link FOOTNOTE_LABEL}. Use
+ * it to keep what’s in the footnote there, rather than to tell if there is one.
+ */
+export const LOOSE_FOOTNOTE_LABEL = String.raw`\[\^(?:[^\\\]\n]|\\.)+\]:`;
+/**
+ * Regular expression source to match the name of a footnote in a reference, like `^1` in `[^1]`,
+ * which can have an escaped bracket.
+ */
+export const FOOTNOTE_NAME = String.raw`\^(?:[^\s\\[\]]|\\\S)+`;
+/**
+ * Regular expression source to match a footnote reference, like `[^1]`. That includes text that
+ * only looks like one, as its last bracket is escaped, so it’s kept as written.
+ */
+export const FOOTNOTE_REFERENCE = String.raw`\[(?:${FOOTNOTE_NAME}|\^[^\s[\]]+)\]`;
+/**
+ * Regular expression to match the opening fence of a code block on the line of the label of a
+ * footnote, capturing the markers of any list item and blockquote it’s in, if any, and the
+ * fence. A tab can have been replaced with a placeholder.
+ */
+export const FOOTNOTE_FENCE_REGEX = new RegExp(
+  [
+    `^ {0,3}${FOOTNOTE_LABEL}[ \\t${CODE_TAB_PLACEHOLDER}]*`,
+    `((?:${LIST_MARKER}[ \\t${CODE_TAB_PLACEHOLDER}]+|>[ \\t${CODE_TAB_PLACEHOLDER}]*)*)`,
+    `(${OPENING_FENCE})`,
+  ].join(''),
+);
+
+/**
  * Regular expression source to match the destination of a link reference definition, which is
  * either in angle brackets, on a single line, or has no whitespace.
  * @see https://spec.commonmark.org/0.31.2/#link-destination
@@ -264,9 +314,7 @@ export const DEFINITION_DESTINATION = String.raw`(?:<[^<>\n]*>|[^\s<]\S*)`;
  * aren’t supported, but they’re read by GitHub and many other renderers.
  * @see https://github.github.com/gfm/
  */
-export const FOOTNOTE_REFERENCE_REGEX = new RegExp(
-  String.raw`${UNESCAPED_LOOKBEHIND}\[\^[^\s[\]]+\]`,
-);
+export const FOOTNOTE_REFERENCE_REGEX = new RegExp(`${UNESCAPED_LOOKBEHIND}${FOOTNOTE_REFERENCE}`);
 /**
  * Regular expression to match a named character reference, like `&copy;`, which isn’t escaped.
  * Lexical imports it as text, the same as the escaped `\&copy;`, which is exported escaped; see

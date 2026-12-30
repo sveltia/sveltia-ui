@@ -142,6 +142,7 @@
   class={['sui code-editor', { flex, wrap }]}
   {hidden}
   style:--sui-text-editor-toolbar-height="{editorStore.toolbarHeight}px"
+  style:--sui-text-editor-message-height="{editorStore.messageHeight}px"
 >
   <ToolbarWrapper {disabled} ariaLabel={_('_sui.text_editor.code_editor')}>
     {#if showLanguageSwitcher}

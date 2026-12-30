@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { expectLinearTime } from '#lib/test-utils/complexity.js';
 import { liquidLinksSyntax, liquidSyntax } from '#lib/test-utils/liquid-syntax.js';
 import { mdxSyntax } from '#lib/components/text-editor/syntaxes/mdx/index.js';
-import { isValidMdx } from '#lib/components/text-editor/syntaxes/mdx/test-utils.js';
+import { isValidMdx } from '#lib/test-utils/random-mdx.js';
 import { findSyntaxIssue } from './issues.js';
 
 /**

@@ -4,6 +4,7 @@
 
 import { $convertToMarkdownString as convertToMarkdownString } from '@lexical/markdown';
 import { sleep } from '@sveltia/utils/misc';
+import { $getEditor as getEditor } from 'lexical';
 import { DISABLED_MARKDOWN_TAGS } from '../constants.js';
 import { exportHtml } from './html/index.js';
 import { trimBlankBlockquoteLines } from './markdown/index.js';
@@ -29,6 +30,27 @@ import { mergeUnregisters } from '../utils.js';
  * @property {string} value Markdown or HTML value.
  * @property {TextEditorSelectionState} selection Selection state.
  */
+
+/**
+ * Editors whose Markdown has a byte order mark at the start.
+ * @type {WeakSet<LexicalEditor>}
+ */
+const markedEditors = new WeakSet();
+
+/**
+ * Remember whether the Markdown imported to an editor has a byte order mark at the start, which
+ * isn’t in the content. It’s exported again, as some parsers have it as text, which can keep the
+ * first line from being anything else.
+ * @param {LexicalEditor} editor Editor instance.
+ * @param {boolean} hasMark Whether there’s a mark.
+ */
+export const rememberByteOrderMark = (editor, hasMark) => {
+  if (hasMark) {
+    markedEditors.add(editor);
+  } else {
+    markedEditors.delete(editor);
+  }
+};
 
 /**
  * Convert the editor content to Markdown, with marks in the code to be escaped with
@@ -66,8 +88,8 @@ const hasHtmlBlocks = (enabledTransformers) =>
  * @param {ElementNode} [node] Node whose children are converted. Default: the root node.
  * @returns {string} Markdown value.
  */
-export const exportMarkdown = (enabledTransformers, node) =>
-  trimBlankBlockquoteLines(
+export const exportMarkdown = (enabledTransformers, node) => {
+  const markdown = trimBlankBlockquoteLines(
     escapeAttributeLists(
       escapeCodeInHtml(
         attachAttributeLists(exportMarkedMarkdown(enabledTransformers, node)),
@@ -78,6 +100,9 @@ export const exportMarkdown = (enabledTransformers, node) =>
       // may be added just by clicking below a block decorator; see `$moveCaretIntoBlock()`
       .replace(/\n+$/, ''),
   );
+
+  return !node && markdown && markedEditors.has(getEditor()) ? `\uFEFF${markdown}` : markdown;
+};
 
 /**
  * Remember the code that is already in raw HTML in the Markdown just imported; see

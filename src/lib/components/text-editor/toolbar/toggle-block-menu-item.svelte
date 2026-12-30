@@ -14,7 +14,7 @@
   import Icon from '../../icon/icon.svelte';
   import MenuItemCheckbox from '../../menu/menu-item-checkbox.svelte';
   import { AVAILABLE_BUTTONS, LIST_TYPES } from '../constants.js';
-  import { setBlockType } from '../editing/raw-markdown.js';
+  import { setBlockType } from '../editing/raw-markdown/block-type.js';
   import { editRawText } from '../editing/raw-text-area.js';
   import { runEditorAction } from './actions.js';
 

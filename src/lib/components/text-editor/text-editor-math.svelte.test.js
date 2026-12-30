@@ -76,6 +76,7 @@ describe('TextEditor math', () => {
     const props = $state({
       math: true,
       value: 'a',
+      heldValue: undefined,
       ariaLabel: 'Body',
       syntax: {
         name: 'dollar',
@@ -96,13 +97,18 @@ describe('TextEditor math', () => {
       },
     });
 
-    await render(TextEditor, props);
+    const screen = await render(TextEditor, props);
+
     await page.getByRole('textbox', { name: 'Body' }).click();
     // eslint-disable-next-line no-template-curly-in-string -- the typed text
     await userEvent.keyboard('{End} ${{a}-$ b');
 
+    // The syntax has no way to escape the tag, so it’s for the user to decide
     // eslint-disable-next-line no-template-curly-in-string -- the typed text
-    await expect.poll(() => props.value).toBe('a ${a}-$ b');
+    await expect.poll(() => props.heldValue).toBe('a ${a}-$ b');
+    expect(props.value).toBe('a');
+    // eslint-disable-next-line no-template-curly-in-string -- the typed text
+    expect(screen.container.querySelector('textarea')?.value).toBe('a ${a}-$ b');
     expect(getSources()).toEqual([]);
   });
 

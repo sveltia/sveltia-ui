@@ -24,7 +24,7 @@
   import { focusEditor } from '../editing/caret.js';
   import { isLinkableURL, isUsableLinkURL } from '../editing/link.js';
   import { $restoreLastSelection as restoreLastSelection } from '../editing/selection.js';
-  import { insertLink } from '../editing/raw-markdown.js';
+  import { insertLink } from '../editing/raw-markdown/insertion.js';
   import {
     editRawText,
     getRawTextState,

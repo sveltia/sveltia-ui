@@ -3,7 +3,9 @@
  */
 
 import { createHtmlBlockReader } from './block-structure.js';
+import { getCodeBlocks } from './code-blocks.js';
 import { getColumn, getIndent } from './columns.js';
+import { getBlockquoteLevel } from './syntax.js';
 
 /**
  * Regular expression to match the markers of quotes and list items at the start of a line, and
@@ -19,6 +21,13 @@ const CONTAINER_MARKERS_REGEX = /^(?:[ \t]*(?:>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \
  * and whether that’s certain, or only possible because of its indentation.
  */
 export const findHtmlLines = (lines) => {
+  // Lines after a fenced code block, which leaves no paragraph open, so any tag can start a block
+  const linesAfterCode = new Set(
+    getCodeBlocks(lines)
+      .filter(({ fence, closed }) => fence && closed)
+      .map(({ end }) => end + 1),
+  );
+
   let reader = createHtmlBlockReader();
   /**
    * Where the current HTML block is: the number of quotes, and the column of the content of
@@ -34,9 +43,9 @@ export const findHtmlLines = (lines) => {
   // Whether the lines since the start of the HTML block are certainly in it
   let isCertain = true;
 
-  return lines.map((line) => {
+  return lines.map((line, index) => {
     const [markers] = /** @type {RegExpMatchArray} */ (line.match(CONTAINER_MARKERS_REGEX));
-    const depth = markers.split('>').length - 1;
+    const depth = getBlockquoteLevel(markers);
     const isListItem = /[^\s>]/.test(markers);
 
     // A line without indentation after a blank line is out of the list
@@ -71,7 +80,7 @@ export const findHtmlLines = (lines) => {
     }
 
     // A paragraph doesn’t go on in a new list item
-    if (container || isListItem) {
+    if (container || isListItem || linesAfterCode.has(index)) {
       reader = createHtmlBlockReader();
     }
 
@@ -90,4 +99,16 @@ export const findHtmlLines = (lines) => {
 
     return { isInBlock, isCertain };
   });
+};
+
+/**
+ * Check if a list item ends within an HTML block, so what’s nested in the item right below it would
+ * be raw HTML without a blank line in between.
+ * @param {string[]} lines Lines of the item, starting with the marker.
+ * @returns {boolean} Result.
+ */
+export const endsInHtmlBlock = (lines) => {
+  const [marker] = /** @type {RegExpMatchArray} */ (lines[0].match(CONTAINER_MARKERS_REGEX));
+
+  return !!findHtmlLines([...lines, `${' '.repeat(marker.length)}a`]).at(-1)?.isInBlock;
 };

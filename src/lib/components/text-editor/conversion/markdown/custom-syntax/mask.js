@@ -12,7 +12,9 @@ import { getLineIndents, LIST_ITEM_REGEX } from '../line-indents.js';
 import { SETEXT_UNDERLINE_REGEX, TABLE_ROW_REGEX } from '../block-structure.js';
 import { joinSourceLines } from './source.js';
 import {
+  findFootnoteCodeBlocks,
   findSyntaxTokens,
+  hideFootnoteCode,
   findQuotedCodeBlocks,
   createLinePrefixReader,
   getLineStarts,
@@ -124,17 +126,20 @@ export const decodeSyntax = (letters) =>
   );
 
 /**
- * Add the content of list items and quotes that the editor can’t have there, and would move
- * out or read as text, to the syntax to be hidden: a fenced code block, and a JSX element in a
- * list item that has a list or an underlined heading. Moving either could split the element it’s
- * in, or is, which is an error in MDX and other syntaxes.
+ * Add the content of list items and quotes that the editor can’t have there, and would move out or
+ * read as text, to the syntax to be hidden: a fenced code block, also in a footnote, and a JSX
+ * element in a list item that has a list or an underlined heading. Moving either could split the
+ * element it’s in, or is, which is an error in MDX and other syntaxes.
  * @param {string} markdown Markdown.
  * @param {TextEditorSyntaxToken[]} tokens Syntax in the Markdown.
  * @returns {{ start: number, end: number }[]} Ranges to be hidden, in the order they appear.
  */
 const addContainerContent = (markdown, tokens) => {
-  const lines = splitLines(markdown);
-  const lineStarts = getLineStarts(lines);
+  const sourceLines = splitLines(markdown);
+  const lineStarts = getLineStarts(sourceLines);
+  const footnoteCodeBlocks = findFootnoteCodeBlocks(sourceLines);
+  // Anything in those is hidden along with them
+  const lines = hideFootnoteCode(sourceLines, footnoteCodeBlocks);
   const listLines = getLineIndents(lines).map(({ listColumn }) => listColumn !== Infinity);
   const codeBlocks = getCodeBlocks(lines);
 
@@ -143,7 +148,7 @@ const addContainerContent = (markdown, tokens) => {
     ...findQuotedCodeBlocks(lines),
   ];
 
-  if (!containerCodeBlocks.length && !listLines.includes(true)) {
+  if (!containerCodeBlocks.length && !footnoteCodeBlocks.length && !listLines.includes(true)) {
     return tokens;
   }
 
@@ -157,11 +162,17 @@ const addContainerContent = (markdown, tokens) => {
   /** @type {(TextEditorSyntaxToken | { start: number, end: number, kind?: undefined })[]} */
   const ranges = [
     ...tokens,
-    ...containerCodeBlocks
-      .map(({ start, end }) => ({
+    ...[
+      ...containerCodeBlocks.map(({ start, end }) => ({
         start: lineStarts[start] + lines[start].search(/`{3}|~{3}/),
         end: lineStarts[end] + lines[end].length,
-      }))
+      })),
+      // Along with the label of the footnote, which the opening fence has to stay next to
+      ...footnoteCodeBlocks.map(({ start, end }) => ({
+        start: lineStarts[start] + sourceLines[start].search(/\S/),
+        end: lineStarts[end] + sourceLines[end].length,
+      })),
+    ]
       // What looks like a code block can be part of the syntax, e.g. of a template literal
       .filter(({ start, end }) => !tokens.some((token) => token.start < end && token.end > start)),
   ].sort((a, b) => a.start - b.start);

@@ -29,6 +29,7 @@ import { hasOpenDestination, hasUnsafeLink } from '../link-safety.js';
 import {
   ABBREVIATION_DEFINITION_REGEX,
   ABBREVIATION_PLACEHOLDER,
+  createHtmlBlockReader,
   findHtmlBlockLines,
   endsParagraph,
   findLinkDefinitionLines,
@@ -36,12 +37,20 @@ import {
   TABLE_ROW_REGEX,
 } from './block-structure.js';
 import { ATTRIBUTE_LIST_LINE_REGEX } from './attribute-lists.js';
-import { findCodeBlocks, mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
+import {
+  findCodeBlocks,
+  getCodeBlocks,
+  mapLinesOutsideCodeBlocks,
+  mapOutsideCodeBlocks,
+  splitLines,
+} from './code-blocks.js';
+import { findHtmlLines } from './html-lines.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
 import { MASKED_SYNTAX_REGEX, unmaskSyntax } from './custom-syntax/mask.js';
 import {
   countBackslashesBefore,
   DELIMITER_ROW,
+  FOOTNOTE_LABEL,
   INLINE_HTML_REGEX,
   LIST_MARKER,
   UNESCAPED_LOOKBEHIND,
@@ -335,6 +344,108 @@ const findRawLines = (lines) => {
 };
 
 /**
+ * Regular expression to match the start of HTML that isn’t complete, once any inline HTML is gone.
+ */
+const HTML_START_REGEX = /<[a-z!?/]/i;
+
+/**
+ * Check if a line has HTML that goes on in the next line. HTML that’s never closed is looked for
+ * first, as the regular expression would search the rest of the line for the end of each.
+ * @param {string} line Line.
+ * @returns {boolean} Result.
+ */
+const hasUnclosedHtml = (line) =>
+  [
+    ['<!--', '-->'],
+    ['<?', '?>'],
+    ['<![CDATA[', ']]>'],
+    ['<', '>'],
+  ].some(([start, end]) => line.lastIndexOf(start) > line.lastIndexOf(end)) ||
+  HTML_START_REGEX.test(line.replace(GLOBAL_INLINE_HTML_REGEX, ''));
+
+/**
+ * Regular expression to match the label of a footnote or the marker of a definition, and those of
+ * the list items in it.
+ */
+const NOTE_START_REGEX = new RegExp(
+  `^ {0,3}(?::[ \\t]|${FOOTNOTE_LABEL})[ \\t]*(?:${LIST_MARKER}[ \\t]+)*(?=<)`,
+);
+
+/**
+ * Regular expression to match the label of a footnote at the start of a line.
+ */
+const FOOTNOTE_START_REGEX = new RegExp(`^ {0,3}${FOOTNOTE_LABEL}[ \\t]*`);
+/**
+ * Regular expression to match the marker of a list item, or those of a blockquote, which aren’t in
+ * the text in the editor.
+ */
+const OUTER_MARKER_REGEX = new RegExp(`^(?:(?:[ \\t]*>)+ ?|[ \\t]*${LIST_MARKER}[ \\t]+)?`);
+
+/**
+ * Find the lines that are in an HTML block below the first line of a footnote, which are indented
+ * by four columns.
+ * @param {string[]} lines Lines.
+ * @returns {Set<number>} Indexes of the lines.
+ */
+const findFootnoteHtmlLines = (lines) => {
+  /** @type {Set<number>} */
+  const result = new Set();
+
+  lines.forEach((line, start) => {
+    if (!FOOTNOTE_START_REGEX.test(line)) {
+      return;
+    }
+
+    const content = [line.replace(FOOTNOTE_START_REGEX, '')];
+
+    for (let index = start + 1; index < lines.length; index += 1) {
+      const match = lines[index].match(/^(?: {4}| {0,3}\t|[ \t]*$)/);
+
+      if (!match) {
+        break;
+      }
+
+      content.push(lines[index].slice(match[0].length));
+    }
+
+    findHtmlLines(content).forEach(({ isInBlock, isCertain }, index) => {
+      if (index && isInBlock && isCertain) {
+        result.add(start + index);
+      }
+    });
+  });
+
+  return result;
+};
+
+/**
+ * Find the lines of the HTML blocks in a blockquote, a list item or a footnote that have HTML going
+ * on in the next line, like an unclosed comment. It would be escaped as text otherwise, so what’s
+ * in it, like a script, would be live.
+ * @param {string[]} lines Lines of a Markdown string, whose code blocks are looked at as well.
+ * @returns {boolean[]} Whether each line is one.
+ */
+const findUnclosedHtmlLines = (lines) => {
+  if (!lines.some((line) => HTML_START_REGEX.test(line))) {
+    return [];
+  }
+
+  const footnoteHtmlLines = findFootnoteHtmlLines(lines);
+
+  return findHtmlLines(lines).map(({ isInBlock, isCertain }, index) => {
+    const line = lines[index];
+    const [label] = line.match(NOTE_START_REGEX) ?? [];
+
+    return (
+      ((isInBlock && isCertain) ||
+        footnoteHtmlLines.has(index) ||
+        (!!label && createHtmlBlockReader().isInBlock(line.slice(label.length)))) &&
+      hasUnclosedHtml(line)
+    );
+  });
+};
+
+/**
  * Mark the lines of the HTML blocks in a part of a Markdown string with a placeholder at the start,
  * so they’re imported as raw HTML, without the Markdown syntax being read; see `RAW_HTML`. So are
  * the link reference definitions, which an escape or a decoded character would change, the lines
@@ -382,6 +493,39 @@ const markHtml = (part) => {
             tag.replaceAll('\t', CODE_TAB_PLACEHOLDER),
           )
         : line;
+    })
+    .join('\n');
+};
+
+/**
+ * Mark the lines of all HTML blocks; see {@link markHtml} and {@link findUnclosedHtmlLines}.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ */
+const markHtmlLines = (value) => {
+  const markedValue = mapOutsideCodeBlocks(value, markHtml);
+  const lines = splitLines(value);
+  const unclosedHtmlLines = findUnclosedHtmlLines(lines);
+
+  if (!unclosedHtmlLines.includes(true)) {
+    return markedValue;
+  }
+
+  getCodeBlocks(lines).forEach(({ start, end }) => {
+    unclosedHtmlLines.fill(false, start, end + 1);
+  });
+
+  return markedValue
+    .split('\n')
+    .map((line, index) => {
+      if (!unclosedHtmlLines[index] || line.includes(HTML_BLOCK_PLACEHOLDER)) {
+        return line;
+      }
+
+      const [marker] = /** @type {RegExpMatchArray} */ (line.match(OUTER_MARKER_REGEX));
+      const html = line.slice(marker.length).replaceAll('\t', CODE_TAB_PLACEHOLDER);
+
+      return `${marker}${HTML_BLOCK_PLACEHOLDER}${html}`;
     })
     .join('\n');
 };
@@ -618,7 +762,7 @@ export const addImportPlaceholders = (source) => {
   const value = markAttributeListLines(markParagraphLines(markTextTablePipes(source)));
 
   return mapLinesOutsideCodeBlocks(
-    /<|\]:|^ {0,3}(?:\$\$|\{::)/m.test(value) ? mapOutsideCodeBlocks(value, markHtml) : value,
+    /<|\]:|^ {0,3}(?:\$\$|\{::)/m.test(value) ? markHtmlLines(value) : value,
     (line) =>
       [
         markLineEndBackslashes,

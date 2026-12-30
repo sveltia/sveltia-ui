@@ -5,11 +5,12 @@
 import { hasUnsafeLink } from '../../conversion/link-safety.js';
 import { hasActiveAttributeList } from '../../conversion/markdown/attribute-lists.js';
 import { ATX_HEADING_REGEX, TABLE_ROW_REGEX } from '../../conversion/markdown/block-structure.js';
+import { getBlockquoteLevel, LIST_MARKER } from '../../conversion/markdown/syntax.js';
 
 /**
  * Regular expression to match what a line of Markdown starts with in a blockquote or a list item.
  */
-const CONTAINER_PREFIX_REGEX = /^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*/;
+const CONTAINER_PREFIX_REGEX = new RegExp(`^(?:[ \\t]*>)*[ \\t]*(?:${LIST_MARKER}[ \\t]+)*`);
 
 /**
  * Join the lines of an equation that goes in a heading or a table cell, which can only have one.
@@ -72,7 +73,7 @@ export const getRawContext = (value, index) => {
  * @returns {string} Equation as the app gets it.
  */
 export const unwrapSource = (source, { prefix, isTableRow }) => {
-  const depth = prefix.split('>').length - 1;
+  const depth = getBlockquoteLevel(prefix);
   const pattern = depth ? `\\n(?:[ \\t]*>){1,${depth}}[ \\t]?` : `\\n${prefix}`;
   const unquoted = prefix ? source.replace(new RegExp(pattern, 'g'), '\n') : source;
 

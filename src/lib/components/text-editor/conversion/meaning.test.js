@@ -11,6 +11,7 @@ import { expectLinearTime } from '#lib/test-utils/complexity.js';
 import { disableCodeHighlighter } from '#lib/test-utils/editor.js';
 import { createEditor, disposeEditors, markdownToHtml } from '#lib/test-utils/html-editor.js';
 import { convertMarkdownToLexical } from './import.js';
+import { findFootnoteCodeBlocks } from './markdown/custom-syntax/tokens.js';
 import { joinMultilineLinks } from './markdown/multiline-links.js';
 import { addImportPlaceholders } from './markdown/placeholders.js';
 import { UNREAD_MARKERS } from './transformers/raw-syntax.js';
@@ -28,10 +29,11 @@ afterEach(disposeEditors);
  * Import the given Markdown, change the content, and export it.
  * @param {string} markdown Markdown.
  * @param {() => void} [edit] Function to change the content.
+ * @param {'markdown' | 'mdx'} [format] Format.
  * @returns {Promise<string>} Markdown.
  */
-const convert = async (markdown, edit = () => undefined) => {
-  const { editor, enabledTransformers } = createEditor({ format: 'markdown' });
+const convert = async (markdown, edit = () => undefined, format = 'markdown') => {
+  const { editor, enabledTransformers } = createEditor({ format });
 
   await convertMarkdownToLexical(editor, markdown, enabledTransformers);
   editor.update(edit, { discrete: true });
@@ -136,6 +138,135 @@ describe('Markdown that is saved without edits', () => {
     ['italic text with a web address', '_see http://a.com/x_'],
   ])('is left alone: %s', async (_label, markdown) => {
     await expect(expectSameMeaning(markdown)).resolves.toBe(markdown);
+  });
+});
+
+describe('Code that is inert in the source', () => {
+  const tag = '<img src=x onerror=alert(1)>';
+
+  it.each([
+    ['Liquid output', `a \`\n{{ a*b ${tag} }}\``],
+    ['a Liquid tag', `\`\n{% include x.html a="*${tag}*" %}\``],
+    ['a link with Liquid code', `\`\n[${tag}]({% link a.md %})\``],
+    ['Liquid output in a list item', `- a \`\`\n  {{ "a\\b${tag}" }}\`\``],
+    ['Liquid output in a blockquote', `> \`\n> {{ a*b ${tag} }}\``],
+  ])('stays inert in a code span that can’t be imported: %s', async (_label, markdown) => {
+    expect(JSON.stringify(parse(markdown))).not.toContain('"type":"html"');
+
+    const output = await convert(markdown);
+
+    expect(output).toContain('\\<img');
+    expect(JSON.stringify(parse(output))).not.toContain('"type":"html"');
+  });
+
+  it.each([
+    ['Liquid code with a tag', '{{ "a_b<b>" }}'],
+    ['a code span with Liquid code', `\`a {{ x*${tag} }}\``],
+    ['a code block in a footnote', `[^1]:\`\`\`${tag}`],
+    ['a code block with tildes in a footnote', `[^1]: ~~~ ${tag}`],
+  ])('is written as before: %s', async (_label, markdown) => {
+    await expect(expectSameMeaning(markdown)).resolves.toBe(markdown);
+  });
+
+  it.each([
+    ['an address before an expression', 'see https://e.com/{alert(1)} ok'],
+    ['an address around an expression', 'https://e.com/{a}/b_c'],
+    ['an address without a scheme', '(www.e.com/{x})'],
+    ['a bold address', '**https://e.com/{x}**'],
+    ['a code block in a footnote', '[^1]:```{x}'],
+    [
+      'lines of code in a footnote',
+      '[^1]: ```html\n    <script>{x}</script>\n\n    a_b*\n    ```\n\nb',
+    ],
+    ['text after code in a footnote', 'a[^1]\n\n[^1]: ~~~\n    {x}\n    ~~~\n    c {d}'],
+    ['an unclosed code block in a footnote', '[^1]: ```\n    {x}\n\nb {c}'],
+  ])('is written as before in MDX: %s', async (_label, markdown) => {
+    await expect(convert(markdown, undefined, 'mdx')).resolves.toBe(markdown);
+  });
+});
+
+describe('A code block right after the label of a footnote', () => {
+  const tag = '<img src=x onerror=alert(1)>';
+
+  it.each([
+    ['with backticks', '[^1]: ```js\n    x\n    ```\n\nb'],
+    ['with tildes, before other blocks', '[^1]: ~~~\n    x\n    ~~~\n\nb\n\n# c\n\n- d'],
+    [
+      'with Markdown and blank lines',
+      '[^1]: ~~~\n    *a b_c\n\n    - d\n\n\n    # e\n    ~~~\n\nb',
+    ],
+    ['with HTML', `a[^1]\n\n[^1]: \`\`\`html\n    ${tag}\n    \`\`\`\n\nb`],
+    ['indented with tabs', '[^1]: ```\n\tx\n\t```\n\nb'],
+    ['with a shorter fence in it', '[^1]: ````\n    ```\n    x\n    ```\n    ````\n\nb'],
+    ['that isn’t closed', '[^1]: ```\n    x\n\nb\n\n```js\nc\n```\n\nd'],
+    [
+      'before more in the footnote',
+      '[^1]: ```\n    x\n    ```\n\n    y\n\n    ```\n    z\n    ```\n\nb',
+    ],
+    ['before another footnote', '[^1]: ```\n    x\n    ```\n[^2]: ~~~\n    y\n    ~~~\n\nb'],
+    ['in a list item', '- a\n\n  [^1]: ```\n      x\n      ```\n\nb'],
+    ['in a blockquote', '> [^1]: ```\n>     x\n>     ```\n\nb'],
+    ['after a list marker', '[^1]: - ```\n      x\n      ```\n\nb'],
+    ['after list markers', '[^1]: 1. - ~~~ js\n         *x\n\n         y\n         ~~~\n\nb'],
+    ['after a list marker, before another item', '[^1]: - ```\n      x\n      ```\n\n    - y\n\nb'],
+    ['after a tab', '[^1]:\t~~~ a\tb\n\tx\n\t~~~\n\nb'],
+    ['after a tab, without any code', '[^1]:\t~~~'],
+  ])('is kept apart from what’s after it: %s', async (_label, markdown) => {
+    await expect(expectSameMeaning(markdown)).resolves.toBe(markdown);
+  });
+
+  // Kramdown reads the definition, while GitHub Flavored Markdown doesn’t
+  it.each([
+    ['with tildes', 'a\n: ~~~\n  x\n  ~~~\n\nb _c_'],
+    ['with backticks', `a\n: \`\`\`html\n  ${tag}\n  \`\`\`\n\nb`],
+    ['after more spaces', 'a\n:   ~~~\n    *x\n\n    - y\n    ~~~\n\nb'],
+    ['after a tab', 'a\n:\t~~~\n\tx\n\t~~~\n\nb'],
+    ['in a list item', 'a\n: - ~~~\n    x\n    ~~~\n\nb'],
+    ['before another definition', 'a\n: ~~~\n  x\n  ~~~\n: b\n\nc'],
+  ])('is kept apart from what’s after it in a definition: %s', async (_label, markdown) => {
+    await expect(convert(markdown)).resolves.toBe(markdown);
+  });
+
+  it.each(['[^1]: - ```{x}\n      <b>{y}\n      ```\n\nb {c}', '[^1]: - ```\n      {x}\n\nb {c}'])(
+    'is kept apart from what’s after it in MDX: %j',
+    async (markdown) => {
+      await expect(convert(markdown, undefined, 'mdx')).resolves.toBe(markdown);
+    },
+  );
+
+  it('is found in linear time', () => {
+    expectLinearTime(
+      (size) => `[^1]: ${'- '.repeat(size)}a`,
+      (markdown) => findFootnoteCodeBlocks([markdown]),
+      1000,
+    );
+  });
+
+  // Not every renderer reads a footnote
+  it('escapes a tag typed in the code', async () => {
+    const output = await convert('[^1]: ~~~\n    x\n    ~~~\n\nb', () => {
+      const node = getRoot()
+        .getAllTextNodes()
+        .find((textNode) => textNode.getTextContent().includes('x'));
+
+      node?.setTextContent(`${node.getTextContent()}${tag}`);
+    });
+
+    expect(output).toBe(`[^1]: ~~~\n    x${tag.replace('<', '&#60;')}\n    ~~~\n\nb`);
+  });
+});
+
+describe('A long run of block markers', () => {
+  it.each(['>', '> ', '# ', '1. ', '+ ', '> # - '])('is a single node: %j', async (marker) => {
+    const markdown = marker.repeat(200).trimEnd();
+    let count = 0;
+
+    const output = await convert(markdown, () => {
+      count = getRoot().getAllTextNodes().length;
+    });
+
+    expect(output.trimEnd()).toBe(markdown);
+    expect(count).toBeLessThan(4);
   });
 });
 

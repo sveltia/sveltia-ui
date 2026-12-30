@@ -26,7 +26,7 @@ import {
   getTree,
   isValidMdx,
   pick,
-} from '#lib/components/text-editor/syntaxes/mdx/test-utils.js';
+} from '#lib/test-utils/random-mdx.js';
 import { mdxSyntax } from '#lib/components/text-editor/syntaxes/mdx/index.js';
 import { convertMarkdownToLexical } from '#lib/components/text-editor/conversion/import.js';
 import { findSyntaxIssue } from '#lib/components/text-editor/conversion/markdown/custom-syntax/issues.js';
@@ -35,7 +35,7 @@ import { exportMarkdown } from '#lib/components/text-editor/conversion/update.js
 
 /**
  * @import { ParagraphNode, RangeSelection, TextNode } from 'lexical';
- * @import { Random } from '#lib/components/text-editor/syntaxes/mdx/test-utils.js';
+ * @import { Random } from '#lib/test-utils/random-mdx.js';
  */
 
 /**

@@ -20,11 +20,22 @@ import { $appendBlocks } from './blocks.js';
 import { MARKDOWN_IMPORT_OPTIONS } from './import-options.js';
 import { removePlaceholders } from './imported-placeholders.js';
 import { getAllNodes } from './nodes.js';
-import { exportHtml, findUnsupportedNode, getCodeLanguage } from './html/index.js';
+import {
+  exportHtml,
+  findUnsupportedNode,
+  getCodeLanguage,
+  markInertLiquid,
+  $rememberInertLiquid,
+  tidyInertLiquid,
+} from './html/index.js';
 import {
   convertBlockSyntax,
   hideTagsInLinks,
+  joinEmptyItems,
   markIndentedCode,
+  markEscapedLiquid,
+  markEscapedReferences,
+  separateQuotes,
   toLexicalMarkdown,
 } from './markdown/index.js';
 import { findCodeBlocks, parseOpeningFence } from './markdown/code-blocks.js';
@@ -41,7 +52,7 @@ import { CODE } from './transformers/code.js';
 import { $rememberContainers } from './transformers/list-column.js';
 import { getTransformerSyntax } from './transformers/syntax-node.js';
 import { trustLinkPart, withLinkTrust } from './transformers/trusted-links.js';
-import { exportMarkdown, $rememberImportedCode } from './update.js';
+import { exportMarkdown, rememberByteOrderMark, $rememberImportedCode } from './update.js';
 
 /**
  * @import { LexicalEditor, LexicalNode } from 'lexical';
@@ -81,13 +92,17 @@ const getCodeBlockLanguages = (markdown) => {
 /**
  * Prepare Markdown for the import: convert the syntax Lexical doesn’t support to the one it does,
  * if the element is enabled, and list the programming languages used in the code blocks. Any
- * placeholder character the Markdown already has is replaced first.
+ * placeholder character the Markdown already has is replaced first. A byte order mark is left out,
+ * as Lexical would take the first line for text because of it; see `rememberByteOrderMark()`.
  * @param {string} value Markdown.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
+ * @param {object} [options] Options.
+ * @param {'text' | 'list'} [options.pasteTarget] What the Markdown is pasted into, if it
+ * doesn’t stay on its own; see `markIndentedCode()`.
  * @returns {PreparedMarkdown} Normalized Markdown and the languages.
  * @throws {Error} The Markdown has syntax that can’t be read.
  */
-export const prepareMarkdown = (value, enabledTransformers) => {
+export const prepareMarkdown = (value, enabledTransformers, { pasteTarget } = {}) => {
   // A transformer is found by its regular expression, because the transformers can come wrapped
   // in a `$state` proxy, which leaves a regular expression as is but not the transformer object
   // itself
@@ -101,11 +116,12 @@ export const prepareMarkdown = (value, enabledTransformers) => {
 
   const syntax = getTransformerSyntax(enabledTransformers);
   const { startCharacters = '', hasHtml = true } = /** @type {BuiltinSyntax} */ (syntax ?? {});
-  const neutralValue = neutralizePlaceholders(value);
+  const neutralValue = joinEmptyItems(neutralizePlaceholders(value.replace(/^\uFEFF/, '')));
 
   // Like HTML blocks, MDX has no indented code blocks
   const markedValue = hasHtml
     ? markIndentedCode(neutralValue, {
+        pasteTarget,
         /**
          * Check if a line has the syntax of the editor.
          * @param {string} line Line.
@@ -123,9 +139,15 @@ export const prepareMarkdown = (value, enabledTransformers) => {
       })
     : neutralValue;
 
-  const safeValue = hideTagsInLinks(markedValue, syntax);
+  const safeValue = hideTagsInLinks(hasHtml ? separateQuotes(markedValue) : markedValue, syntax);
   // The syntax is hidden from all the other steps
-  const source = syntax ? maskSyntax(safeValue, syntax) : safeValue;
+  const maskedValue = syntax ? maskSyntax(safeValue, syntax) : safeValue;
+
+  // A syntax that starts with a brace has escapes of its own
+  const source = markEscapedReferences(
+    startCharacters.includes('{') ? maskedValue : markEscapedLiquid(maskedValue),
+  );
+
   const markdown = convertBlockSyntax(source, { hasCodeBlocks, hasHeadings });
 
   return {
@@ -291,6 +313,7 @@ export const convertMarkdownToLexical = async (editor, source, enabledTransforme
      * Import the Markdown.
      */
     $import: () => {
+      rememberByteOrderMark(editor, value.startsWith('\uFEFF'));
       $importMarkdown(prepared, enabledTransformers, { toRoot: true });
       $rememberContainers(getRoot().getChildren());
       $rememberImportedCode(value, enabledTransformers);
@@ -317,7 +340,7 @@ export const convertMarkdownToLexical = async (editor, source, enabledTransforme
  * @throws {Error} Failed to convert the value to Lexical nodes.
  */
 export const convertHtmlToLexical = async (editor, value) => {
-  const dom = new DOMParser().parseFromString(value, 'text/html');
+  const dom = new DOMParser().parseFromString(markInertLiquid(value), 'text/html');
 
   return importValue(editor, {
     languages: [...dom.querySelectorAll('pre > code')]
@@ -340,8 +363,10 @@ export const convertHtmlToLexical = async (editor, value) => {
 
       const root = getRoot();
 
+      tidyInertLiquid(editor, dom);
       root.clear();
       $appendBlocks(root, generateNodesFromDOM(editor, dom));
+      $rememberInertLiquid(root.getChildren());
 
       // Any scheme that does no harm is fine in a link that’s already in the content
       getAllNodes(root.getChildren())

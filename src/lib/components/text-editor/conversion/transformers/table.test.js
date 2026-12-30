@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BLOCK_SYNTAX_ESCAPE } from './block-escape.js';
 import { WHITESPACE_INLINE_CODE } from './inline-code.js';
-import { RAW_HTML, RAW_SYNTAX, UNREAD_MARKERS } from './raw-syntax.js';
+import { RAW_ADDRESS, RAW_HTML, RAW_SYNTAX, UNREAD_MARKERS } from './raw-syntax.js';
 import { createTableTransformer, getTableColumnsSize, mapToTableCells } from './table.js';
 
 const tableMockState = vi.hoisted(() => ({
@@ -783,6 +783,7 @@ describe('TABLE transformer', () => {
         tableMockState.standardTransformer,
         WHITESPACE_INLINE_CODE,
         lineBreakTransformer,
+        RAW_ADDRESS,
         RAW_HTML,
         UNREAD_MARKERS,
         RAW_SYNTAX,

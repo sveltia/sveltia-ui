@@ -746,6 +746,10 @@
  */
 
 /**
+ * @import { HeldChange } from './components/text-editor/conversion/active-content/hold.svelte.js';
+ */
+
+/**
  * @typedef {object} TextEditorStore
  * @property {LexicalEditor | undefined} editor Lexical editor instance.
  * @property {Transformer[]} enabledTransformers Enabled Lexical transformers.
@@ -753,6 +757,10 @@
  * @property {string} editorId Random ID assigned to the editor.
  * @property {TextEditorConfig} config Editor configuration.
  * @property {string} inputValue Value entered the Lexical editor.
+ * @property {HeldChange | undefined} heldChange Change that isn’t in {@link
+ * TextEditorStore.inputValue} because it would make something active by mistake.
+ * @property {string} sourceValue Source shown in the plain text mode: that of the held change, or
+ * one that has yet to be checked, if any, or {@link TextEditorStore.inputValue}.
  * @property {TextEditorSelectionState} selection Current selection state.
  * @property {boolean} useRichText Whether to use rich text mode. If `false`, the editor shows the
  * plain text editor.
@@ -760,6 +768,8 @@
  * mode.
  * @property {number} toolbarHeight Height of the sticky toolbar in pixels, which the toolbars of
  * nested editors are placed below. `0` while the toolbar isn’t rendered.
+ * @property {number} messageHeight Height of the sticky message on a held change in pixels, which
+ * the toolbars of nested editors are placed below as well. `0` while there’s none.
  * @property {boolean} componentHasFocus Whether the focus is in an editor component within the
  * content, like a nested editor or a field of the component, rather than on the editor itself. The
  * toolbar is disabled meanwhile, as it would only apply to the editor itself.
@@ -779,14 +789,30 @@
  * @property {() => () => void} startOperation Function marking an operation the user started, which
  * only updates the editor after an `await`, as running. It returns a function to call once the
  * operation is done. The content counts as {@link TextEditorStore.pending} meanwhile.
+ * @property {(value: string, trustedValues?: string[]) => void} submitChange Function to take a
+ * value exported from the Lexical editor after a change, along with the values of the editor
+ * components in it. It’s held back if it would make something active by mistake.
+ * @property {(value: string) => void} addPastedValue Function to remember a text the user pastes as
+ * Markdown.
+ * @property {(options?: { force?: boolean }) => void} flushCheck Function to check a submitted
+ * value right away, if that’s waiting for a pause. With `force`, one waiting for the parsers is
+ * held back.
+ * @property {() => void} recheckHeldChange Function to check a change held back earlier, if it
+ * hasn’t been yet.
+ * @property {() => void} keepHeldChange Function to accept the change held back.
+ * @property {(value: string) => void} restoreHeldChange Function to show a change held back
+ * earlier, like in an editor that has been removed since.
+ * @property {() => void} discardHeldChange Function to drop the change held back, and go back to
+ * {@link TextEditorStore.inputValue}.
  * @property {(value: string) => string | undefined} getImportedValue Function to get the
  * {@link TextEditorStore.inputValue} last imported if the given value, exported by the editor, is
  * only that value written in the editor’s own Markdown or HTML style, e.g. `_text_` for `*text*`.
  * @property {(value: string) => void} setExportedValue Function to set
  * {@link TextEditorStore.inputValue} to the value exported from the Lexical editor, without
  * importing it back into the editor, which would reset its nodes and selection.
- * @property {() => void} flushExport Function to export the content of the Lexical editor right
- * away, if it’s scheduled to be exported. The editor root sets this while the editor is there.
+ * @property {(options?: { force?: boolean }) => void} flushExport Function to export the content of
+ * the Lexical editor right away, if it’s scheduled to be exported, and check it; see
+ * {@link TextEditorStore.flushCheck}. The editor root sets this while the editor is there.
  * @property {RangeSelection | null} lastSelection Selection of the rich text editor when the focus
  * last left it, for example to a dialog, which may clear the selection. Content inserted while the
  * editor doesn’t have the focus goes there, unless a selection has been made since.

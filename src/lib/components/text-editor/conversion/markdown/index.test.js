@@ -9,9 +9,13 @@ describe('index', () => {
     expect(Object.keys(markdown).sort()).toEqual([
       'convertBlockSyntax',
       'hideTagsInLinks',
+      'joinEmptyItems',
+      'markEscapedLiquid',
+      'markEscapedReferences',
       'markIndentedCode',
       'removeImportPlaceholders',
       'restoreTildeFences',
+      'separateQuotes',
       'toLexicalMarkdown',
       'trimBlankBlockquoteLines',
     ]);

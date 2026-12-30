@@ -4,11 +4,13 @@
 
 import { $isCodeNode as isCodeNode } from '@lexical/code-core';
 import { objectKlassEquals } from '@lexical/utils';
+import { $isListItemNode as isListItemNode } from '@lexical/list';
 import { isURL } from '@sveltia/utils/string';
 import { isMac, matchesShortcuts } from '@sveltia/utils/events';
 import {
   COMMAND_PRIORITY_NORMAL,
   $getSelection as getSelection,
+  $isElementNode as isElementNode,
   $setSelection as setSelection,
   KEY_DOWN_COMMAND,
   PASTE_COMMAND,
@@ -16,16 +18,37 @@ import {
 } from 'lexical';
 import { loadCodeHighlighter } from '../shiki/preload.js';
 import { $importMarkdown, prepareMarkdown } from './import.js';
-import { getAllNodes } from './nodes.js';
+import { getAllNodes, getBlock } from './nodes.js';
 import { $fixPastedFence } from './transformers/code.js';
 import { $rememberContainers } from './transformers/list-column.js';
 import { mergeUnregisters } from '../utils.js';
 
 /**
- * @import { LexicalEditor, LexicalNode } from 'lexical';
+ * @import { BaseSelection, LexicalEditor, LexicalNode } from 'lexical';
  * @import { Transformer } from '@lexical/markdown';
  * @import { PreparedMarkdown } from './import.js';
  */
+
+/**
+ * Get what the pasted content becomes a part of, if it doesn’t stay on its own.
+ * @param {BaseSelection} selection Selection.
+ * @returns {'text' | 'list' | undefined} A list item, or any other block with text.
+ */
+const getPasteTarget = (selection) => {
+  const blocks = selection
+    .getNodes()
+    .map((node) => (isElementNode(node) && !node.isInline() ? node : getBlock(node)));
+
+  if (
+    blocks.some(
+      (block) => block && [block, ...block.getParents()].some((item) => isListItemNode(item)),
+    )
+  ) {
+    return 'list';
+  }
+
+  return blocks.some((block) => block?.getTextContent()) ? 'text' : undefined;
+};
 
 /**
  * Insert the given Markdown at the selection, converted to Lexical nodes, as if it were pasted. The
@@ -36,12 +59,13 @@ import { mergeUnregisters } from '../utils.js';
  * @returns {Promise<void>} Nothing.
  */
 export const pasteMarkdown = async (editor, value, enabledTransformers) => {
+  // The import only takes `\n` as a line break, while text copied on Windows has `\r\n`
+  const markdown = value.replace(/\r\n?/g, '\n');
   /** @type {PreparedMarkdown | undefined} */
   let prepared;
 
   try {
-    // The import only takes `\n` as a line break, while text copied on Windows has `\r\n`
-    prepared = prepareMarkdown(value.replace(/\r\n?/g, '\n'), enabledTransformers);
+    prepared = prepareMarkdown(markdown, enabledTransformers);
   } catch {
     // The Markdown has syntax that can’t be read, so it’s pasted as text below
   }
@@ -68,7 +92,17 @@ export const pasteMarkdown = async (editor, value, enabledTransformers) => {
       let nodes;
 
       try {
-        nodes = prepared ? $importMarkdown(prepared, enabledTransformers) : undefined;
+        if (prepared) {
+          const pasteTarget = getPasteTarget(selection);
+
+          nodes = $importMarkdown(
+            // The caret can have moved in the meantime, so its place is only known now
+            pasteTarget
+              ? prepareMarkdown(markdown, enabledTransformers, { pasteTarget })
+              : prepared,
+            enabledTransformers,
+          );
+        }
       } catch (ex) {
         // The browser paste has been canceled, so paste the text as is rather than nothing
         // eslint-disable-next-line no-console
@@ -111,9 +145,10 @@ const getPasteAsMarkdownShortcuts = () =>
  * doesn’t allow it after a key pressed with Ctrl, Alt or Command.
  * @param {LexicalEditor} editor Editor instance.
  * @param {Transformer[]} enabledTransformers List of enabled Markdown transformers.
+ * @param {(value: string) => void} [onPaste] Function to call with the text before it’s pasted.
  * @returns {() => void} Cleanup handler.
  */
-export const registerPasteAsMarkdown = (editor, enabledTransformers) => {
+export const registerPasteAsMarkdown = (editor, enabledTransformers, onPaste) => {
   const shortcuts = getPasteAsMarkdownShortcuts();
   /** Whether the paste that follows was started with one of the shortcuts. */
   let pasteAsMarkdown = false;
@@ -170,6 +205,7 @@ export const registerPasteAsMarkdown = (editor, enabledTransformers) => {
         }
 
         event.preventDefault();
+        onPaste?.(text);
         pasteMarkdown(editor, text, enabledTransformers);
 
         return true;

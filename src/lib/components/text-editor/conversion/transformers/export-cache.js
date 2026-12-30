@@ -23,6 +23,7 @@ let cache;
  * - `html`: whether the document has raw HTML.
  * - `indented`: the text added to the lines of indented code in a paragraph.
  * - `items`: the last item of a list at each depth.
+ * - `keep`: whether a top-level list keeps the indentation it was imported with.
  * - `level`: the column the markers of a list start at.
  * - `line`: what is on either side of syntax on its line.
  * - `liquid`: whether a text node is a part of a link with Liquid code.
@@ -33,8 +34,8 @@ let cache;
  * - `script`: the nodes in an element that are within a script or a style sheet.
  * - `tilde`: which tildes in a block could be read as strikethrough.
  * @typedef {'abbreviation' | 'address' | 'bracket' | 'code' | 'column' | 'content' | 'cut' |
- * 'element' | 'format' | 'html' | 'indented' | 'items' | 'level' | 'line' | 'liquid' | 'list' |
- * 'orphan' | 'pipe' | 'rest' | 'script' | 'tilde'} CacheKind
+ * 'element' | 'format' | 'html' | 'indented' | 'items' | 'keep' | 'level' | 'line' | 'liquid' |
+ * 'list' | 'orphan' | 'pipe' | 'rest' | 'script' | 'tilde'} CacheKind
  */
 
 /**

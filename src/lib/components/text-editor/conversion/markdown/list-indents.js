@@ -8,9 +8,10 @@ import {
   CODE_TAB_PLACEHOLDER,
   PARAGRAPH_LINE_PLACEHOLDER,
 } from '../placeholder-chars.js';
-import { interruptsParagraph } from './block-structure.js';
+import { createHtmlBlockReader, interruptsParagraph } from './block-structure.js';
 import { getCodeBlocks, splitLines } from './code-blocks.js';
 import { getColumn, getIndent, getItemColumn, LEVEL_SIZE } from './columns.js';
+import { FOOTNOTE_LABEL } from './syntax.js';
 
 /**
  * List item that the next lines can be part of.
@@ -31,6 +32,12 @@ const LIST_ITEM_REGEX = /^([-*+]|\d{1,9}\.)(?:([ \t]+)(?=\S)|[ \t]*$)/;
  * Regular expression to match a thematic break, which can start like a list item.
  */
 const THEMATIC_BREAK_REGEX = /^([-*])(?:[ \t]*\1){2,}[ \t]*$/;
+
+/**
+ * Regular expression to match the label of a footnote, which ends a list, unlike other text.
+ */
+export const FOOTNOTE_REGEX = new RegExp(`^${FOOTNOTE_LABEL}`);
+
 /**
  * Regular expression to match a list item whose content can move: one with whitespace before it, or
  * a number that can change.
@@ -50,6 +57,9 @@ const INDENTED_BLOCK_REGEX = new RegExp(
     String.raw`\n[ \t]*\n[ \t]+\S`,
     `\\n${CODE_LINE_PLACEHOLDER}`,
     String.raw`\n[ \t]+(?:\x60{3}|~{3})`,
+    // HTML, or a line after HTML or code at the start of an item
+    String.raw`\n[ \t]+<`,
+    String.raw`(?:[-*+]|\d\.)[ \t]+(?:<|\x60{3}|~{3}).*\n[ \t]+\S`,
   ].join('|'),
 );
 
@@ -93,11 +103,14 @@ const moveCodeLine = (line, indent, newIndent) => {
  * they are once the list is exported. The editor has such a block below the list, and the items
  * after it as another list, so neither can be told to be nested in an item otherwise: the export
  * indents each level by 4 spaces, while 2 or 3 are common in the source. Any other list is left
- * alone, as the import reads it as it is.
+ * alone, as the import reads it as it is. A list keeps its own indentation if there’s a block with
+ * less right below it, which would be in the last item otherwise, or a footnote, which only some
+ * renderers read; see `getListIndent()`.
  * @param {string} value Markdown string to process.
+ * @param {Set<number>} [keptLists] Indexes of the first lines of such lists, once they’re known.
  * @returns {string} Processed Markdown string, with the same number of lines.
  */
-export const indentListContent = (value) => {
+export const indentListContent = (value, keptLists = undefined) => {
   if (!MOVABLE_ITEM_REGEX.test(value) || !INDENTED_BLOCK_REGEX.test(value)) {
     return value;
   }
@@ -121,6 +134,16 @@ export const indentListContent = (value) => {
   let hasBlock = false;
   let isAfterBlankLine = true;
   let isInBlock = false;
+  /** Whether the line can be right after the last item, so the editor has it in the item. */
+  let isInItem = false;
+  /** Index of the line after the last fenced code block, which can’t go on with a paragraph. */
+  let codeEnd = 0;
+  /** Index of the first line of the current list. */
+  let listStart = 0;
+  /** Indentation the current list keeps. */
+  let listIndent = 0;
+  /** @type {Set<number>} */
+  const foundLists = new Set();
 
   /**
    * End the current list.
@@ -163,6 +186,12 @@ export const indentListContent = (value) => {
    */
   const readItem = (index, indent, [, marker, padding]) => {
     const depth = items.findLastIndex(({ column }) => column <= indent) + 1;
+
+    if (!items.length) {
+      listStart = index;
+      listIndent = keptLists?.has(index) ? indent : 0;
+    }
+
     const markerEnd = getColumn(marker, indent);
     const textColumn = getColumn(padding ?? ' ', markerEnd);
     const column = getItemColumn(markerEnd, textColumn);
@@ -172,7 +201,7 @@ export const indentListContent = (value) => {
     const exportedNumber = Number.isNaN(number) ? typedNumber : number;
     const { length } = Number.isNaN(typedNumber) ? marker : `${exportedNumber}.`;
     // The marker of the item it’s in can be wider than a level
-    const markerColumn = depth ? items[depth - 1].nestedColumn : 0;
+    const markerColumn = depth ? items[depth - 1].nestedColumn : listIndent;
 
     const item = {
       column,
@@ -188,13 +217,16 @@ export const indentListContent = (value) => {
     editorItems[depth] = item;
 
     // Lexical needs a space after the marker
-    const line = `${' '.repeat(depth * LEVEL_SIZE)}${lines[index].trim()}${item.isEmpty ? ' ' : ''}`;
+    const line = `${' '.repeat(listIndent + depth * LEVEL_SIZE)}${lines[index].trim()}${item.isEmpty ? ' ' : ''}`;
 
     if (line !== lines[index]) {
       changes.set(index, line);
     }
 
-    isInBlock = false;
+    // Unlike in a paragraph, the next lines have to be in the item
+    isInBlock = createHtmlBlockReader().isInBlock(lines[index].trim().slice(marker.length).trim());
+    hasBlock ||= isInBlock;
+    isInItem = true;
   };
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -218,6 +250,7 @@ export const indentListContent = (value) => {
     if (!text) {
       isAfterBlankLine = true;
       isInBlock = false;
+      isInItem = false;
 
       // There can’t be anything after a blank line in an empty item
       if (items.at(-1)?.isEmpty) {
@@ -241,13 +274,24 @@ export const indentListContent = (value) => {
         }
 
         index = block.end;
+        codeEnd = index + 1;
+        // A line right after it is another block
+        isInBlock = true;
       }
     } else if (isOutside) {
       // Any other line goes on in the paragraph
       if (
         items.length &&
-        (block || isAfterBlankLine || (!isTooDeep && interruptsParagraph(line)))
+        (block ||
+          isAfterBlankLine ||
+          codeEnd === index ||
+          (!isTooDeep && (interruptsParagraph(line) || FOOTNOTE_REGEX.test(text))))
       ) {
+        // Below a blank line, a footnote is a block like any other
+        if (indent >= items[0].exportedColumn || (!isAfterBlankLine && FOOTNOTE_REGEX.test(text))) {
+          foundLists.add(listStart);
+        }
+
         endList();
       } else if (items.length && isItem) {
         // Lexical would take it for an item
@@ -266,6 +310,7 @@ export const indentListContent = (value) => {
       isAfterBlankLine = false;
       // A line right after it is another block
       isInBlock = true;
+      isInItem = false;
       editorItems = [];
 
       if (newIndent !== indent) {
@@ -275,6 +320,7 @@ export const indentListContent = (value) => {
       }
 
       index = block.end;
+      codeEnd = index + 1;
     } else {
       // Any other line right after an item is a part of its paragraph
       if (isAfterBlankLine || isInBlock || codeMark || (!isTooDeep && interruptsParagraph(text))) {
@@ -288,7 +334,11 @@ export const indentListContent = (value) => {
 
         hasBlock = true;
         isInBlock = true;
-        editorItems = [];
+
+        if (!isInItem || codeMark) {
+          isInItem = false;
+          editorItems = [];
+        }
 
         if (newIndent !== indent) {
           changes.set(index, `${codeMark}${setIndent(line, newIndent)}`);
@@ -301,5 +351,5 @@ export const indentListContent = (value) => {
 
   endList();
 
-  return result.join('\n');
+  return !keptLists && foundLists.size ? indentListContent(value, foundLists) : result.join('\n');
 };

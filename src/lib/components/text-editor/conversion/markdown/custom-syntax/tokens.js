@@ -3,14 +3,18 @@
  */
 
 import { getLinkSyntax } from '../../../syntaxes/link-syntax.js';
-import { getCodeBlocks, splitLines } from '../code-blocks.js';
+import { findCodeBlocks, getCodeBlocks, splitLines } from '../code-blocks.js';
+import { FOOTNOTE_COLUMN, getColumn, getIndent } from '../columns.js';
 import {
   ATX_HEADING_MARKER,
   AUTOLINK_REGEX,
+  FOOTNOTE_FENCE_REGEX,
+  getBlockquoteLevel,
   LIST_MARKER,
   MARKER_END,
   matchAt,
   matchCodeSpan,
+  OPENING_FENCE,
   THEMATIC_BREAK,
 } from '../syntax.js';
 
@@ -51,7 +55,7 @@ const BLOCK_LINE_REGEX = new RegExp(
  * blockquote markers and the fence.
  */
 const QUOTED_FENCE_REGEX = new RegExp(
-  `^((?:[ \\t]*>)+)[ \\t]*(?:${LIST_MARKER}[ \\t]+)*(\`{3,}(?=[^\`]*$)|~{3,})`,
+  `^((?:[ \\t]*>)+)[ \\t]*(?:${LIST_MARKER}[ \\t]+)*(${OPENING_FENCE})`,
 );
 
 /**
@@ -60,7 +64,7 @@ const QUOTED_FENCE_REGEX = new RegExp(
  * @returns {number} Number of the markers at the start.
  */
 const getQuoteDepth = (lineStart) =>
-  /** @type {RegExpMatchArray} */ (lineStart.match(/^(?:[ \t]*>)*/))[0].replace(/[^>]/g, '').length;
+  getBlockquoteLevel(/** @type {RegExpMatchArray} */ (lineStart.match(/^(?:[ \t]*>)*/))[0]);
 
 /**
  * Get a regular expression to match the markers of as many nested quotes at the start of a line.
@@ -84,7 +88,7 @@ const STICKY_AUTOLINK_REGEX = new RegExp(AUTOLINK_REGEX, 'y');
  * @returns {TextEditorSyntaxToken | null | undefined} Token, `null` if there is none, or
  * `undefined` if there is one that can’t be read.
  */
-const tryReadToken = (syntax, text, start, isBlockStart) => {
+export const tryReadToken = (syntax, text, start, isBlockStart) => {
   try {
     const token = syntax.readToken(text, start, { isBlockStart });
 
@@ -387,6 +391,106 @@ export const getLineStarts = (lines) => {
 };
 
 /**
+ * Find the last line of the code block that starts on the line of the label of a footnote. It runs
+ * to the closing fence or the end of the footnote, the list item or the blockquote it’s in, whose
+ * other lines are indented, and have the markers of the blockquote.
+ * @param {string[]} lines Lines of the Markdown.
+ * @param {number} start Index of the line with the label.
+ * @returns {number | undefined} Index, or `undefined` if there’s no such block at the line.
+ */
+const findFootnoteCodeEnd = (lines, start) => {
+  const [source = '', markers = '', fence] = lines[start].match(FOOTNOTE_FENCE_REGEX) ?? [];
+
+  if (!fence) {
+    return undefined;
+  }
+
+  const quoteDepth = getBlockquoteLevel(markers);
+  const label = source.slice(0, -(markers.length + fence.length));
+
+  // Column the content of the footnote or the list item starts at. A tab depends on where it is in
+  // the line. The indentation within a blockquote doesn’t matter
+  const column =
+    FOOTNOTE_COLUMN + getColumn(`${label}${markers.replace(/>.*/, '')}`) - getColumn(label);
+
+  const closingFenceRegex = new RegExp(
+    `^(?:[ \\t]*>){${quoteDepth}}[ \\t]*${fence[0]}{${fence.length},}[ \\t]*$`,
+  );
+
+  let end = start;
+
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+
+    if (line.trim()) {
+      if (getIndent(line) < column || getQuoteDepth(line) < quoteDepth) {
+        break;
+      }
+
+      // Blank lines at the end aren’t part of the block
+      end = index;
+
+      if (closingFenceRegex.test(line)) {
+        break;
+      }
+    } else if (quoteDepth) {
+      break;
+    }
+  }
+
+  return end;
+};
+
+/**
+ * Find the footnotes that start with a fenced code block on the line of the label, which
+ * `getCodeBlocks()` leaves out, as the editor imports them as text. What looks like one in another
+ * code block is only code.
+ * @param {string[]} lines Lines of the Markdown.
+ * @returns {{ start: number, end: number }[]} Indexes of the first and the last line of each block.
+ */
+export const findFootnoteCodeBlocks = (lines) => {
+  /** @type {{ start: number, end: number }[]} */
+  const blocks = [];
+
+  if (lines.some((line) => FOOTNOTE_FENCE_REGEX.test(line))) {
+    findCodeBlocks(lines, (start) => {
+      const end = findFootnoteCodeEnd(lines, start);
+
+      if (end !== undefined) {
+        blocks.push({ start, end });
+      }
+
+      return end;
+    });
+  }
+
+  return blocks;
+};
+
+/**
+ * Replace the lines of the code blocks found with {@link findFootnoteCodeBlocks} with text that has
+ * the same indentation, so a fence in the code, or the closing one, isn’t taken for another block.
+ * @param {string[]} lines Lines of the Markdown.
+ * @param {{ start: number, end: number }[]} blocks Code blocks.
+ * @returns {string[]} Lines, which are the same array if there are no blocks.
+ */
+export const hideFootnoteCode = (lines, blocks) => {
+  if (!blocks.length) {
+    return lines;
+  }
+
+  const result = [...lines];
+
+  blocks.forEach(({ start, end }) => {
+    for (let index = start; index <= end; index += 1) {
+      result[index] = lines[index].replace(/[^ \t].*/, 'a');
+    }
+  });
+
+  return result;
+};
+
+/**
  * Find the syntax of a template language in the given Markdown: statements, expressions, comments
  * and tags as the syntax reads them, but not the Markdown between an opening and a closing tag.
  * Code is left out. For MDX, that’s `import` and `export` statements, expressions, comments, HTML
@@ -401,9 +505,15 @@ export const getLineStarts = (lines) => {
 export const findSyntaxTokens = (markdown, syntax) => {
   const lines = splitLines(markdown);
   const lineStarts = getLineStarts(lines);
+  const footnoteCodeBlocks = findFootnoteCodeBlocks(lines);
+  const otherLines = hideFootnoteCode(lines, footnoteCodeBlocks);
 
   // Indexes of the start of the first line and the end of the last line of each code block
-  const codeBlocks = [...getCodeBlocks(lines), ...findQuotedCodeBlocks(lines)]
+  const codeBlocks = [
+    ...getCodeBlocks(otherLines),
+    ...findQuotedCodeBlocks(otherLines),
+    ...footnoteCodeBlocks,
+  ]
     .sort((a, b) => a.start - b.start)
     .map(({ start, end }) => ({
       start: lineStarts[start],

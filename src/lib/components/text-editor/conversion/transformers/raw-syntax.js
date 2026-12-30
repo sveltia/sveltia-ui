@@ -1,4 +1,4 @@
-import { $isQuoteNode as isQuoteNode } from '@lexical/rich-text';
+import { $isHeadingNode as isHeadingNode, $isQuoteNode as isQuoteNode } from '@lexical/rich-text';
 import { $isLineBreakNode as isLineBreakNode } from 'lexical';
 
 import { hasUnsafeLink } from '../link-safety.js';
@@ -12,20 +12,31 @@ import {
   CODE_SPAN_SOURCE,
   DEFINITION_LABEL,
   DELIMITER_ROW,
-  THEMATIC_BREAK_MARKER,
+  FOOTNOTE_LABEL,
+  FOOTNOTE_REFERENCE,
   FOOTNOTE_REFERENCE_REGEX,
   INLINE_HTML_REGEX,
+  LIST_MARKER,
   MARKER_END,
   NAMED_CHARACTER_REFERENCE_REGEX,
+  THEMATIC_BREAK_MARKER,
   UNESCAPED_LOOKBEHIND,
 } from '../markdown/syntax.js';
 import { LINK_RESOURCE_SOURCE } from '../markdown/link-image-syntax.js';
-import { removeImportPlaceholders } from '../markdown/placeholders.js';
+import {
+  HIDDEN_CHAR_PLACEHOLDER_REGEX,
+  removeImportPlaceholders,
+} from '../markdown/placeholders.js';
 import {
   ATTACHED_AFTER_PLACEHOLDER,
   ATTACHED_BEFORE_PLACEHOLDER,
   CLOSING_SEQUENCE_PLACEHOLDER,
+  BACKTICK_PLACEHOLDER,
+  BRACE_PLACEHOLDER,
+  LESS_THAN_PLACEHOLDER,
+  SYNTAX_START_PLACEHOLDER,
   CODE_LINE_PLACEHOLDER,
+  CODE_TAB_PLACEHOLDER,
   CODE_TAG_PLACEHOLDER,
   HTML_BLOCK_PLACEHOLDER,
   MARKER_PAIR_PLACEHOLDER,
@@ -180,9 +191,10 @@ const EMPTY_LINK_SOURCE = [
 ].join('');
 
 /**
- * Regular expression to match a {@link EMPTY_LINK_SOURCE link without text} at the start.
+ * Regular expression to match a {@link EMPTY_LINK_SOURCE link without text}, or one with a footnote
+ * reference for the text, at the start.
  */
-const EMPTY_LINK_START_REGEX = /^!?\[[ \t]*\]\(/;
+const RAW_LINK_START_REGEX = new RegExp(`^!?(?:\\[[ \\t]*\\]|${FOOTNOTE_REFERENCE})\\(`);
 
 /**
  * Regular expression source to match a numeric character reference to a brace, which keeps text
@@ -193,6 +205,30 @@ const BRACE_REFERENCE = [
   String.raw`(?<=\{)&#(?:0*3[57]|[Xx]0*2[35]);`,
   String.raw`&#(?:0*3[57]|[Xx]0*2[35]);(?=\})`,
 ].join('|');
+
+/**
+ * Regular expression source to match the label a footnote starts with, and the whitespace after it.
+ * Any tab has been replaced with a placeholder.
+ */
+const FOOTNOTE_START = `${FOOTNOTE_LABEL}[ ${CODE_TAB_PLACEHOLDER}]*`;
+/**
+ * Regular expression source to match the start of a web address.
+ */
+const ADDRESS_START = String.raw`(?:https?:\/\/|www\.)`;
+/**
+ * Regular expression source to match a character of a web address that would be read as a marker or
+ * escaped: a `~`, a `*`, or a `_` that isn’t within a word.
+ */
+const ADDRESS_MARKER = String.raw`(?:[~*]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}]))`;
+
+/**
+ * Regular expression source to match a character of a web address before the syntax of a template
+ * language: anything but the syntax itself, and a hidden character that isn’t read as one.
+ */
+const ADDRESS_CHAR = [
+  String.raw`[^\s<>[\]\\\x60*`,
+  `${SYNTAX_START_PLACEHOLDER}${LESS_THAN_PLACEHOLDER}${BRACE_PLACEHOLDER}${BACKTICK_PLACEHOLDER}]`,
+].join('');
 
 /**
  * Regular expression to match raw HTML: a line of an HTML block, or a link reference definition,
@@ -209,9 +245,16 @@ const BRACE_REFERENCE = [
  */
 const RAW_HTML_REGEX = new RegExp(
   [
-    `${ABBREVIATION_PLACEHOLDER}(?:(?!${MASKED_SYNTAX_REGEX.source}).)+`,
+    // One with a hidden character is in a code span, and there can be HTML after it
+    [
+      `${ABBREVIATION_PLACEHOLDER}(?!.*${HIDDEN_CHAR_PLACEHOLDER_REGEX.source})`,
+      `(?:(?!${MASKED_SYNTAX_REGEX.source}).)+`,
+    ].join(''),
     `^${HTML_BLOCK_PLACEHOLDER}(?=[*_~=]).+`,
-    `(?<=^${HTML_BLOCK_PLACEHOLDER}).+`,
+    [
+      `(?<=^${HTML_BLOCK_PLACEHOLDER})`,
+      `(?!${HTML_BLOCK_PLACEHOLDER}.*${HIDDEN_CHAR_PLACEHOLDER_REGEX.source}).+`,
+    ].join(''),
     // Also along with its placeholder, which tells it from other raw syntax
     `(?<=^[ \\t>]*)${CODE_LINE_PLACEHOLDER}.+`,
     `${CODE_TAG_PLACEHOLDER}?${INLINE_HTML_REGEX.source}`,
@@ -225,9 +268,10 @@ const RAW_HTML_REGEX = new RegExp(
       `(?:[ \\t]*${ATTACHED_AFTER_PLACEHOLDER})?`,
     ].join(''),
     EMPTY_LINK_SOURCE,
-    // The closing sequence of a heading, and an escape in a table or a heading kept as text
+    // The closing sequence of a heading, and an escape in a table or a heading kept as text, or in
+    // what would be Liquid code, an attribute list or a reference link
     `${CLOSING_SEQUENCE_PLACEHOLDER}#+`,
-    `${TEXT_ESCAPE_PLACEHOLDER}\\\\[|#]`,
+    `${TEXT_ESCAPE_PLACEHOLDER}\\\\[|#{%[\\]]`,
     `(?=&)${UNESCAPED_LOOKBEHIND}(?:${PLACEHOLDER_REFERENCE}|${BRACE_REFERENCE})`,
   ].join('|'),
 );
@@ -249,15 +293,109 @@ export const RAW_HTML = {
   importRegExp: RAW_HTML_REGEX,
   /**
    * Mark the text node as raw syntax, unless it’s a link that runs a script, which stays escaped.
+   * So does anything with a hidden character; see {@link UNREAD_MARKERS}.
    * @param {TextNode} node Text node with the matched text.
    */
   replace: (node) => {
     const text = node.getTextContent();
 
-    if (!EMPTY_LINK_START_REGEX.test(text) || !hasUnsafeLink(removeImportPlaceholders(text))) {
+    if (
+      !HIDDEN_CHAR_PLACEHOLDER_REGEX.test(text) &&
+      !(RAW_LINK_START_REGEX.test(text) && hasUnsafeLink(removeImportPlaceholders(text)))
+    ) {
       markRawSyntax(node);
     }
   },
+};
+
+/**
+ * Regular expression to match a line that opens a code block, capturing the label of a footnote it
+ * starts with, if any.
+ */
+const FENCE_LINE_REGEX = new RegExp(
+  [
+    `^[ \\t]*(${FOOTNOTE_LABEL})?[ \\t]*`,
+    `(?:${FOOTNOTE_LABEL}[ \\t]*|(?:${LIST_MARKER}|:)[ \\t]+|>[ \\t]*)*`,
+    '(?:`{3,}[^`]*$|~{3,})',
+  ].join(''),
+);
+
+/**
+ * Check if a line that opened a code block no longer does so once it’s edited, or is no longer in a
+ * footnote, so what’s in the info string is read as Markdown.
+ * @param {string} text Edited line.
+ * @param {string} source Markdown it was edited from.
+ * @returns {boolean} Result.
+ */
+export const isBrokenFence = (text, source) => {
+  const [sourceMatch, sourceLabel] = source.match(FENCE_LINE_REGEX) ?? [];
+  const [match, label] = text.match(FENCE_LINE_REGEX) ?? [];
+
+  return !!sourceMatch && (!match || (!!sourceLabel && !label));
+};
+
+/**
+ * Import-only transformer that marks a web address that runs into the syntax of a template
+ * language, like `https://a.com/{b}`, which GitHub Flavored Markdown reads as a part of the address, while
+ * Lexical would break the address on export, and leave the syntax active. One with a marker, before
+ * or after the syntax, is left to {@link UNREAD_MARKERS}, which takes the whole address. The
+ * lookbehind is slow, so it comes after the start of the address is found.
+ * @type {TextMatchTransformer}
+ */
+export const RAW_ADDRESS = {
+  ...IMPORT_ONLY,
+  importRegExp: new RegExp(
+    [
+      String.raw`(?=${ADDRESS_START})(?<!${ADDRESS_START}[^\s<>[\]\\\x60*]{0,500})`,
+      String.raw`(?!${ADDRESS_START}[^\s<>[\]\\\x60]*?${ADDRESS_MARKER})`,
+      `${ADDRESS_START}${ADDRESS_CHAR}*(?=${MASKED_SYNTAX_REGEX.source})`,
+    ].join(''),
+    'u',
+  ),
+  replace: markRawSyntax,
+};
+
+/**
+ * Regular expression source to look ahead for a fence with a `<` after it on the line.
+ */
+const TAGGED_FENCE_LOOKAHEAD = '(?=[^\\n<`~]*(?:`{3}|~{3})[^\\n<]*<)';
+
+/**
+ * Import-only transformer that marks the line of a footnote or a definition of kramdown that starts
+ * with a code block, which can be in a list item or a blockquote, as no escapes can be added to it.
+ * So is any other line that opens a code block the editor has as text, if there’s a tag in the info
+ * string, so the tag is escaped once the fence is gone; see {@link isBrokenFence}.
+ * It comes before {@link RAW_HTML}, which would take the label for a footnote reference.
+ * @type {TextMatchTransformer}
+ */
+export const RAW_NOTE_FENCE = {
+  ...IMPORT_ONLY,
+  importRegExp: new RegExp(
+    [
+      '(?<=^ {0,3})',
+      `(?:${FOOTNOTE_START}|:[ ${CODE_TAB_PLACEHOLDER}]+|${TAGGED_FENCE_LOOKAHEAD})`,
+      `(?:${FOOTNOTE_START}`,
+      `|(?:${LIST_MARKER}|:)[ ${CODE_TAB_PLACEHOLDER}]+`,
+      `|>[ ${CODE_TAB_PLACEHOLDER}]*)*`,
+      '(?:`{3,}[^`\\t\\n]*$|~{3,}(?!~)[^\\t\\n]*$)',
+    ].join(''),
+  ),
+  /**
+   * Leave the text to the other transformers unless it’s at the start of a line outside a heading.
+   * So is one with a link that runs a script, as not every renderer reads a footnote or a
+   * definition, or with a hidden character, which was in a code span.
+   * @param {TextNode} node Text node.
+   * @param {RegExpMatchArray} match Match.
+   * @returns {number | false} End index, or `false` to leave the text to other transformers.
+   */
+  getEndIndex: (node, match) =>
+    isAtLineStart(node) &&
+    !isHeadingNode(node.getParent()) &&
+    !HIDDEN_CHAR_PLACEHOLDER_REGEX.test(match[0]) &&
+    !hasUnsafeLink(removeImportPlaceholders(match[0]))
+      ? /** @type {number} */ (match.index) + match[0].length
+      : false,
+  replace: markRawSyntax,
 };
 
 /**
@@ -266,10 +404,6 @@ export const RAW_HTML = {
  * @returns {string} Pattern.
  */
 const getMarkerContent = (char) => String.raw`(?:\\[^\n]|[^${char}\\\n])*`;
-/**
- * Regular expression source to match the start of a web address.
- */
-const ADDRESS_START = String.raw`(?:https?:\/\/|www\.)`;
 /**
  * Regular expression source to match the place before or after a `~` that isn’t in a web address.
  */
@@ -344,7 +478,7 @@ const UNREAD_MARKERS_REGEX = new RegExp(
     // only one on the line, as it can’t be a pair then
     [
       String.raw`(?<=(?:^|\s)\(?)`,
-      String.raw`(?=${ADDRESS_START}\S*?(?:[~*]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])))`,
+      String.raw`(?=${ADDRESS_START}\S*?${ADDRESS_MARKER})`,
       String.raw`${ADDRESS_START}[^\s<>[\]\\\x60*]*`,
       String.raw`(?:(?<=^[^*]*)\*(?=[^*]*$)[^\s<>[\]\\\x60*]*)?(?=$|[\s<>])`,
     ].join(''),
@@ -409,7 +543,8 @@ export const UNREAD_MARKERS = {
    * Leave a web address alone if something other than text comes right after it, like code, which
    * would be a part of the address without the escape. So is anything that starts or ends in a
    * link, which would no longer be one. What’s around the link is looked at again after it’s
-   * imported.
+   * imported. A hidden character was in a code span the editor can’t read, whose backticks are
+   * escaped, so it would no longer be inert if it were saved as is.
    * @param {TextNode} node Text node.
    * @param {RegExpMatchArray} match Match.
    * @returns {number | false} End index, or `false` to leave the text to other transformers.
@@ -424,7 +559,8 @@ export const UNREAD_MARKERS = {
     return (end === text.length && next && !isLineBreakNode(next)) ||
       endsInLinkResource(text.slice(0, match.index)) ||
       endsInLinkResource(text.slice(0, end - closing.length)) ||
-      hasUnpairedBracket(match[0])
+      hasUnpairedBracket(match[0]) ||
+      HIDDEN_CHAR_PLACEHOLDER_REGEX.test(match[0])
       ? false
       : end;
   },

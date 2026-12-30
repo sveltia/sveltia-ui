@@ -23,7 +23,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { expectLinearTime } from '#lib/test-utils/complexity.js';
 import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
 import { createComponent } from '#lib/test-utils/editor-component.js';
-import { getCode, isValidMdx } from '#lib/components/text-editor/syntaxes/mdx/test-utils.js';
+import { getCode, isValidMdx } from '#lib/test-utils/random-mdx.js';
 import { convertMarkdownToLexical } from '#lib/components/text-editor/conversion/import.js';
 import { pasteMarkdown } from '#lib/components/text-editor/conversion/paste.js';
 import { exportMarkdown } from '#lib/components/text-editor/conversion/update.js';
@@ -333,6 +333,20 @@ describe('MDX editing', () => {
     editor.update(() => getRoot().selectEnd().insertText(' b'), { discrete: true });
 
     expect(editor.read(() => exportMarkdown(enabledTransformers))).toBe('import A from "a" b');
+  });
+
+  it('reads a statement after a byte order mark', async () => {
+    const statement = "import a from 'b'";
+
+    await expect(roundTrip(`\uFEFF${statement}\n\nc`)).resolves.toBe(`\uFEFF${statement}\n\nc`);
+
+    const { update, getMarkdown } = await openEditor('a');
+
+    // The mark can be pasted
+    update(() => {
+      getRoot().getAllTextNodes()[0].setTextContent(`\uFEFF${statement}`);
+    });
+    expect(getMarkdown()).toBe("\uFEFF&#105;mport a from 'b'");
   });
 
   it('escapes a line of a list item that starts like a statement', async () => {

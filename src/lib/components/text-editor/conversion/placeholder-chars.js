@@ -173,6 +173,12 @@ export const ESCAPED_BANG_PLACEHOLDER = '\uFDEC';
 export const LIQUID_PIPE_PLACEHOLDER = '\uFDE6';
 
 /**
+ * Placeholder put before a `{` in HTML that would start Liquid code without the character reference
+ * it was written with; see `markInertLiquid()`.
+ */
+export const INERT_BRACE_PLACEHOLDER = '\uFDED';
+
+/**
  * Regular expression to match any character that is, or can become, a placeholder.
  */
 const PLACEHOLDER_REGEX = /[\uFDD0-\uFDEF]/g;

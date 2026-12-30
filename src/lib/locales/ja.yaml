@@ -190,6 +190,14 @@ text_editor:
   exit_fullscreen: 全画面表示を終了
   # Error message when rich text conversion fails
   converter_error: リッチテキストモードを有効にできませんでした。プレーンテキストエディターを使用してください。
+  # Message when a change is held back in rich text mode, as it would add code that can run
+  held_change: サイト上で実行されるコードが追加されるため、この変更はまだ保存できません。ソースを確認して修正してください。
+  # Same as above, when the code comes from text the user has pasted
+  held_paste: 貼り付けたテキストに、サイト上で実行されるコードが含まれています。コピー元が信頼できる場合にのみ残してください。
+  # Same as above, while the source is shown
+  held_source: このテキストに、サイト上で実行される新しいコードが含まれています。削除するか、意図して追加した場合は残してください。
+  # Button to save the code anyway
+  keep_code: コードを残す
   # Language selector aria-label
   language: 言語
   # Plain text mode option in language selector

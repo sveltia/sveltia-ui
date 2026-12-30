@@ -11,6 +11,7 @@ import {
   padEmptyTableRows,
 } from './block-conversion.js';
 import { withLineCache } from './code-blocks.js';
+import { markDefinitionLines } from './definition-lines.js';
 import { splitMultilineFormatting } from './formatting.js';
 import { hideTagsInCodeSpans } from './hidden-tags.js';
 import { indentListContent } from './list-indents.js';
@@ -18,12 +19,21 @@ import { joinMultilineLinks } from './multiline-links.js';
 import { addImportPlaceholders, HIDDEN_CHAR_PLACEHOLDER_REGEX } from './placeholders.js';
 import {
   CODE_LINE_PLACEHOLDER,
+  CODE_TAB_PLACEHOLDER,
   CODE_TAG_PLACEHOLDER,
   LINE_BREAK_PLACEHOLDER,
+  PARAGRAPH_LINE_PLACEHOLDER,
 } from '../placeholder-chars.js';
 
-export { restoreTildeFences, trimBlankBlockquoteLines } from './block-conversion.js';
+export {
+  restoreTildeFences,
+  separateQuotes,
+  trimBlankBlockquoteLines,
+} from './block-conversion.js';
+export { joinEmptyItems } from './empty-items.js';
+export { markEscapedReferences } from './escaped-references.js';
 export { hideTagsInLinks } from './hidden-tags.js';
+export { markEscapedLiquid } from './liquid-escapes.js';
 export { markIndentedCode } from './indented-code.js';
 export { removeImportPlaceholders } from './placeholders.js';
 
@@ -62,7 +72,7 @@ export const toLexicalMarkdown = (value) =>
   withLineCache(() => {
     const { markdown: joinedValue, joinedLines } = joinMultilineLinks(indentListContent(value));
     const splitValue = hideTagsInCodeSpans(splitMultilineFormatting(joinedValue));
-    const markedValue = addImportPlaceholders(splitValue);
+    const markedValue = addImportPlaceholders(markDefinitionLines(splitValue));
 
     return {
       markdown: padEmptyTableRows(padBlankBlockquoteLines(padBlockquoteMarkers(markedValue))),
@@ -70,7 +80,9 @@ export const toLexicalMarkdown = (value) =>
         markedValue !== splitValue ||
         markedValue.includes(LINE_BREAK_PLACEHOLDER) ||
         markedValue.includes(CODE_LINE_PLACEHOLDER) ||
+        markedValue.includes(CODE_TAB_PLACEHOLDER) ||
         markedValue.includes(CODE_TAG_PLACEHOLDER) ||
+        markedValue.includes(PARAGRAPH_LINE_PLACEHOLDER) ||
         HIDDEN_CHAR_PLACEHOLDER_REGEX.test(markedValue),
       joinedLines,
     };

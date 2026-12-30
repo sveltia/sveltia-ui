@@ -83,7 +83,12 @@ describe('findIndentedCode', () => {
     ['    a\n2. b', 'c-'],
     // Not every renderer reads a definition or a footnote
     ['a\n\n[^1]: b\n      c', '----'],
-    ['[^1]: ~~~\n      a', '--'],
+    ['[^1]: ~~~\n      a', '-?'],
+    ['[^1]: ```\n    a\n\n    b\n    ```\n\nc', '-?-??--'],
+    ['[^1]: ~~~\n    a\n\nb', '-?--'],
+    ['[^1]: - ~~~\n      a\n      ~~~\n\nb', '-??--'],
+    ['[^1]: - ~~~\n    a', '--'],
+    [': ~~~\n  a\n  ~~~\n\nb', '-??--'],
     [': a\n>     b', '--'],
     ['- : -     a', '-'],
     ['> a\n: b', '--'],
@@ -108,7 +113,14 @@ describe('findIndentedCode', () => {
   it('reads a blockquote on its own', () => {
     expect(read('> a\n>\n>     b\n> > c\n> >\n> >     d')).toBe('--c--?');
     expect(findIndentedCode(['>     a'])).toEqual([
-      { isCode: true, isCertain: true, isNested: true, isPartial: false, quoteLength: 2 },
+      {
+        isCode: true,
+        isCertain: true,
+        isNested: true,
+        isPartial: false,
+        isInDefinition: false,
+        quoteLength: 2,
+      },
     ]);
   });
 

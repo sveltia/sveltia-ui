@@ -33,14 +33,22 @@ import { getImportedRawSyntax } from './raw-syntax-nodes.js';
 const LINE_KEY = createMarkKey('\uFDD1');
 /**
  * Regular expression to match a mark, capturing the `!` of code that may not be code for every
- * renderer, the `>` of such code in a nested blockquote, or the `<` of a tag in such code, and the
- * key of the node.
+ * renderer, the `>` of such code in a nested blockquote, the `:` of such code in a definition, or
+ * the `<` of a tag in such code, and the key of the node.
  */
-const MARK_REGEX = new RegExp(writeMark(LINE_KEY, '([!<>]?)-([^\uFDD1]*)'), 'g');
+const MARK_REGEX = new RegExp(writeMark(LINE_KEY, '([!<>:]?)-([^\uFDD1]*)'), 'g');
 /**
  * Regular expression to match the mark of a tag.
  */
 const TAG_MARK_REGEX = new RegExp(writeMark(LINE_KEY, '<-[^\uFDD1]*'), 'g');
+/**
+ * Regular expression to match the placeholders before a line of code.
+ */
+const CODE_LINE_PLACEHOLDERS_REGEX = new RegExp(`^${CODE_LINE_PLACEHOLDER}*`);
+/**
+ * Regular expression to match a line with nothing but a fence.
+ */
+const FENCE_LINE_REGEX = /^[ \t]*(?:`{3,}|~{3,})[ \t]*$/;
 /**
  * How many times to look for the lines that are no longer code. Escaping a line rarely changes how
  * the others are read, so more than two are hardly ever needed.
@@ -75,7 +83,17 @@ const isUncertain = (node) =>
  * @returns {boolean} Result.
  */
 const isNested = (node) =>
-  !!getImportedRawSyntax(node)?.startsWith(CODE_LINE_PLACEHOLDER.repeat(3));
+  /** @type {RegExpMatchArray} */ (
+    (getImportedRawSyntax(node) ?? '').match(CODE_LINE_PLACEHOLDERS_REGEX)
+  )[0].length === 3;
+
+/**
+ * Check if a line is only code for a renderer that reads the definitions of kramdown.
+ * @param {TextNode} node Node with an imported line.
+ * @returns {boolean} Result.
+ */
+const isInDefinition = (node) =>
+  !!getImportedRawSyntax(node)?.startsWith(CODE_LINE_PLACEHOLDER.repeat(4));
 
 /**
  * Check if the given node has a tag imported from code that couldn’t be kept as a whole.
@@ -187,7 +205,7 @@ const getExtraBlankLines = (node) => {
  */
 export const markCodeLine = (node, markdown) => {
   if (isInIndentedCode(node)) {
-    const uncertainMark = isNested(node) ? '>' : '!';
+    const uncertainMark = (isInDefinition(node) && ':') || (isNested(node) ? '>' : '!');
 
     return [
       '\n'.repeat(getExtraBlankLines(node)),
@@ -225,11 +243,31 @@ const findFormerCode = (markdown) => {
   );
 
   return marks.flatMap((lineMarks, index) => {
-    const { isCode, isCertain, isNested: isNestedCode } = codeLines[index];
+    const {
+      isCode,
+      isCertain,
+      isNested: isNestedCode,
+      isInDefinition: isDefinitionCode,
+    } = codeLines[index];
+
+    // The block would go on without its closing fence, as the opening one isn’t escaped
+    if (
+      isCode &&
+      !isDefinitionCode &&
+      FENCE_LINE_REGEX.test(lines[index].replace(ANY_MARK_REGEX, ''))
+    ) {
+      return [];
+    }
 
     // An edit can make fewer renderers read it as code
     return lineMarks
-      .filter(([, mark]) => !(isCertain || (mark === '>' ? isNestedCode : mark && isCode)))
+      .filter(
+        ([, mark]) =>
+          !(
+            isCertain ||
+            (mark === '>' ? isNestedCode : mark && isCode && (mark === ':' || !isDefinitionCode))
+          ),
+      )
       .map(([, , key]) => key);
   });
 };

@@ -20,7 +20,11 @@ describe('design tokens', () => {
   });
 
   // Set in the markup, in a way the pattern above doesn’t cover
-  const optional = ['--sui-text-editor-toolbar-height', '--sui-tree-item-level'];
+  const optional = [
+    '--sui-text-editor-toolbar-height',
+    '--sui-text-editor-message-height',
+    '--sui-tree-item-level',
+  ];
 
   it('should define every token that is used without a fallback', () => {
     const used = [...source.matchAll(/var\(\s*(?<name>--sui-[a-z0-9-]+)\s*\)/g)].map(

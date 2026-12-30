@@ -14,7 +14,7 @@ import {
 import { countBackticks, hasAddedHtml, hasUnsafeLink } from '../link-safety.js';
 import { hasAddedAttributeList } from '../markdown/attribute-lists.js';
 import { LIQUID_CODE_REGEX, LIQUID_LINK_SOURCE } from '../markdown/liquid-syntax.js';
-import { LIQUID_PIPE_PLACEHOLDER } from '../placeholder-chars.js';
+import { LESS_THAN_PLACEHOLDER, LIQUID_PIPE_PLACEHOLDER } from '../placeholder-chars.js';
 import { removeImportPlaceholders } from '../markdown/placeholders.js';
 import { UNESCAPED_LOOKBEHIND } from '../markdown/syntax.js';
 import { cacheResult, getCachedResult, getCacheKey } from './export-cache.js';
@@ -199,6 +199,16 @@ export const isBrokenLiquidLink = (node) => {
 };
 
 /**
+ * Check if the given link or code can be exported as is: it has no link that runs a script, and no
+ * `<` that was hidden from the import. The latter comes from a code span or a link over lines that
+ * can’t be imported as one, so a tag in it would become active without the code span.
+ * @param {string} text Text with the import placeholders.
+ * @returns {boolean} Result.
+ */
+const canKeepSource = (text) =>
+  !text.includes(LESS_THAN_PLACEHOLDER) && !hasUnsafeLink(removeImportPlaceholders(text));
+
+/**
  * Import-only transformer that marks a link or an image whose destination has Liquid code with
  * whitespace, like `[a]({% link a.md %})`, so it’s exported as is. CommonMark doesn’t read it as a
  * link, so it would be imported as text, whose brackets and underscores are escaped.
@@ -210,11 +220,11 @@ export const RAW_LIQUID_LINK = {
   importRegExp: LIQUID_LINK_REGEX,
   /**
    * Mark the text node as raw syntax, unless the link, or a link or an image in its text, has a
-   * scheme that runs a script. It stays escaped then.
+   * scheme that runs a script, or a hidden tag. It stays escaped then.
    * @param {TextNode} node Text node with the matched text.
    */
   replace: (node) => {
-    if (!hasUnsafeLink(removeImportPlaceholders(node.getTextContent()))) {
+    if (canKeepSource(node.getTextContent())) {
       markRawSyntax(node);
       setState(node, liquidLinkState, 'link');
     }
@@ -238,11 +248,11 @@ export const RAW_LIQUID_CODE = {
     ].join(''),
   ),
   /**
-   * Mark the text node as raw syntax, unless it has a link that runs a script.
+   * Mark the text node as raw syntax, unless it has a link that runs a script or a hidden tag.
    * @param {TextNode} node Text node with the matched text.
    */
   replace: (node) => {
-    if (!hasUnsafeLink(removeImportPlaceholders(node.getTextContent()))) {
+    if (canKeepSource(node.getTextContent())) {
       markRawSyntax(node);
       setState(node, liquidLinkState, 'code');
     }

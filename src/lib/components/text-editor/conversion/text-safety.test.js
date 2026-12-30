@@ -146,7 +146,7 @@ describe('Text next to other syntax', () => {
         'mdx',
         'an address and syntax',
         `http://a.b&#38;{1}&#60;${TAG}`,
-        `http://a.b\\&{1}&#60;${TAG}`,
+        `http://a.b&#38;{1}&#60;${TAG}`,
       ],
       ['markdown', 'a tag in a blockquote', `> <p>&#60;${TAG}</p>`, `> <p>&#60;${TAG}</p>`],
       ['markdown', 'a tag in a list', `- <p>&#60;${TAG}</p>`, `- <p>&#60;${TAG}</p>`],

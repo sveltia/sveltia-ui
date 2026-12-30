@@ -276,7 +276,12 @@ export const getCodeLanguageFromFileName = (name) => {
     return 'plain';
   }
 
-  return FILE_EXTENSION_LANGUAGES[extension] ?? findLanguage(extension)?.id ?? 'plain';
+  // An extension like `constructor` is a property of any object
+  if (Object.hasOwn(FILE_EXTENSION_LANGUAGES, extension)) {
+    return FILE_EXTENSION_LANGUAGES[extension];
+  }
+
+  return findLanguage(extension)?.id ?? 'plain';
 };
 
 /**

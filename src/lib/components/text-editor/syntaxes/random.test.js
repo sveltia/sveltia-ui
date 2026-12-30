@@ -6,7 +6,7 @@ import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
 import { liquidSyntax } from '#lib/test-utils/liquid-syntax.js';
 import { convertMarkdownToLexical } from '../conversion/import.js';
 import { findSyntaxTokens } from '../conversion/markdown/custom-syntax/tokens.js';
-import { createRandom, pick } from './mdx/test-utils.js';
+import { createRandom, pick } from '#lib/test-utils/random-mdx.js';
 
 /**
  * Pieces of documents of a syntax other than MDX.

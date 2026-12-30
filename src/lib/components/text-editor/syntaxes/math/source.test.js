@@ -15,6 +15,8 @@ describe('getRawContext', () => {
     ['> $$', '> ', false, false],
     ['- $$', '  ', false, false],
     ['> 1. $$', '>    ', false, false],
+    // Too long for the number of a list item
+    ['1234567890. $$', '', false, false],
     ['## $x$', '', false, true],
     ['> # $x$', '> ', false, true],
     ['| $x$ |', '', true, true],

@@ -189,22 +189,49 @@ const countItems = (items) => {
 };
 
 /**
+ * Get what tells a piece of HTML in a text from others. One after a backslash is only text, so it’s
+ * not the same as the tag it would be without the backslash.
+ * @param {string} text Text.
+ * @param {string} html HTML found in the text.
+ * @param {number} index Index of the HTML in the text.
+ * @returns {string} HTML, with a backslash before it if it’s escaped.
+ */
+const getHtmlKey = (text, html, index) => {
+  let start = index;
+
+  while (text[start - 1] === '\\') {
+    start -= 1;
+  }
+
+  return (index - start) % 2 ? `\\${html}` : html;
+};
+
+/**
+ * Find the matches of a pattern in a text.
+ * @param {string} text Text.
+ * @param {RegExp} regex Global regular expression.
+ * @returns {string[]} Matches; see {@link getHtmlKey}.
+ */
+const findHtml = (text, regex) =>
+  [...text.matchAll(regex)].map(({ 0: html, index }) => getHtmlKey(text, html, index));
+
+/**
  * Get the matches of a pattern in a text that aren’t in another. They’re compared as a whole, so
  * the `<b` of a tag that goes on in the next node isn’t taken for a part of a `<br>`. There can be
  * no more of such a match than in the other text, as a copy of it could go on in another way.
  * @param {string} text Text.
  * @param {string} other Other text.
  * @param {RegExp} regex Global regular expression.
- * @returns {string[]} Matches.
+ * @returns {string[]} Matches; see {@link getHtmlKey}.
  */
 const getMatchesNotIn = (text, other, regex) => {
-  const matches = text.match(regex) ?? [];
+  const matches = findHtml(text, regex);
   const counts = countItems(matches);
-  const otherCounts = countItems(other.match(regex) ?? []);
+  const otherCounts = countItems(findHtml(other, regex));
 
   return matches.filter((match) => {
     const otherCount = otherCounts.get(match) ?? 0;
-    const isOpen = match.startsWith('<') && !match.endsWith('>');
+    const isOpen = /^\\?</.test(match) && !match.endsWith('>');
 
     return !otherCount || (isOpen && /** @type {number} */ (counts.get(match)) > otherCount);
   });
@@ -243,7 +270,7 @@ export const escapeUnsafeLinks = (text, isLineEnd) =>
  * are used, as a backslash would be shown where the text isn’t read as Markdown, like in the title
  * of an abbreviation.
  * @param {string} text Edited text.
- * @param {string[]} addedHtml HTML to escape.
+ * @param {string[]} addedHtml HTML to escape; see {@link getHtmlKey}.
  * @param {object} options Options.
  * @param {boolean} options.isLineEnd Whether the text is at the end of a line.
  * @param {boolean} [options.isCode] Whether the text is a code span, which has no links.
@@ -253,8 +280,8 @@ export const escapeUnsafeLinks = (text, isLineEnd) =>
 const escapeHtml = (text, addedHtml, { isLineEnd, isCode = false, lessThan = '&#60;' }) => {
   const added = new Set(addedHtml);
 
-  const escaped = text.replace(HTML_REGEX, (html) =>
-    added.has(html) ? html.replaceAll('<', lessThan) : html,
+  const escaped = text.replace(HTML_REGEX, (html, index) =>
+    added.has(getHtmlKey(text, html, index)) ? html.replaceAll('<', lessThan) : html,
   );
 
   return isCode ? escaped : escapeUnsafeLinks(escaped, isLineEnd);
@@ -350,7 +377,8 @@ export const escapeAddedBackticks = (text, source) => {
 
 /**
  * Regular expression to match a link reference definition, capturing what’s before the colon and
- * the destination, which can be on the next line.
+ * the destination, which can be on the next line. A list number can have any number of digits here,
+ * unlike in CommonMark, as kramdown reads such an item as well.
  */
 const DEFINITION_REGEX = /^((?:[>\s]|(?:[-+*]|\d+[.)])\s)*\[(?:\\.|[^\]\\])+\]):\s*<?([^\s>]*)/;
 
@@ -391,8 +419,11 @@ export const escapeTypedHtml = (
   { isLineEnd, isCode = false, lessThan = '&#60;' },
 ) => {
   const added = getMatchesNotIn(text, source, HTML_REGEX);
-  // A `<` at the end isn’t a tag yet
-  const removed = getMatchesNotIn(source, text, HTML_REGEX).filter((html) => html !== '<');
+
+  // A `<` at the end isn’t a tag yet, nor is anything after a backslash
+  const removed = getMatchesNotIn(source, text, HTML_REGEX).filter(
+    (html) => html !== '<' && !html.startsWith('\\'),
+  );
 
   /**
    * Check if a tag is of an active element that none of the removed tags is of.

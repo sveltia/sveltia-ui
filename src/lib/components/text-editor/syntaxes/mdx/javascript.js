@@ -24,6 +24,12 @@ const EXPRESSION_START_REGEX = new RegExp(
 );
 
 /**
+ * Regular expression to match the end of code that can come before an expression, but hardly ever
+ * before a regular expression literal, so a `/` is a division: a variable named `of`, or a JSX
+ * element.
+ */
+const DIVIDEND_REGEX = /(?:(?:^|[^\w$.])of|\/>|<\/[\w$.:-]*>)\s*$/;
+/**
  * Regular expression to match a regular expression literal.
  */
 const REGEX_LITERAL_REGEX = /\/(?:[^\\/[\n]|\\.|\[(?:[^\\\]\n]|\\.)*\])+\/[a-z]*/y;
@@ -214,7 +220,9 @@ const skipPiece = (text, index, codeStart) => {
     EXPRESSION_START_REGEX.test(text.slice(Math.max(codeStart, index - 40), index))
   ) {
     if (char === '/') {
-      return index + (matchAt(REGEX_LITERAL_REGEX, text, index)?.[0].length ?? 1);
+      return DIVIDEND_REGEX.test(text.slice(Math.max(codeStart, index - 40), index))
+        ? index + 1
+        : index + (matchAt(REGEX_LITERAL_REGEX, text, index)?.[0].length ?? 1);
     }
 
     if (/[\p{ID_Start}$_>]/u.test(text[index + 1] ?? '')) {

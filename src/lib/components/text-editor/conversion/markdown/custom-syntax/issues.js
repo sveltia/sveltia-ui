@@ -5,7 +5,7 @@
 import { withMath } from '../../../syntaxes/math/index.js';
 import { SYNTAX_FILL_PLACEHOLDER } from '../../placeholder-chars.js';
 import { getLineIndents } from '../line-indents.js';
-import { PARAGRAPH_INTERRUPTER } from '../syntax.js';
+import { getBlockquoteLevel, PARAGRAPH_INTERRUPTER } from '../syntax.js';
 import { getContainerMarkers } from './inline-blocks.js';
 import { findInlineParents } from './inline-structure.js';
 import { findSyntaxTokens } from './tokens.js';
@@ -39,7 +39,7 @@ const getContainers = (lines) => {
   return getLineIndents(lines).map(({ indent, listColumn }, index) => {
     const line = lines[index];
     const markers = getContainerMarkers(line);
-    const { length: depth } = markers.replace(/[^>]/g, '');
+    const depth = getBlockquoteLevel(markers);
 
     if (listColumn === Infinity) {
       itemLineIndex = -1;

@@ -86,6 +86,17 @@
 
   const isHtml = $derived(editorStore.config.format === 'html');
   /**
+   * Whether the user can switch between the modes. If only the rich text mode is enabled, the
+   * source can still be shown to fix it, and there has to be a way back.
+   */
+  const canSwitchMode = $derived(
+    editorStore.config.modes.length > 1 ||
+      (editorStore.config.modes[0] === 'rich-text' &&
+        !editorStore.useRichText &&
+        !editorStore.hasConverterError),
+  );
+
+  /**
    * Whether the formatting buttons are available. They insert Markdown syntax in the plain text
    * mode, so they’re hidden while the HTML source is edited.
    */
@@ -281,7 +292,7 @@
     {/if}
   {/if}
   <Spacer flex />
-  {#if editorStore.config.modes.length > 1}
+  {#if canSwitchMode}
     <Button
       iconic
       disabled={editorStore.hasConverterError}

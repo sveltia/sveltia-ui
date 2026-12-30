@@ -5,7 +5,7 @@
   import Button from '../../button/button.svelte';
   import Icon from '../../icon/icon.svelte';
   import { AVAILABLE_BUTTONS, isHtmlOnlyButton } from '../constants.js';
-  import { toggleInlineFormat } from '../editing/raw-markdown.js';
+  import { toggleInlineFormat } from '../editing/raw-markdown/inline-format.js';
   import { editRawText, registerRawTextShortcut } from '../editing/raw-text-area.js';
   import { runEditorAction } from './actions.js';
 

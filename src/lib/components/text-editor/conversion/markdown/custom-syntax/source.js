@@ -102,12 +102,12 @@ export const fitSyntaxSource = (
 
   const [firstLine, ...lines] = source.split('\n');
 
-  const indent = Math.min(
-    ...getLineIndents(lines)
-      .filter((_line, index) => lines[index].trim())
-      .map((line) => line.indent),
-  );
+  const indents = getLineIndents(lines)
+    .filter((_line, index) => lines[index].trim())
+    .map((line) => line.indent);
 
+  // Code can have nothing but blank lines
+  const indent = indents.length ? Math.min(...indents) : listColumn;
   const padding = ' '.repeat(Math.max(listColumn - indent, 0));
 
   const result = [firstLine, ...lines.map((line) => (line.trim() ? padding + line : line))].join(

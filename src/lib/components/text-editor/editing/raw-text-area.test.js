@@ -1,6 +1,6 @@
 import { isMac } from '@sveltia/utils/events';
 import { describe, expect, it, vi } from 'vitest';
-import { toggleInlineFormat } from './raw-markdown.js';
+import { toggleInlineFormat } from './raw-markdown/inline-format.js';
 import {
   applyRawTextEdit,
   editRawText,

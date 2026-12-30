@@ -465,16 +465,14 @@ describe('A tag in an indented code block', () => {
     ).resolves.not.toMatch(LIVE_TAG_REGEX);
   });
 
-  it.each([
-    ['   - a\n\n    b\n      TAG', '- a\n\n    b\n'],
-    ['   - a\n| b\n\n    TAG', '- a\n| b\n\n'],
-    ['   - a\n===\n\n    TAG', '- a\n===\n\n'],
-  ])('is escaped if the list above is moved to the left: %j', async (markdown, start) => {
-    const result = await convert(markdown.replace('TAG', TAG), () => undefined);
+  it.each(['   - a\n\n    b\n      TAG', '   - a\n| b\n\n    TAG', '   - a\n===\n\n    TAG'])(
+    'stays code as the list above keeps its indentation: %j',
+    async (source) => {
+      const markdown = source.replace('TAG', TAG);
 
-    expect(result).not.toMatch(LIVE_TAG_REGEX);
-    expect(result.startsWith(start)).toBe(true);
-  });
+      await expect(convert(markdown, () => undefined)).resolves.toBe(markdown);
+    },
+  );
 
   it('is escaped if only the tag was told from the text of an item', async () => {
     const markdown = `-      ${TAG}`;

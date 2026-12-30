@@ -257,9 +257,9 @@
 }
 
 // The root of a text or code editor, whose sticky toolbar stays below the toolbars of the outer
-// editors when nested, e.g. in an editor component. The root sets the toolbar height inline, which
-// is added to the offset for the inner editors, while their z-index goes down so the outer
-// toolbars stay on top of an inner toolbar being scrolled away.
+// editors when nested, e.g. in an editor component. The root sets the heights of the toolbar and of
+// the message below it inline, which are added to the offset for the inner editors, while their
+// z-index goes down so both stay on top of an inner toolbar being scrolled away.
 @mixin nestable-editor {
   // Wrapped in `&` to keep the declarations before any nested rules of the including block
   & {
@@ -269,8 +269,9 @@
 
   & > :global(*) {
     --sui-text-editor-inner-toolbar-top: calc(
-      var(--sui-text-editor-toolbar-top) + var(--sui-text-editor-toolbar-height)
+      var(--sui-text-editor-toolbar-top) + var(--sui-text-editor-toolbar-height) +
+        var(--sui-text-editor-message-height)
     );
-    --sui-text-editor-inner-toolbar-z-index: calc(var(--sui-text-editor-toolbar-z-index) - 1);
+    --sui-text-editor-inner-toolbar-z-index: calc(var(--sui-text-editor-toolbar-z-index) - 2);
   }
 }

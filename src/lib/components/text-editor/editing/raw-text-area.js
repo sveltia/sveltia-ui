@@ -1,16 +1,18 @@
 /**
  * Helpers that work on the `<textarea>` of the text editor’s plain text mode: read its value and
  * selection, apply edits to it, and register listeners on it. The Markdown transforms behind the
- * edits are in `raw-markdown.js`.
+ * edits are in the `raw-markdown` folder.
  */
 
 import { isMac, matchesShortcuts } from '@sveltia/utils/events';
 import { getComponentMarkdown } from '../conversion/editor-components.js';
-import { getBlockType, insertMarkdown, joinLines, LINE_BREAK_REGEX } from './raw-markdown.js';
+import { getBlockType } from './raw-markdown/block-type.js';
+import { insertMarkdown } from './raw-markdown/insertion.js';
+import { joinLines, LINE_BREAK_REGEX } from './raw-markdown/line-breaks.js';
 
 /**
  * @import { TextEditorBlockType, TextEditorComponent } from '#lib/typedefs.js';
- * @import { RawTextEdit, RawTextState } from './raw-markdown.js';
+ * @import { RawTextEdit, RawTextState } from './raw-markdown/state.js';
  */
 
 /**

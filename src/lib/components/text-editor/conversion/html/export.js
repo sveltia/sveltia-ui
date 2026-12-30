@@ -20,6 +20,7 @@ import {
 import { isPlainLanguage } from '../../shiki/engine.js';
 import { hasUnsafeScheme } from '../link-safety.js';
 import { decorateTaskList, decorateTaskListItem } from './task-list.js';
+import { hideInertLiquid, withInertLiquid } from './liquid.js';
 import { splitParagraphAroundBlocks } from './paragraph.js';
 import { TEXT_FORMAT_TAGS } from './utils.js';
 
@@ -160,6 +161,12 @@ const exportLinkNode = (editor, node) => {
     output.element.setAttribute('href', url);
   }
 
+  const title = node.getTitle();
+
+  if (isHTMLElement(output.element) && title) {
+    output.element.setAttribute('title', hideInertLiquid(node, title));
+  }
+
   return output;
 };
 
@@ -203,7 +210,7 @@ const exportParagraphNode = (editor, node) => {
  */
 const exportTextNode = (_editor, node) => {
   /** @type {HTMLElement | Text} */
-  let element = document.createTextNode(node.getTextContent());
+  let element = document.createTextNode(hideInertLiquid(node, node.getTextContent()));
 
   TEXT_FORMAT_TAGS.forEach(([format, tagName]) => {
     if (node.hasFormat(format)) {
@@ -246,7 +253,7 @@ const exportCodeNode = (_editor, node) => ({
       code.className = `language-${language}`;
     }
 
-    code.textContent = [...pre.childNodes]
+    const text = [...pre.childNodes]
       .map((child) => {
         if (child.nodeName !== 'BR') {
           return child.textContent;
@@ -259,6 +266,7 @@ const exportCodeNode = (_editor, node) => ({
       })
       .join('');
 
+    code.textContent = hideInertLiquid(node, text);
     pre.replaceChildren(code);
 
     return undefined;
@@ -362,4 +370,4 @@ export const HTML_EXPORT_MAP = new Map(
  * @param {LexicalEditor} editor Editor instance.
  * @returns {string} HTML value.
  */
-export const exportHtml = (editor) => generateHtmlFromNodes(editor);
+export const exportHtml = (editor) => withInertLiquid(() => generateHtmlFromNodes(editor));

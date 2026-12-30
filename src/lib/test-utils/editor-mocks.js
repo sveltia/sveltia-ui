@@ -319,6 +319,7 @@ editorMocks.lexical = {
   $isTextNode: vi.fn((node) => node?.type === 'text'),
   TextNode: class TextNode {},
   ElementNode: ElementNodeClass,
+  $getEditor: vi.fn(() => editorState),
   $getRoot: vi.fn(() => rootState),
   $getSelection: vi.fn(() => selectionState.value),
   HISTORY_MERGE_TAG: 'history-merge',

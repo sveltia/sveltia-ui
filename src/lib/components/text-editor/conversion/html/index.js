@@ -11,6 +11,7 @@ import { HTML_TASK_LIST_IMPORT_MAP } from './task-list.js';
  */
 
 export { editorComponents } from './components.js';
+export { markInertLiquid, $rememberInertLiquid, tidyInertLiquid } from './liquid.js';
 export { findUnsupportedNode } from './unsupported.js';
 export { exportHtml, getCodeLanguage };
 

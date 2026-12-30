@@ -5,7 +5,7 @@
 
 import { SYNTAX_FILL_PLACEHOLDER } from '../../placeholder-chars.js';
 import { LINK_RESOURCE_SOURCE } from '../link-image-syntax.js';
-import { matchAt, matchCodeSpan } from '../syntax.js';
+import { FOOTNOTE_NAME, matchAt, matchCodeSpan } from '../syntax.js';
 import { createDelimiterRun, findInnermostRanges, pairDelimiterRuns } from './delimiter-runs.js';
 import { findInlineBlocks, normalizeLabel } from './inline-blocks.js';
 
@@ -42,7 +42,7 @@ const LINK_DEFINITION_REGEX = new RegExp(
 /**
  * Sticky regular expression to match a reference to a footnote, capturing the label.
  */
-const FOOTNOTE_REFERENCE_REGEX = /\[(\^(?:[^\s\\[\]]|\\[^\s])+)\]/y;
+const FOOTNOTE_REFERENCE_REGEX = new RegExp(`\\[(${FOOTNOTE_NAME})\\]`, 'y');
 /**
  * Sticky regular expression to match the second part of a reference link, like `[b]` in `[a][b]`.
  * It has no label if the text of the link is the label.
@@ -287,7 +287,7 @@ export const findInlineParents = (value, maskedValue, tokens, getContainer, synt
   const labels = new Set();
   let tokenIndex = 0;
 
-  findInlineBlocks(value, maskedValue, tokens, getContainer, labels, hasBraceExpressions)
+  findInlineBlocks({ value, maskedValue, tokens, getContainer, labels, hasBraceExpressions })
     .map((block) => {
       const [originalText, maskedText] = [value, maskedValue].map((string) =>
         string

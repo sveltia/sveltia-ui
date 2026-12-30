@@ -2,9 +2,15 @@
  * Helpers to process a Markdown string outside its fenced code blocks, which are left untouched.
  */
 
-import { CODE_LINE_PLACEHOLDER, TILDE_PLACEHOLDER } from '../placeholder-chars.js';
+import {
+  CODE_BLANK_LINE_PLACEHOLDER,
+  CODE_LINE_PLACEHOLDER,
+  CODE_TAB_PLACEHOLDER,
+  PARAGRAPH_LINE_PLACEHOLDER,
+  TILDE_PLACEHOLDER,
+} from '../placeholder-chars.js';
 import { getColumn, getIndent } from './columns.js';
-import { LIST_MARKER } from './syntax.js';
+import { LIST_MARKER, OPENING_FENCE } from './syntax.js';
 
 /**
  * @typedef {object} CodeBlock
@@ -22,15 +28,21 @@ import { LIST_MARKER } from './syntax.js';
  * markers of list items, if any, which are captured with it. A backtick fence can’t be followed by
  * a backtick on the same line; see `CODE`.
  */
-const LINE_FENCE_REGEX = new RegExp(
-  `^([ \\t]*(?:${LIST_MARKER}[ \\t]+)*)(\`{3,}(?=[^\`]*$)|~{3,})`,
-);
-
+const LINE_FENCE_REGEX = new RegExp(`^([ \\t]*(?:${LIST_MARKER}[ \\t]+)*)(${OPENING_FENCE})`);
 /**
  * Regular expression to match the start of a line, capturing the whitespace and the markers of list
  * items with the whitespace after them.
  */
 const ITEM_START_REGEX = new RegExp(`^([ \\t]*)((?:${LIST_MARKER}[ \\t]+)*)`);
+
+/**
+ * Regular expression to match the placeholders before a line of code the editor has as text; see
+ * `markIndentedCode()`. Or before a line that goes on in a paragraph.
+ */
+const LINE_MARK_REGEX = new RegExp(
+  `^[${CODE_LINE_PLACEHOLDER}${CODE_BLANK_LINE_PLACEHOLDER}${PARAGRAPH_LINE_PLACEHOLDER}]+`,
+);
+
 /**
  * Regular expression to match a line with nothing but the marker of a list item and whitespace.
  */
@@ -49,9 +61,12 @@ const INDENTED_CODE_LINE_REGEX = new RegExp(
  * after the marker of a list item, like `- ~~~`, whose closing fence is indented to the content
  * of the item.
  * @param {string[]} lines Lines of a Markdown string.
+ * @param {(index: number) => number | undefined} [findOtherEnd] Function to get the index of the
+ * last line of any other block that starts at the given line, which isn’t in a code block. There’s
+ * no code block in it.
  * @returns {CodeBlock[]} Code blocks.
  */
-export const findCodeBlocks = (lines) => {
+export const findCodeBlocks = (lines, findOtherEnd = () => undefined) => {
   /** @type {CodeBlock[]} */
   const blocks = [];
   /**
@@ -59,26 +74,30 @@ export const findCodeBlocks = (lines) => {
    * @type {number[]}
    */
   const itemColumns = [];
-  /**
-   * Length of the shortest fence known to be never closed, by the character and the last column
-   * the closing fence can start at.
-   * @type {Map<string, number>}
-   */
-  const unclosedLengths = new Map();
 
   /**
    * Keep track of the list items a line is in.
    * @param {string} line Line that isn’t blank.
    */
   const readItems = (line) => {
-    const [, space, markers] = /** @type {RegExpMatchArray} */ (line.match(ITEM_START_REGEX));
+    const isText =
+      line.startsWith(CODE_LINE_PLACEHOLDER) || line.startsWith(PARAGRAPH_LINE_PLACEHOLDER);
+
+    const [, space, markers] = /** @type {RegExpMatchArray} */ (
+      line
+        .replace(LINE_MARK_REGEX, '')
+        .replaceAll(CODE_TAB_PLACEHOLDER, '\t')
+        .match(ITEM_START_REGEX)
+    );
+
     const column = getColumn(space);
 
     while (itemColumns.length && itemColumns[itemColumns.length - 1] > column) {
       itemColumns.pop();
     }
 
-    if (markers) {
+    // What’s in code or a paragraph isn’t a list
+    if (markers && !isText) {
       itemColumns.push(getColumn(markers, column));
     }
   };
@@ -92,12 +111,9 @@ export const findCodeBlocks = (lines) => {
    */
   const findEnd = (start, prefix, fence) => {
     const [char] = fence;
-    // Indentation of the content of the list item the code block starts in, if any
-    const contentIndent = prefix.trim() ? prefix.length : undefined;
-    const closingColumn = Math.max((itemColumns.at(-1) ?? 0) + 3, getColumn(prefix));
-    const key = `${char}${closingColumn}`;
-    const unclosedLength = unclosedLengths.get(key) ?? Infinity;
-    const isUnclosed = fence.length >= unclosedLength;
+    // Indentation of the content of the list item the code block is in, if any
+    const contentIndent = itemColumns.at(-1) ?? 0;
+    const closingColumn = Math.max(contentIndent + 3, getColumn(prefix));
     // Like Lexical’s `CODE_END_REGEX`, a code block is only closed by a bare fence of the same
     // character that is at least as long as the opening one, so a shorter fence within the block,
     // like ```` ``` ```` within ```` ```` ````, is part of the code. Unlike with
@@ -105,39 +121,20 @@ export const findCodeBlocks = (lines) => {
     // the opening fence is indented as much
     const closingRegex = new RegExp(`^[ \\t]*${char}{${fence.length},}[ \\t]*$`);
 
-    if (!isUnclosed || contentIndent !== undefined) {
-      for (let index = start + 1; index < lines.length; index += 1) {
-        const line = lines[index];
+    for (let index = start + 1; index < lines.length; index += 1) {
+      const line = lines[index];
 
-        // A code block in a list item ends with the item, at a line indented less than its content
-        if (
-          contentIndent !== undefined &&
-          /[^ \t]/.test(line) &&
-          /** @type {RegExpMatchArray} */ (line.match(/^[ \t]*/))[0].length < contentIndent
-        ) {
-          return { end: index - 1, closed: false };
-        }
-
-        if (closingRegex.test(line) && getIndent(line) <= closingColumn) {
-          return { end: index, closed: true };
-        }
+      // A code block in a list item ends with the item, at a line indented less than its content
+      if (/[^ \t]/.test(line) && getIndent(line) < contentIndent) {
+        return { end: index - 1, closed: false };
       }
 
-      unclosedLengths.set(key, fence.length);
+      if (closingRegex.test(line) && getIndent(line) <= closingColumn) {
+        return { end: index, closed: true };
+      }
     }
 
-    // One on a line of its own can have less indentation, unless it’s not closed
-    const itemColumn = itemColumns.at(-1) ?? 0;
-    let end = itemColumn ? start + 1 : lines.length;
-
-    while (
-      end < lines.length &&
-      (!/[^ \t]/.test(lines[end]) || getIndent(lines[end]) >= itemColumn)
-    ) {
-      end += 1;
-    }
-
-    return { end: end - 1, closed: false };
+    return { end: lines.length - 1, closed: false };
   };
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -150,7 +147,11 @@ export const findCodeBlocks = (lines) => {
       itemColumns.pop();
     }
 
-    if (INDENTED_CODE_LINE_REGEX.test(line)) {
+    const otherEnd = findOtherEnd(index);
+
+    if (otherEnd !== undefined) {
+      index = otherEnd;
+    } else if (INDENTED_CODE_LINE_REGEX.test(line)) {
       blocks.push({ start: index, end: index, fence: '', closed: false });
     } else {
       // Like Lexical’s `CODE_START_REGEX`, allow an indented fence, and also one after the marker

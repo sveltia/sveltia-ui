@@ -1,102 +1,74 @@
 /**
- * Finding what could run a script in Markdown once it’s rendered, with real Markdown parsers rather
- * than what the editor makes of it.
+ * Finding what can run a script, or load something that does, in Markdown once it’s rendered. The
+ * Markdown is read with real parsers rather than the way the editor does, and the HTML in it the
+ * way a browser does, so there’s no need to know how a tag can be written. This needs a DOM.
  */
 
 import remarkGfm from 'remark-gfm';
+import remarkMdx from 'remark-mdx';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 
-/**
- * Syntax tree.
- * @typedef {ReturnType<ReturnType<typeof createParser>['parse']>} Root
- */
+import { findActiveMarkdown } from '#lib/components/text-editor/conversion/active-content/inventory.js';
+import {
+  parseWithTagFix,
+  removeTextMarks,
+} from '#lib/components/text-editor/conversion/active-content/misread-tags.js';
 
 /**
- * Node of a syntax tree.
- * @typedef {Root | Root['children'][number]} Nodes
- */
-
-// The type of the parser is inferred
-// eslint-disable-next-line jsdoc/require-jsdoc
-const createParser = () => unified().use(remarkParse);
-
-/**
- * Regular expression to match an HTML tag that can run a script or embed something.
- */
-const ACTIVE_TAG_REGEX = new RegExp(
-  [
-    String.raw`<(?:script|iframe|object|embed|svg|style|link|meta|base|form)\b`,
-    String.raw`<[a-z][^>]*\s(?:on[a-z]+|srcdoc)\s*=`,
-    String.raw`<[a-z][^>]*=\s*["']?\s*(?:javascript|vbscript|data):`,
-  ].join('|'),
-  'i',
-);
-
-/**
- * Regular expression to match a URL that runs a script or embeds something.
- */
-const ACTIVE_URL_REGEX = /^(?:javascript|vbscript|data):/i;
-
-/**
- * Parsers by the name of what they read.
+ * Parsers by the name of what they read. What’s inert in one can be active in another, so the
+ * content has to be safe in each of them. The one for MDX reads the JavaScript as well, unlike that
+ * of the editor.
  */
 const PARSERS = {
-  CommonMark: createParser(),
-  GFM: createParser().use(remarkGfm),
+  markdown: {
+    CommonMark: unified().use(remarkParse),
+    GFM: unified().use(remarkParse).use(remarkGfm),
+  },
+  mdx: {
+    MDX: unified().use(remarkParse).use(remarkGfm).use(remarkMdx),
+  },
 };
 
 /**
- * Get all the nodes in a syntax tree.
- * @param {Nodes} node Root of the tree.
- * @returns {Nodes[]} Nodes.
- */
-const getNodes = (node) => [node, ...('children' in node ? node.children.flatMap(getNodes) : [])];
-
-/**
- * Check if a URL runs a script. A browser ignores the control characters and the whitespace in the
- * scheme.
- * @param {string} url URL.
- * @returns {boolean} Result.
- */
-const isActiveUrl = (url) =>
-  // eslint-disable-next-line no-control-regex
-  ACTIVE_URL_REGEX.test(url.replace(/[\u0000-\u0020]/g, ''));
-
-/**
- * Check if a syntax tree has HTML or a link that could run a script.
- * @param {Root} tree Syntax tree.
- * @returns {boolean} Result.
- */
-const isActive = (tree) => {
-  const nodes = getNodes(tree);
-
-  // The parsers only read a reference as such if there’s a definition
-  const references = new Set(
-    nodes.flatMap((node) => ('referenceType' in node ? node.identifier : [])),
-  );
-
-  return nodes.some((node) => {
-    switch (node.type) {
-      case 'html':
-        return ACTIVE_TAG_REGEX.test(node.value.replace(/<!--[^]*?-->/g, ''));
-      case 'link':
-      case 'image':
-        return isActiveUrl(node.url);
-      case 'definition':
-        return references.has(node.identifier) && isActiveUrl(node.url);
-      default:
-        return false;
-    }
-  });
-};
-
-/**
- * Find the Markdown flavors in which the given Markdown could run a script.
+ * List what’s active in Markdown. A definition isn’t until there’s a reference to it.
  * @param {string} markdown Markdown.
- * @returns {string[]} Names of the flavors.
+ * @param {object} [options] Options.
+ * @param {'markdown' | 'mdx'} [options.format] Format.
+ * @returns {string[]} Descriptions, with the name of the parser. One that can’t read the Markdown,
+ * which is only the case with MDX, gives only that. The whitespace is left out of account, as the
+ * editor can change how code is indented, or join its lines.
  */
-export const findActiveContent = (markdown) =>
-  Object.entries(PARSERS)
-    .filter(([, parser]) => isActive(parser.parse(markdown)))
-    .map(([name]) => name);
+export const listActiveContent = (markdown, { format = 'markdown' } = {}) =>
+  Object.entries(PARSERS[format]).flatMap(([parserName, parser]) => {
+    const isMdx = format === 'mdx';
+    /** @type {{ tree: any, markdown: string }} */
+    let result;
+
+    try {
+      result = isMdx
+        ? { tree: parser.parse(markdown), markdown }
+        : parseWithTagFix(markdown, (source) => parser.parse(source));
+    } catch {
+      return [`${parserName}: unreadable`];
+    }
+
+    return findActiveMarkdown(result.tree, result.markdown, { isMdx }).map(
+      ({ description }) => `${parserName}: ${removeTextMarks(description)}`,
+    );
+  });
+
+/**
+ * List what’s active in saved Markdown but wasn’t in the Markdown it was made from. The same
+ * content in another place isn’t new.
+ * @param {string | string[]} sources Original Markdown, along with any pasted one.
+ * @param {string} markdown Saved Markdown.
+ * @param {object} [options] Options for `listActiveContent()`.
+ * @param {'markdown' | 'mdx'} [options.format] Format.
+ * @returns {string[]} Descriptions.
+ */
+export const listNewActiveContent = (sources, markdown, options) => {
+  const known = new Set([sources].flat().flatMap((source) => listActiveContent(source, options)));
+
+  return listActiveContent(markdown, options).filter((description) => !known.has(description));
+};

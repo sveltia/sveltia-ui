@@ -15,6 +15,7 @@
   import EmojiAutocomplete from './widgets/emoji-autocomplete.svelte';
   import FloatingLinkEditor from './widgets/floating-link-editor.svelte';
   import LexicalRoot from './lexical-root.svelte';
+  import HeldChangeMessage from './widgets/held-change-message.svelte';
   import BlockHandle from './widgets/block-handle.svelte';
   import TableCellMenuButton from './widgets/table-cell-menu-button.svelte';
   import { registerRawTextSelection, registerRawTextSingleLine } from './editing/raw-text-area.js';
@@ -68,9 +69,22 @@
    * string to remove the equation, or `undefined` to leave things as they are. The source is kept
    * as is, so check that it’s read as math, like with `findSyntaxTokens` and `mathSyntax`. Like
    * the other options, it’s only read when the editor is created.
-   * @property {boolean} [pending] Whether the user has changed the rich text content, and the
-   * editor has yet to update {@link value}, which it does a moment later. Bind it to wait for the
-   * change before reading the value, for example to save it. Read-only.
+   * @property {boolean} [pending] Whether the user has changed the content, and the editor has yet
+   * to update {@link value}, which it does a moment later. That takes a pause in typing if the
+   * content is long and has code to check, which is also the case while the user fixes the source
+   * of a {@link heldValue}. Bind it to wait for the change before reading the value, for example to
+   * save it. Read-only.
+   * @property {string} [heldValue] Markdown or HTML with a change that is held back, as it would
+   * make something run that was inert before, like a script in code. The editor shows a message,
+   * and {@link value} stays as it was until the user has fixed the source or agreed to the change.
+   * Bind it and treat the value as invalid as long as it’s set, or saving it would leave out the
+   * change. It’s kept when the editor is removed: give it to a new editor along with the value to
+   * go on with the change, but never save it. Set it to `undefined` to drop the change, for example
+   * when the user reverts the field. Setting another {@link value} drops it as well, unless a new
+   * held value is set at the same time, like when the editor is reused for another field. One given
+   * to an editor is checked again: if it turns out safe, it moves to the value on its own, but not
+   * while the editor is disabled or read-only. Both can still be updated right after the editor is
+   * removed, with what was just typed.
    * @property {'ltr' | 'rtl' | 'auto'} [dir] The `dir` attribute on the editable text box, both
    * the rich text editor and the `<textarea>` element of the plain text mode.
    * @property {TextEditorMode[]} [modes] Enabled modes.
@@ -108,6 +122,7 @@
     /* eslint-disable prefer-const */
     value = $bindable(''),
     pending = $bindable(false),
+    heldValue = $bindable(undefined),
     format = 'markdown',
     syntax = undefined,
     math = false,
@@ -181,6 +196,8 @@
 
   setContext('editorStore', editorStore);
 
+  const heldChangeMessageId = `${editorStore.editorId}-held-change`;
+
   /** Features derived from the editor configuration, which the store holds normalized. */
   const setup = $derived(
     getEditorSetup(/** @type {NormalizedEditorConfig} */ (editorStore.config)),
@@ -217,7 +234,7 @@
      * Get the Markdown or HTML source.
      * @returns {string} Source.
      */
-    getSource: () => editorStore.inputValue,
+    getSource: () => editorStore.sourceValue,
   });
 
   $effect(() => {
@@ -322,6 +339,15 @@
     }
   });
 
+  // Check a change held back earlier, which may turn out safe, once the user can edit it
+  $effect(() => {
+    if (editable && editorStore.initialized && editorStore.heldChange) {
+      untrack(() => {
+        editorStore.recheckHeldChange();
+      });
+    }
+  });
+
   syncEditorProps(editorStore, {
     /**
      * Pass the value to the editor.
@@ -344,6 +370,18 @@
     setPending: (newValue) => {
       pending = newValue;
     },
+    /**
+     * Get the `heldValue` prop.
+     * @returns {string | undefined} Held value.
+     */
+    getHeldValue: () => heldValue,
+    /**
+     * Update the `heldValue` prop.
+     * @param {string | undefined} newValue New value.
+     */
+    setHeldValue: (newValue) => {
+      heldValue = newValue;
+    },
   });
 </script>
 
@@ -357,9 +395,13 @@
   ]}
   {hidden}
   style:--sui-text-editor-toolbar-height="{editorStore.toolbarHeight}px"
+  style:--sui-text-editor-message-height="{editorStore.messageHeight}px"
   {@attach attachFullscreen(editorStore)}
 >
   <TextEditorToolbar {disabled} {readonly} {canFullscreen} />
+  {#if editorStore.heldChange && !hidden}
+    <HeldChangeMessage id={heldChangeMessageId} {editable} />
+  {/if}
   <LexicalRoot
     {...labelAttrs}
     {dir}
@@ -367,7 +409,8 @@
     {disabled}
     {readonly}
     {required}
-    {invalid}
+    invalid={invalid || !!editorStore.heldChange}
+    aria-errormessage={editorStore.heldChange ? heldChangeMessageId : undefined}
   />
   <TextArea
     {...labelAttrs}
@@ -376,7 +419,7 @@
     autoResize={true}
     rows={multiline ? undefined : 1}
     aria-multiline={multiline ? undefined : false}
-    bind:value={editorStore.inputValue}
+    bind:value={editorStore.sourceValue}
     {useEmojiAutocomplete}
     highlight={highlightSource}
     {flex}
@@ -385,7 +428,8 @@
     {disabled}
     {readonly}
     {required}
-    {invalid}
+    invalid={invalid || !!editorStore.heldChange}
+    aria-errormessage={editorStore.heldChange ? heldChangeMessageId : undefined}
   />
   {#if editorStore.config.useEmojiAutocomplete && editable}
     <EmojiAutocomplete />
@@ -535,9 +579,11 @@
 
     // Keep a block moved with the keyboard out from under the sticky toolbar
     &.has-block-handle > :global(.lexical-root > *) {
-      scroll-margin-top: calc(
+      --toolbar-end: calc(
         var(--sui-text-editor-toolbar-top, 0px) + var(--sui-text-editor-toolbar-height, 0px)
       );
+
+      scroll-margin-top: calc(var(--toolbar-end) + var(--sui-text-editor-message-height, 0px));
     }
 
     // The toolbar doesn’t cover anything in fullscreen mode

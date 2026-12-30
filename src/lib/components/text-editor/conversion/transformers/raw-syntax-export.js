@@ -3,6 +3,7 @@
  */
 
 import { $isListItemNode as isListItemNode } from '@lexical/list';
+import { $isHeadingNode as isHeadingNode } from '@lexical/rich-text';
 import { $isLineBreakNode as isLineBreakNode, $isTextNode as isTextNode } from 'lexical';
 import {
   escapeAddedAttributes,
@@ -22,13 +23,21 @@ import {
   markCodeLine,
 } from './indented-code-lines.js';
 import { isInHtmlDocument } from './less-than.js';
-import { getImportedRawSyntax, getRawSyntaxSource } from './raw-syntax-nodes.js';
+import { getImportedRawSyntax, getRawSyntaxSource, isAtLineStart } from './raw-syntax-nodes.js';
+import { isBrokenFence } from './raw-syntax.js';
 import { isCodeSpan, isInScript } from './script.js';
 import { isInTableCell } from './table-pipes.js';
 
 /**
- * @import { TextNode } from 'lexical';
+ * @import { LexicalNode, TextNode } from 'lexical';
  */
+
+/**
+ * Get the text of a node.
+ * @param {LexicalNode} node Node.
+ * @returns {string} Text.
+ */
+const getTextContent = (node) => node.getTextContent();
 
 /**
  * Escape the HTML and the unsafe links the user has typed into raw syntax, which would otherwise be
@@ -47,7 +56,12 @@ const escapeEditedRawSyntax = (node, rawSyntax) => {
     return rawSyntax.replaceAll('<', '&#60;');
   }
 
-  const markdownSource = getRawSyntaxSource(node) ?? '';
+  const importedSource = getRawSyntaxSource(node) ?? '';
+
+  // Any HTML in the info string of a code block was only text, other than what’s escaped already
+  const markdownSource = isBrokenFence(rawSyntax, importedSource)
+    ? importedSource.replace(/(?<!\\)((?:\\\\)*)</g, '$1')
+    : importedSource;
 
   // What was in a code span was text, even if it was HTML
   const source =
@@ -114,22 +128,75 @@ const hideLiquidPipes = (node, rawSyntax) =>
     : rawSyntax;
 
 /**
+ * Check if a label like `[a]:` still goes on in the paragraph above: there’s text on the line above
+ * it, which is in the same blockquote if the label is after the marker of a nested one.
+ * @param {TextNode} node Text node with the label.
+ * @returns {boolean} Result.
+ */
+const isLabelInParagraph = (node) => {
+  const parent = node.getParent();
+
+  if (isHeadingNode(parent)) {
+    return false;
+  }
+
+  const siblings = node.getPreviousSiblings();
+  const index = siblings.findLastIndex(isLineBreakNode);
+  const prefix = siblings.slice(index + 1);
+  const siblingsAbove = siblings.slice(0, Math.max(index, 0));
+  const lineAbove = siblingsAbove.slice(siblingsAbove.findLastIndex(isLineBreakNode) + 1);
+  // There can only be a tab or a blockquote marker before a label. Otherwise, it’s in the text on
+  // the same line
+  const isInText = !isAtLineStart(node);
+
+  if (isInText || index === -1) {
+    return isInText;
+  }
+
+  const level = prefix.map(getTextContent).join('').split('>').length - 1;
+  let levelAbove = 0;
+
+  // Text in bold, for example, isn’t a marker
+  const hasText = lineAbove.some((sibling) => {
+    const text = getTextContent(sibling);
+    const isMarker = isTextNode(sibling) && !sibling.getFormat() && /^[\s>]*$/.test(text);
+
+    levelAbove += isMarker ? text.split('>').length - 1 : 0;
+
+    return !isMarker;
+  });
+
+  return (
+    hasText &&
+    levelAbove >= level &&
+    // The line isn’t moved along with a nested list item
+    !(level && isListItemNode(parent) && parent.getIndent())
+  );
+};
+
+/**
  * Escape the marker at the start of a line that was read as a part of the paragraph, like `1945.`,
- * if the line above it has been removed, as it would start a list then. So is the marker of a line
- * in a list item, whose indentation isn’t kept.
+ * if the line above it has been removed, as it would start a list then. The same goes for a label
+ * like `[a]:`, which would start a definition; see {@link isLabelInParagraph}. So is the marker of
+ * a line in a list item, whose indentation isn’t kept.
  * @param {TextNode} node Text node.
  * @param {string} rawSyntax Raw syntax.
  * @returns {string} Raw syntax.
  */
 const escapeParagraphLine = (node, rawSyntax) => {
-  if (!getImportedRawSyntax(node)?.startsWith(PARAGRAPH_LINE_PLACEHOLDER)) {
+  if (!getImportedRawSyntax(node)?.includes(PARAGRAPH_LINE_PLACEHOLDER)) {
     return rawSyntax;
+  }
+
+  if (rawSyntax.trimStart().startsWith('[')) {
+    return isLabelInParagraph(node) ? rawSyntax : rawSyntax.replace('[', '\\[');
   }
 
   const previous = node.getPreviousSibling();
   const above = isLineBreakNode(previous) ? previous.getPreviousSibling() : previous;
+  const isInLine = !!above && !isLineBreakNode(above);
 
-  return above && !isLineBreakNode(above) && !isListItemNode(node.getParent())
+  return isInLine && !isListItemNode(node.getParent())
     ? rawSyntax
     : rawSyntax.replace(/^( *\d+)(?=[.)])|^( *)(?=[-+*])/, '$&\\');
 };

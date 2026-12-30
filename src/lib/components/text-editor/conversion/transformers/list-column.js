@@ -8,12 +8,18 @@ import { $isListItemNode as isListItemNode, $isListNode as isListNode } from '@l
 import {
   createState,
   $getState as getState,
+  $isLineBreakNode as isLineBreakNode,
   $isParagraphNode as isParagraphNode,
   $setState as setState,
 } from 'lexical';
 
-import { getColumn, LEVEL_SIZE } from '../markdown/columns.js';
+import { interruptsParagraph } from '../markdown/block-structure.js';
+import { getCodeBlocks } from '../markdown/code-blocks.js';
+import { getColumn, getIndent, LEVEL_SIZE } from '../markdown/columns.js';
 import { getLineIndents } from '../markdown/line-indents.js';
+import { FOOTNOTE_REGEX } from '../markdown/list-indents.js';
+import { LOOSE_FOOTNOTE_LABEL } from '../markdown/syntax.js';
+import { getAllNodes } from '../nodes.js';
 import { getCodeSource } from './code-source.js';
 import {
   cacheResult,
@@ -32,7 +38,7 @@ import {
 /**
  * Regular expression to match a paragraph with a footnote or a definition of kramdown.
  */
-const NOTE_REGEX = /^(?:\[\^[^\]\n]+\]:|:[ \t])/m;
+const NOTE_REGEX = new RegExp(`^(?:${LOOSE_FOOTNOTE_LABEL}|:[ \\t])`, 'm');
 
 /**
  * State of a top-level list holding the number of levels it started with in the imported Markdown
@@ -46,6 +52,30 @@ const orphanLevelsState = createState('suiOrphanLevels', {
    */
   parse: (value) => (Number.isSafeInteger(value) ? Math.max(Number(value), 0) : 0),
 });
+
+/**
+ * State of a top-level list holding the indentation it had in the imported Markdown.
+ */
+const listIndentState = createState('suiListIndent', {
+  /**
+   * Parse the state value.
+   * @param {unknown} value Value.
+   * @returns {number} Number of columns.
+   */
+  parse: (value) =>
+    Number(value) > 0 && Number(value) < LEVEL_SIZE ? Math.trunc(Number(value)) : 0,
+});
+
+/**
+ * Remember the indentation a list had in the imported Markdown. Called within an editor update.
+ * @param {ListNode} list Top-level list.
+ * @param {number} indent Number of columns.
+ */
+export const $setListIndent = (list, indent) => {
+  if (indent > 0 && indent < LEVEL_SIZE) {
+    setState(list, listIndentState, indent);
+  }
+};
 
 /**
  * Get the width of the marker of a list item once it’s exported, with the space after it.
@@ -69,7 +99,8 @@ const getLevelColumn = (list) => {
   const wrapper = list?.getParent();
 
   return !list || !isListItemNode(wrapper)
-    ? 0
+    ? // eslint-disable-next-line no-use-before-define -- it uses the functions below
+      getListIndent(/** @type {ListNode | null} */ (list))
     : getOrCacheResult(getCacheKey('level', list.getKey()), () => {
         const outerColumn = getLevelColumn(wrapper.getParent());
         let owner = wrapper.getPreviousSibling();
@@ -105,20 +136,30 @@ const getLevelColumn = (list) => {
 export const getMarkerColumn = (item) => getLevelColumn(item.getParent());
 
 /**
+ * Get the width of what’s before the content of a list item once it’s exported.
+ * @param {ListItemNode} item List item.
+ * @returns {number} Number of columns.
+ */
+const getContentOffset = (item) => {
+  // Any spaces after the one exported with the marker move the content. Unlike in Markdown, there
+  // is no indented code, which four of them or more would start
+  const { length: extraSpaces } = /** @type {RegExpMatchArray} */ (
+    item.getTextContent().match(/^ */)
+  )[0];
+
+  return getMarkerWidth(item) + extraSpaces;
+};
+
+/**
  * Get the column the content of the given list item starts at once it’s exported.
  * @param {ListItemNode} item List item.
  * @returns {number} Column.
  */
 const getContentColumn = (item) =>
-  getOrCacheResult(getCacheKey('content', item.getKey()), () => {
-    // Any spaces after the one exported with the marker move the content. Unlike in Markdown, there
-    // is no indented code, which four of them or more would start
-    const { length: extraSpaces } = /** @type {RegExpMatchArray} */ (
-      item.getTextContent().match(/^ */)
-    )[0];
-
-    return getMarkerColumn(item) + getMarkerWidth(item) + extraSpaces;
-  });
+  getOrCacheResult(
+    getCacheKey('content', item.getKey()),
+    () => getMarkerColumn(item) + getContentOffset(item),
+  );
 
 /**
  * Check if the given block can be part of a list item, or a footnote, above it: an indented
@@ -134,6 +175,143 @@ const canBeInListItem = (block) => {
   const { listDepth, isInNote } = (isCodeNode(block) && getCodeSource(block)) || {};
 
   return !!listDepth || !!isInNote;
+};
+
+/**
+ * Check if the text of a list item has a block with less indentation than the item, which ends the
+ * list. The editor has any line right after an item in it.
+ *
+ * ```markdown
+ *   - ~~~
+ *     code
+ *     ~~~
+ *    <div>
+ * ```
+ * @param {string} text Text of the item.
+ * @param {number} column Column the text would start at if the list lost its indentation.
+ * @param {number} listIndent Indentation of the list.
+ * @returns {boolean} Result.
+ */
+const hasBlockBelow = (text, column, listIndent) => {
+  const itemColumn = column + listIndent;
+  const lines = `${'-'.padStart(itemColumn - 1)} ${text}`.split('\n');
+  const codeBlocks = getCodeBlocks(lines).filter(({ fence }) => fence);
+
+  // Only the first one ends the list, and what’s below it doesn’t matter
+  const lineBelow = lines.find(
+    (line, index) =>
+      index > 0 &&
+      getIndent(line) < itemColumn &&
+      !codeBlocks.some(({ start, end }) => start <= index && index <= end) &&
+      (codeBlocks.some(({ end }) => end === index - 1) || interruptsParagraph(line)),
+  );
+
+  return lineBelow !== undefined && getIndent(lineBelow) >= column;
+};
+
+/**
+ * Check if there’s a block right below a list with less indentation than the text of its last item,
+ * which would be in the item if the list lost its indentation, or a footnote right after the item.
+ * The editor has that in the item, like some renderers, while it ends the list for the others, so
+ * what’s below has to stay where it is.
+ * @param {ListNode} list List.
+ * @returns {boolean} Result.
+ */
+const needsIndent = (list) => {
+  const listIndent = getState(list, listIndentState);
+
+  const item = list
+    .getChildren()
+    .findLast((child) => isListItemNode(child) && !isListNode(child.getFirstChild()));
+
+  if (!listIndent || !isListItemNode(item)) {
+    return false;
+  }
+
+  const [, ...nextLines] = item.getTextContent().split('\n');
+
+  if (nextLines.some((line) => FOOTNOTE_REGEX.test(line.trimStart()))) {
+    return true;
+  }
+
+  const column = getContentOffset(item);
+
+  if (nextLines.length && hasBlockBelow(item.getTextContent().trimStart(), column, listIndent)) {
+    return true;
+  }
+
+  let block = list.getNextSibling();
+
+  while (block && (isCodeNode(block) || (!isListNode(block) && canBeInListItem(block)))) {
+    // The indentation in the code doesn’t matter, only that of its fence
+    const lineBelow = getLineIndents(
+      isCodeNode(block)
+        ? [`${getCodeSource(block)?.indent ?? ''}a`]
+        : block.getTextContent().split('\n'),
+    ).find(({ indent }) => indent < column + listIndent);
+
+    if (lineBelow) {
+      return lineBelow.indent >= column;
+    }
+
+    block = block.getNextSibling();
+  }
+
+  return false;
+};
+
+/**
+ * Get the indentation of a top-level list once it’s exported. It’s only kept if a block needs it,
+ * like the code below, which would be in the item otherwise. So is that of the other lists around
+ * the block, as they’d be nested in each other.
+ *
+ * ```markdown
+ *    - a
+ *
+ *     code
+ * ```
+ * @param {ListNode | null} list List.
+ * @returns {number} Number of columns.
+ */
+const getListIndent = (list) => {
+  const indent = list ? getState(list, listIndentState) : 0;
+
+  if (!list || !indent) {
+    return 0;
+  }
+
+  let isKept = getCachedResult(getCacheKey('keep', list.getKey()));
+
+  if (isKept === undefined) {
+    /** @type {ListNode[]} */
+    const lists = [];
+    /** @type {LexicalNode} */
+    let first = list;
+    let previous = first.getPreviousSibling();
+
+    while (isListNode(previous) || canBeInListItem(previous)) {
+      first = /** @type {LexicalNode} */ (previous);
+      previous = first.getPreviousSibling();
+    }
+
+    /** @type {LexicalNode | null} */
+    let block = first;
+
+    while (isListNode(block) || canBeInListItem(block)) {
+      if (isListNode(block)) {
+        lists.push(block);
+      }
+
+      block = /** @type {LexicalNode} */ (block).getNextSibling();
+    }
+
+    isKept = lists.some(needsIndent);
+    lists.forEach((node) => {
+      cacheResult(getCacheKey('keep', node.getKey()), isKept);
+    });
+  }
+
+  return isKept ? indent : 0;
 };
 
 /**
@@ -256,6 +434,43 @@ const listParagraphState = createState('suiListParagraph', {
 });
 
 /**
+ * State of a list item with several lines holding the column its content started at in the imported
+ * Markdown, once exported, as the indentation of the lines is a part of the text.
+ */
+const contentColumnState = createState('suiContentColumn', {
+  /**
+   * Parse the state value.
+   * @param {unknown} value Value.
+   * @returns {number} Column, or `0` if it’s unknown.
+   */
+  parse: (value) => (Number.isSafeInteger(value) ? Math.max(Number(value), 0) : 0),
+});
+
+/**
+ * Remember the indentation a list item had in the imported Markdown, for a node over lines, like a
+ * code block in MDX, whose lines are kept as written until it’s exported. It’s replaced with the
+ * column of the content at the end of the import. Called within an editor update.
+ * @param {ListItemNode} item List item at the top level.
+ * @param {number} indent Number of columns.
+ */
+export const $setItemIndent = (item, indent) => {
+  setState(item, contentColumnState, indent);
+};
+
+/**
+ * Get how far the content of a list item has moved since it was imported, like when the level of
+ * the item is changed, or the list is pasted into another one.
+ * @param {ListItemNode} item List item.
+ * @returns {{ column: number, offset: number } | undefined} Column it started at, and number of
+ * columns to move the lines in the item by, or `undefined` if the column isn’t known.
+ */
+export const getContentMove = (item) => {
+  const column = getState(item, contentColumnState);
+
+  return column ? { column, offset: getContentColumn(item) - column } : undefined;
+};
+
+/**
  * Get the column of the list item the given paragraph is part of once it’s exported. The editor has
  * a paragraph of a list item after the first one as a paragraph below the list, which starts with
  * the indentation as text.
@@ -332,10 +547,30 @@ export const getListColumn = (block) => {
 };
 
 /**
+ * Number the items of a list, which Lexical only does once the import is done. The width of a
+ * marker depends on it. Called within an editor update.
+ * @param {ListNode} list List.
+ */
+const $numberItems = (list) => {
+  let number = list.getStart();
+
+  list.getChildren().forEach((item) => {
+    if (isListItemNode(item)) {
+      if (item.getValue() !== number) {
+        item.setValue(number);
+      }
+
+      number += isListNode(item.getFirstChild()) ? 0 : 1;
+    }
+  });
+};
+
+/**
  * Remember what the imported blocks are part of, as the editor has them at the top level: the
  * paragraphs in the list items, whose indentation isn’t a part of the text, and the lists in
- * something else, like a footnote; see {@link getExtraIndent} and {@link getOrphanLevels}. Called
- * within an editor update.
+ * something else, like a footnote; see {@link getExtraIndent} and {@link getOrphanLevels}. So is
+ * where the content of the items starts; see {@link getContentMove}. Called within an editor
+ * update.
  * @param {LexicalNode[]} blocks Imported blocks.
  */
 export const $rememberContainers = (blocks) => {
@@ -351,7 +586,30 @@ export const $rememberContainers = (blocks) => {
     }
   });
 
+  const listNodes = getAllNodes(blocks.filter((block) => isListNode(block)));
+
+  listNodes.filter(isListNode).forEach($numberItems);
+
   // The columns of the items depend on the levels
+  const items = withExportCache(() =>
+    listNodes.filter(isListItemNode).map((item) => {
+      const children = item.getChildren();
+
+      if (children.some((child) => isLineBreakNode(child))) {
+        return { item, column: getContentColumn(item) };
+      }
+
+      return {
+        item,
+        // The list can lose its indentation
+        column:
+          !item.getIndent() && children.some((child) => child.getTextContent().includes('\n'))
+            ? getContentColumn(item) - getMarkerColumn(item) + getState(item, contentColumnState)
+            : 0,
+      };
+    }),
+  );
+
   const paragraphs = withExportCache(() =>
     blocks.filter((block) => {
       const column = isParagraphNode(block) ? getListColumn(block) : 0;
@@ -359,6 +617,10 @@ export const $rememberContainers = (blocks) => {
       return column && getLineIndents([block.getTextContent()])[0].indent - column < 4;
     }),
   );
+
+  items.forEach(({ item, column }) => {
+    setState(item, contentColumnState, column);
+  });
 
   paragraphs.forEach((block) => {
     setState(block, listParagraphState, true);

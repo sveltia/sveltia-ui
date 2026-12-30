@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createEditor, disposeEditors } from '#lib/test-utils/html-editor.js';
 import { convertMarkdownToLexical } from '../../conversion/import.js';
 import { findSyntaxTokens } from '../../conversion/markdown/custom-syntax/tokens.js';
-import { createDocuments, createRandom, pick } from '../mdx/test-utils.js';
+import { createDocuments, createRandom, pick } from '#lib/test-utils/random-mdx.js';
 import { withMath } from './index.js';
 
 /**

@@ -38,10 +38,11 @@ const escapeMdxSyntax = (node, markdown) =>
 
 /**
  * Regular expression to match text that could start a statement in MDX: the word that starts one,
- * or the start of the word at the end of a node, as the rest can be in the next one.
+ * or the start of the word at the end of a node, as the rest can be in the next one. MDX leaves out
+ * a byte order mark at the start of the document.
  */
 const ESM_KEYWORD_START_REGEX =
-  /^(?:(?:import|export)(?: |$)|(?:i(?:m(?:p(?:or?)?)?)?|e(?:x(?:p(?:or?)?)?)?)$)/;
+  /^\uFEFF?(?:(?:import|export)(?: |$)|(?:i(?:m(?:p(?:or?)?)?)?|e(?:x(?:p(?:or?)?)?)?)$)/;
 
 /**
  * Check if the text from the given node on starts with the word that starts a statement in MDX.
@@ -53,12 +54,12 @@ const startsWithEsmKeyword = (node) => {
   /** @type {LexicalNode | null} */
   let current = node;
 
-  while (isTextNode(current) && text.length < 7) {
+  while (isTextNode(current) && text.length < 8) {
     text += current.getTextContent();
     current = current.getNextSibling();
   }
 
-  return /^(?:import|export)(?: |$)/.test(text);
+  return /^\uFEFF?(?:import|export)(?: |$)/.test(text);
 };
 
 /**
@@ -69,8 +70,8 @@ const startsWithEsmKeyword = (node) => {
  * @returns {string} Escaped Markdown.
  */
 const escapeEsmKeyword = (node, markdown) =>
-  /^[ie]/.test(markdown) && startsWithEsmKeyword(node) && isAtStatementStart(node)
-    ? `&#${markdown.charCodeAt(0)};${markdown.slice(1)}`
+  /^\uFEFF?[ie]/.test(markdown) && startsWithEsmKeyword(node) && isAtStatementStart(node)
+    ? markdown.replace(/[ie]/, (letter) => `&#${letter.charCodeAt(0)};`)
     : markdown;
 
 /**

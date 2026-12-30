@@ -10,7 +10,7 @@
   import Icon from '../../icon/icon.svelte';
   import { $insertHorizontalRule as insertHorizontalRule } from '../editing/block.js';
   import { AVAILABLE_BUTTONS } from '../constants.js';
-  import { insertMarkdown } from '../editing/raw-markdown.js';
+  import { insertMarkdown } from '../editing/raw-markdown/insertion.js';
   import { editRawText } from '../editing/raw-text-area.js';
   import { HORIZONTAL_RULE_MARKDOWN } from '../conversion/transformers/hr.js';
   import { runEditorAction } from './actions.js';

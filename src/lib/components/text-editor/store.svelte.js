@@ -1,5 +1,7 @@
 import { generateElementId } from '@sveltia/utils/element';
 import { untrack } from 'svelte';
+import { loadParsers } from './conversion/active-content/check.js';
+import { createChangeHold } from './conversion/active-content/hold.svelte.js';
 import { convertHtmlToLexical, convertMarkdownToLexical } from './conversion/import.js';
 import { normalizeConfig } from './config.js';
 
@@ -41,6 +43,8 @@ export const createEditorStore = () => {
   let textArea = $state();
   /** @type {number} */
   let toolbarHeight = $state(0);
+  /** @type {number} */
+  let messageHeight = $state(0);
   /** @type {boolean} */
   let componentHasFocus = $state(false);
   /** @type {boolean} */
@@ -72,6 +76,17 @@ export const createEditorStore = () => {
    */
   let importing = false;
 
+  /** Gate that holds back a change that would make something active by mistake. */
+  const changeHold = createChangeHold({
+    /* eslint-disable jsdoc/require-jsdoc */
+    getConfig: () => config,
+    accept: (value) => {
+      // eslint-disable-next-line no-use-before-define -- only called once the store is there
+      store.setExportedValue(value);
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
+
   /**
    * Flag a conversion error, which takes the editor out of the rich text mode, and shows the error
    * to the user.
@@ -87,15 +102,45 @@ export const createEditorStore = () => {
   };
 
   /**
-   * Convert the Markdown or HTML {@link inputValue} to Lexical nodes. Disable the rich text mode
-   * and restore the original value when there is an error while conversion.
+   * Load the parsers the changes are checked with. The user can already type in the meantime, and
+   * what they type is checked once the parsers are there. If they can’t be loaded, the rich text
+   * mode is disabled, as no change could be checked, and the user goes on with the source.
+   */
+  const prepareCheck = async () => {
+    try {
+      await loadParsers();
+    } catch (ex) {
+      // The editor can be gone by now
+      if (editor) {
+        // Pass on what was just typed, so it’s in the source
+        // eslint-disable-next-line no-use-before-define -- only called once the store is there
+        store.flushExport?.({ force: true });
+        setConverterError(true);
+        // eslint-disable-next-line no-console
+        console.error(ex);
+      }
+    }
+  };
+
+  /**
+   * Get the value with a change that is held back or yet to be checked, if any.
+   * @returns {string | undefined} Value.
+   */
+  const getUnsavedValue = () => changeHold.waitingValue ?? changeHold.change?.value;
+
+  /**
+   * Convert the Markdown or HTML {@link inputValue} to Lexical nodes, or the value held back, if
+   * any. Disable the rich text mode and restore the original value when there is an error while
+   * conversion.
    */
   const convertToLexical = async () => {
     if (!editor || !initialized) {
       return;
     }
 
+    const heldValue = getUnsavedValue();
     const originalValue = inputValue;
+    const value = heldValue ?? originalValue;
 
     importCount += 1;
 
@@ -103,18 +148,28 @@ export const createEditorStore = () => {
 
     importing = true;
 
+    // What’s held back is still compared with the last good value
+    if (heldValue === undefined) {
+      changeHold.setBaseline(originalValue ?? '');
+    }
+
+    // The value of a code editor is only code
+    if (!config.isCodeEditor) {
+      prepareCheck();
+    }
+
     try {
       // We should avoid an empty editor; there should be at least one `<p>`, so give it an empty
       // string if the `value` is `undefined`
       // @see https://github.com/facebook/lexical/issues/2308
       const exported =
         config.format === 'html'
-          ? await convertHtmlToLexical(editor, inputValue || '')
-          : await convertMarkdownToLexical(editor, inputValue || '', enabledTransformers);
+          ? await convertHtmlToLexical(editor, value || '')
+          : await convertMarkdownToLexical(editor, value || '', enabledTransformers);
 
       // Skip an import superseded by a newer one, which sets its own value
       if (exported !== undefined) {
-        lastImport = { source: originalValue, exported };
+        lastImport = { source: value, exported };
       }
     } catch (ex) {
       // Go through the setter, so the editor actually falls back to the plain text mode
@@ -127,6 +182,25 @@ export const createEditorStore = () => {
       if (importId === importCount) {
         importing = false;
       }
+    }
+  };
+
+  /**
+   * Set the {@link inputValue}, and import it in the rich text mode.
+   * @param {string} newValue New value.
+   */
+  const updateInputValue = (newValue) => {
+    const hasChange = inputValue !== newValue;
+
+    if (hasChange) {
+      changeHold.reset();
+    }
+
+    // eslint-disable-next-line no-use-before-define -- only called once the store is there
+    store.setExportedValue(newValue);
+
+    if (useRichText && (hasChange || editor?.getEditorState().isEmpty())) {
+      convertToLexical();
     }
   };
 
@@ -162,12 +236,27 @@ export const createEditorStore = () => {
       return inputValue;
     },
     set inputValue(newValue) {
-      const hasChange = inputValue !== newValue;
+      // An editor without the plain text mode only shows the source to have it fixed. That’s over
+      // with another value, unlike one the user is typing there
+      if (inputValue !== newValue && !config.modes.includes('plain-text')) {
+        useRichText = true;
+      }
 
-      store.setExportedValue(newValue);
-
-      if (useRichText && (hasChange || editor?.getEditorState().isEmpty())) {
-        convertToLexical();
+      updateInputValue(newValue);
+    },
+    get heldChange() {
+      return changeHold.change;
+    },
+    get sourceValue() {
+      return getUnsavedValue() ?? inputValue;
+    },
+    set sourceValue(newValue) {
+      if (getUnsavedValue() === undefined) {
+        updateInputValue(newValue);
+      } else if (newValue === inputValue) {
+        changeHold.reset();
+      } else {
+        changeHold.edit(newValue);
       }
     },
     get selection() {
@@ -190,6 +279,12 @@ export const createEditorStore = () => {
     },
     set toolbarHeight(newValue) {
       toolbarHeight = newValue;
+    },
+    get messageHeight() {
+      return messageHeight;
+    },
+    set messageHeight(newValue) {
+      messageHeight = newValue;
     },
     get componentHasFocus() {
       return componentHasFocus;
@@ -222,7 +317,7 @@ export const createEditorStore = () => {
       showConverterError = newValue;
     },
     get pending() {
-      return pending || runningOperations > 0;
+      return pending || runningOperations > 0 || changeHold.waitingValue !== undefined;
     },
     set pending(newValue) {
       pending = newValue;
@@ -254,6 +349,61 @@ export const createEditorStore = () => {
       };
     },
     /**
+     * Take a value exported from the Lexical editor after a change, which is held back if it would
+     * make something active by mistake.
+     * @param {string} value Exported value.
+     * @param {string[]} [trustedValues] Values of the editor components in it.
+     */
+    submitChange: (value, trustedValues) => {
+      if (value === inputValue) {
+        changeHold.reset();
+      } else if (config.isCodeEditor) {
+        store.setExportedValue(value);
+      } else {
+        changeHold.submit(value, trustedValues);
+      }
+    },
+    addPastedValue: changeHold.addPastedValue,
+    flushCheck: changeHold.flush,
+    keepHeldChange: changeHold.keep,
+    /**
+     * Show a change held back earlier, compared with the current value.
+     * @param {string} value Value with the change.
+     */
+    restoreHeldChange: (value) => {
+      changeHold.setBaseline(inputValue ?? '');
+      changeHold.hold(value);
+
+      if (useRichText) {
+        convertToLexical();
+      }
+    },
+    /**
+     * Check a change held back earlier, if it hasn’t been since the editor has it: as the source,
+     * or once it’s exported from the Lexical editor.
+     */
+    recheckHeldChange: () => {
+      if (!changeHold.change || changeHold.isChecked()) {
+        return;
+      }
+
+      if (!useRichText) {
+        changeHold.recheck();
+      } else if (!importing) {
+        convertToLexical();
+      }
+    },
+    /**
+     * Go back to the last good value.
+     */
+    discardHeldChange: () => {
+      changeHold.reset();
+
+      if (useRichText) {
+        convertToLexical();
+      }
+    },
+    /**
      * Get the value last imported if the given value, exported by the editor, is only that value
      * written in the editor’s own Markdown or HTML style.
      * @param {string} value Exported value.
@@ -268,6 +418,8 @@ export const createEditorStore = () => {
     setExportedValue: (value) => {
       if (inputValue !== value) {
         inputValue = value;
+        // Another value may well be converted, so let the user try
+        hasConverterError = false;
         inputValueListeners.get(store)?.(value);
       }
     },
@@ -285,8 +437,8 @@ export const createEditorStore = () => {
 
 /**
  * Keep the bindable props of a `<TextEditor>` or `<CodeEditor>` in sync with its editor store: the
- * `pending` flag, and the value going into and coming out of the editor. This must be called
- * during the component initialization, after the store is created.
+ * `pending` flag, and the value and the held change going into and coming out of the editor. This
+ * must be called during the component initialization, after the store is created.
  * @param {TextEditorStore} editorStore Editor store.
  * @param {object} args Arguments.
  * @param {() => string} args.getInputValue Read the props and return them as the editor input
@@ -294,8 +446,14 @@ export const createEditorStore = () => {
  * @param {(inputValue: string) => void} args.setValue Update the props with the editor input value
  * when it changes.
  * @param {(pending: boolean) => void} args.setPending Update the `pending` prop.
+ * @param {() => string | undefined} [args.getHeldValue] Read the `heldValue` prop, which is tracked
+ * as well.
+ * @param {(heldValue: string | undefined) => void} [args.setHeldValue] Update the `heldValue` prop.
  */
-export const syncEditorProps = (editorStore, { getInputValue, setValue, setPending }) => {
+export const syncEditorProps = (
+  editorStore,
+  { getInputValue, setValue, setPending, getHeldValue = () => undefined, setHeldValue = () => {} },
+) => {
   /**
    * Input value last passed on to the props.
    * @type {string | undefined}
@@ -306,6 +464,11 @@ export const syncEditorProps = (editorStore, { getInputValue, setValue, setPendi
    * @type {string | undefined}
    */
   let latestValue = undefined;
+  /**
+   * Held value last passed on to the props, or taken from them.
+   * @type {string | undefined}
+   */
+  let appliedHeldValue = undefined;
 
   $effect(() => {
     setPending(editorStore.pending);
@@ -325,9 +488,25 @@ export const syncEditorProps = (editorStore, { getInputValue, setValue, setPendi
     }
 
     const newValue = getInputValue();
+    const newHeldValue = getHeldValue();
+    const hasNewHeldValue = newHeldValue !== appliedHeldValue;
+
+    appliedHeldValue = newHeldValue;
 
     untrack(() => {
+      // This drops a change held back from another value, unless the app has given a new one along
+      // with the value, like when it reuses the editor for another field
       editorStore.inputValue = newValue;
+
+      if (!hasNewHeldValue || newHeldValue === editorStore.heldChange?.value) {
+        return;
+      }
+
+      if (newHeldValue && newHeldValue !== newValue) {
+        editorStore.restoreHeldChange(newHeldValue);
+      } else if (editorStore.heldChange) {
+        editorStore.discardHeldChange();
+      }
     });
   });
 
@@ -339,11 +518,15 @@ export const syncEditorProps = (editorStore, { getInputValue, setValue, setPendi
     }
 
     const newValue = editorStore.inputValue;
+    const newHeldValue = editorStore.heldChange?.value;
 
     appliedValue = newValue;
+    appliedHeldValue = newHeldValue;
 
+    // Both at once, as the effect above would otherwise take a value just replaced for a new one
     untrack(() => {
       setValue(newValue);
+      setHeldValue(newHeldValue);
     });
   });
 
@@ -359,11 +542,22 @@ export const syncEditorProps = (editorStore, { getInputValue, setValue, setPendi
   $effect(() => () => {
     queueMicrotask(() => {
       if (
-        latestValue !== undefined &&
-        latestValue !== appliedValue &&
-        untrack(getInputValue) === appliedValue
+        untrack(getInputValue) !== appliedValue ||
+        // An app can give no held value in other ways, like an empty string
+        (untrack(getHeldValue) || undefined) !== (appliedHeldValue || undefined)
       ) {
+        return;
+      }
+
+      if (latestValue !== undefined && latestValue !== appliedValue) {
         setValue(latestValue);
+      }
+
+      // Unlike `pending`, a held change is left to the app, which can give it to a new editor
+      const heldValue = untrack(() => editorStore.heldChange?.value);
+
+      if (heldValue !== (appliedHeldValue || undefined)) {
+        setHeldValue(heldValue);
       }
     });
   });

@@ -8,8 +8,11 @@ import { getColumn } from '../columns.js';
 import {
   ATX_HEADING_MARKER,
   countBackslashesBefore,
+  FOOTNOTE_LABEL,
+  getBlockquoteLevel,
   LIST_MARKER,
   MARKER_END,
+  OPENING_FENCE,
   SETEXT_UNDERLINE,
   THEMATIC_BREAK,
 } from '../syntax.js';
@@ -47,7 +50,7 @@ const SINGLE_LINE_BLOCK_REGEX = new RegExp(
 /**
  * Regular expression to match the opening fence of a code block, capturing the fence.
  */
-const OPENING_FENCE_REGEX = /^(`{3,}(?=[^`]*$)|~{3,})/;
+const OPENING_FENCE_REGEX = new RegExp(`^(${OPENING_FENCE})`);
 /**
  * Regular expression to match a line that makes the paragraph before it a heading.
  */
@@ -61,7 +64,7 @@ const TABLE_DELIMITER_ROW_REGEX = /^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*
 /**
  * Regular expression to match the label a footnote definition starts with.
  */
-const FOOTNOTE_LABEL_REGEX = /^\[\^[^\s[\]]+\]:/;
+const FOOTNOTE_LABEL_REGEX = new RegExp(`^${FOOTNOTE_LABEL}`);
 /**
  * Regular expression to match the start of a line with a list item that can interrupt a paragraph:
  * one that isn’t empty, and starts with 1 if it’s numbered. A `-` alone is a heading underline.
@@ -174,147 +177,229 @@ const isParagraphSyntax = (value, tokens, hasBraceExpressions) =>
   );
 
 /**
- * Find the blocks with inline content: paragraphs, headings and table cells.
- * @param {string} value Markdown.
- * @param {string} maskedValue Same Markdown, with syntax replaced with placeholders.
- * @param {TextEditorSyntaxToken[]} tokens Syntax in the Markdown.
- * @param {(lineStart: number) => string | undefined} getContainer Function to get a string that’s
- * the same for two lines in the same blockquote and list item.
- * @param {Set<string>} labels Set to add the labels of the footnotes to, like `^1`.
- * @param {boolean} hasBraceExpressions Whether the syntax has expressions like those of MDX.
- * @returns {Block[]} Blocks in order.
+ * Get the column of each `>` the given line starts with, followed by that of the text after them.
+ * @param {string} line Line.
+ * @returns {number[]} Columns.
  */
-export const findInlineBlocks = (
-  value,
-  maskedValue,
-  tokens,
-  getContainer,
-  labels,
-  hasBraceExpressions,
-) => {
+const getQuoteColumns = (line) => {
+  /** @type {number[]} */
+  const columns = [];
+  let column = 0;
+
+  [.../** @type {RegExpMatchArray} */ (line.match(/^[ \t>]*/))[0]].forEach((char) => {
+    if (char === '>') {
+      columns.push(column);
+    }
+
+    column = getColumn(char, column);
+  });
+
+  return [...columns, column];
+};
+
+/**
+ * Line of the Markdown, with what’s known about it without the lines before it.
+ * @typedef {object} Line
+ * @property {string} text Line itself.
+ * @property {string} markers Markers of the quotes and list items the line starts with.
+ * @property {{ content: string, offset: number }} item Rest of the line after the markers, and its
+ * index on the line.
+ * @property {string | undefined} footnoteLabel Label of the footnote the line starts, if any.
+ * @property {string} content Content of the line, without the label.
+ * @property {number} start Start index of the content in the Markdown.
+ * @property {number} end End index of the content in the Markdown.
+ * @property {string | undefined} container String that’s the same for two lines in the same
+ * blockquote and list item.
+ * @property {number} depth Number of the quotes the line is in.
+ * @property {number[]} quoteColumns Columns; see {@link getQuoteColumns}.
+ * @property {boolean} hasListMarker Whether there’s a list marker, which can be only text.
+ * @property {boolean} isIndented Whether the line is indented, like the content of a footnote.
+ * @property {TextEditorSyntaxToken[]} tokens Syntax that starts on the line.
+ */
+
+/**
+ * What a line is, given the lines before it.
+ * @typedef {object} LineRole
+ * @property {boolean} isListItem Whether the line starts a list item.
+ * @property {string | undefined} fence Fence of the code block the line starts, if any.
+ * @property {boolean} isSyntaxOnly Whether the line is blank, or has nothing but syntax, which is a
+ * block on its own.
+ */
+
+/**
+ * Options of the reader.
+ * @typedef {object} ReaderOptions
+ * @property {string} value Markdown.
+ * @property {string} maskedValue Same Markdown, with syntax replaced with placeholders.
+ * @property {TextEditorSyntaxToken[]} tokens Syntax in the Markdown.
+ * @property {(lineStart: number) => string | undefined} getContainer Function to get a string
+ * that’s the same for two lines in the same blockquote and list item.
+ * @property {Set<string>} labels Set to add the labels of the footnotes to, like `^1`.
+ * @property {boolean} hasBraceExpressions Whether the syntax has expressions like those of MDX.
+ */
+
+/**
+ * Reader that finds the blocks with inline content. It goes through the lines once, and keeps track
+ * of what is open: the list items, the footnote, the fenced code block, the paragraph and the
+ * table.
+ */
+class InlineBlockReader {
   /** @type {Block[]} */
-  const blocks = [];
+  blocks = [];
+
   /**
    * Paragraph the next line can continue.
    * @type {Block | undefined}
    */
-  let paragraph;
+  paragraph;
+
   /**
    * Whether the paragraph goes on after its blockquote, list item or footnote, where it can’t be a
    * table.
    */
-  let isLazy = false;
+  isLazy = false;
+
   /**
-   * Container and blockquote level of the line the last paragraph or table starts on.
+   * Container of the line the last paragraph or table starts on.
    * @type {string | undefined}
    */
-  let blockContainer;
-  let blockDepth = 0;
+  blockContainer;
+
+  /** Blockquote level of that line, or the one the last fenced code block starts on. */
+  blockDepth = 0;
+
   /** Start of the last line, without the container markers and the lines syntax on it starts on. */
-  let previousStart = 0;
+  previousStart = 0;
+
   /**
    * Nested list items the current line is in.
    * @type {ListItem[]}
    */
-  const listItems = [];
+  listItems = [];
+
   /** Whether the last line is a list item without content, which ends at a blank line. */
-  let isListItemEmpty = false;
+  isListItemEmpty = false;
+
   /**
    * Regular expression to match the closing fence of the code block the line is in.
    * @type {RegExp | undefined}
    */
-  let closingFenceRegex;
-  let isInFootnote = false;
-  let isInTable = false;
-  let lineStart = 0;
-  let tokenIndex = 0;
+  closingFenceRegex;
 
-  maskedValue.split('\n').forEach((line) => {
-    const markers = getContainerMarkers(line);
-    const trimmedLine = trimLine(line, markers.length);
-    const [footnoteLabel] = trimmedLine.content.match(FOOTNOTE_LABEL_REGEX) ?? [];
+  isInFootnote = false;
+
+  isInTable = false;
+
+  /** Start index of the next line. */
+  lineStart = 0;
+
+  /** Index of the first syntax that starts after the current line. */
+  tokenIndex = 0;
+
+  /**
+   * Create a reader.
+   * @param {ReaderOptions} options Options.
+   */
+  constructor(options) {
+    this.options = options;
+  }
+
+  /**
+   * Take the next line apart, and move on to the one after it.
+   * @param {string} text Line.
+   * @returns {Line} Line.
+   */
+  parseLine(text) {
+    const { tokens, getContainer } = this.options;
+    const { lineStart, tokenIndex: firstTokenIndex } = this;
+    const markers = getContainerMarkers(text);
+    const item = trimLine(text, markers.length);
+    const [footnoteLabel] = item.content.match(FOOTNOTE_LABEL_REGEX) ?? [];
 
     // The label of a footnote is a container marker as well
     const { content, offset } = footnoteLabel
-      ? trimLine(line, trimmedLine.offset + footnoteLabel.length)
-      : trimmedLine;
+      ? trimLine(text, item.offset + footnoteLabel.length)
+      : item;
 
-    const start = lineStart + offset;
-    const end = start + content.length;
-    const container = getContainer(lineStart);
-    const { length: depth } = markers.replace(/[^>]/g, '');
-    const hasListMarker = /[-+*.)]/.test(markers);
-    /**
-     * Column of each `>` the line starts with, followed by that of the text after them.
-     * @type {number[]}
-     */
-    const quoteColumns = [];
-    let textColumn = 0;
+    while (tokens[this.tokenIndex]?.start < lineStart + text.length) {
+      this.tokenIndex += 1;
+    }
 
-    [.../** @type {RegExpMatchArray} */ (line.match(/^[ \t>]*/))[0]].forEach((char) => {
-      if (char === '>') {
-        quoteColumns.push(textColumn);
-      }
+    this.lineStart += text.length + 1;
 
-      textColumn = getColumn(char, textColumn);
-    });
-
-    quoteColumns.push(textColumn);
-
-    /**
-     * Check if the line is in the innermost list item, or there is none.
-     * @returns {boolean} Result.
-     */
-    const isInListItem = () => {
-      const { column, depth: itemDepth } = listItems.at(-1) ?? { column: 0, depth: 0 };
-
-      return quoteColumns[itemDepth] >= column;
+    return {
+      text,
+      markers,
+      item,
+      footnoteLabel,
+      content,
+      start: lineStart + offset,
+      end: lineStart + offset + content.length,
+      container: getContainer(lineStart),
+      depth: getBlockquoteLevel(markers),
+      quoteColumns: getQuoteColumns(text),
+      hasListMarker: /[-+*.)]/.test(markers),
+      isIndented: /^(?: {4}| {0,3}\t)/.test(text.slice(text.lastIndexOf('>', offset) + 1)),
+      tokens: tokens.slice(firstTokenIndex, this.tokenIndex),
     };
+  }
 
-    // The content of a footnote is indented
-    const isIndented = /^(?: {4}| {0,3}\t)/.test(line.slice(line.lastIndexOf('>', offset) + 1));
-    const firstTokenIndex = tokenIndex;
+  /**
+   * Check if the line is in the innermost list item, or there is none.
+   * @param {Line} line Line.
+   * @returns {boolean} Result.
+   */
+  isInListItem({ quoteColumns }) {
+    const { column, depth } = this.listItems.at(-1) ?? { column: 0, depth: 0 };
 
-    while (tokens[tokenIndex]?.start < lineStart + line.length) {
-      tokenIndex += 1;
+    return quoteColumns[depth] >= column;
+  }
+
+  /**
+   * Read a line after the opening fence of a code block, which ends at the closing fence or with
+   * the container it’s in.
+   * @param {Line} line Line.
+   * @param {RegExp} closingFenceRegex Regular expression to match the closing fence.
+   * @returns {boolean} Whether the line is a part of the block.
+   */
+  readFencedLine(line, closingFenceRegex) {
+    const { blockDepth } = this;
+    const [quoteMarkers] = /** @type {RegExpMatchArray} */ (line.text.match(/^(?:[ \t]*>)*/));
+
+    // Any marker after those of the quotes the code block is in is a part of the code
+    const { content: code } = trimLine(
+      line.text.replace(/^(?:[ \t]*>)+/, (match) => match.split('>').slice(blockDepth).join('>')),
+      0,
+    );
+
+    const isInCode =
+      getBlockquoteLevel(quoteMarkers) >= blockDepth &&
+      (!code || (this.isInListItem(line) && (!this.isInFootnote || line.isIndented)));
+
+    if (!isInCode || closingFenceRegex.test(code)) {
+      this.closingFenceRegex = undefined;
     }
 
-    lineStart += line.length + 1;
+    return isInCode;
+  }
 
-    if (closingFenceRegex) {
-      const [quoteMarkers] = /** @type {RegExpMatchArray} */ (line.match(/^(?:[ \t]*>)*/));
-      const { length: quoteDepth } = quoteMarkers.replace(/[^>]/g, '');
-
-      // Any marker after those of the quotes the code block is in is a part of the code
-      const { content: code } = trimLine(
-        line.replace(/^(?:[ \t]*>)+/, (match) => match.split('>').slice(blockDepth).join('>')),
-        0,
-      );
-
-      const isInCode =
-        quoteDepth >= blockDepth && (!code || (isInListItem() && (!isInFootnote || isIndented)));
-
-      if (!isInCode || closingFenceRegex.test(code)) {
-        closingFenceRegex = undefined;
-      }
-
-      if (isInCode) {
-        return;
-      }
-    }
-
-    if (isListItemEmpty && !hasListMarker && !trimmedLine.content) {
-      listItems.pop();
-    }
+  /**
+   * Tell what the line is.
+   * @param {Line} line Line.
+   * @returns {LineRole} Role.
+   */
+  getRole(line) {
+    const { value, hasBraceExpressions } = this.options;
+    const { text, content, depth, hasListMarker, tokens } = line;
 
     // A line like `2024. Foo` or `*` is a part of the paragraph, unless it’s after the list item
     // the paragraph is in
     const isListItem =
       hasListMarker &&
-      (!paragraph ||
-        depth !== blockDepth ||
-        !isInListItem() ||
-        INTERRUPTING_LIST_ITEM_REGEX.test(line));
+      (!this.paragraph ||
+        depth !== this.blockDepth ||
+        !this.isInListItem(line) ||
+        INTERRUPTING_LIST_ITEM_REGEX.test(text));
 
     // A fence ends the paragraph, unless it’s after a marker that is a part of the paragraph
     const [, fence] =
@@ -323,125 +408,250 @@ export const findInlineBlocks = (
     const isSyntaxOnly =
       !content ||
       (!content.replaceAll(SYNTAX_FILL_PLACEHOLDER, '').replace(/[ \t]/g, '') &&
-        !isParagraphSyntax(value, tokens.slice(firstTokenIndex, tokenIndex), hasBraceExpressions));
+        !isParagraphSyntax(value, tokens, hasBraceExpressions));
 
-    // Any other line is a part of the paragraph, even if it’s not in the same list item or footnote
-    const isParagraphEnd =
-      !paragraph ||
+    return { isListItem, fence, isSyntaxOnly };
+  }
+
+  /**
+   * Check if the paragraph above ends before the line. Any line that doesn’t end it is a part of
+   * it, even if it’s not in the same list item or footnote.
+   * @param {Line} line Line.
+   * @param {LineRole} role Role.
+   * @returns {boolean} Result, which is `true` if there’s no paragraph.
+   */
+  isParagraphEnd(
+    { content, footnoteLabel, depth, hasListMarker },
+    { isListItem, fence, isSyntaxOnly },
+  ) {
+    return (
+      !this.paragraph ||
       isListItem ||
       !!fence ||
       (!hasListMarker &&
         (isSyntaxOnly ||
           !!footnoteLabel ||
-          depth > blockDepth ||
-          SINGLE_LINE_BLOCK_REGEX.test(content)));
+          depth > this.blockDepth ||
+          SINGLE_LINE_BLOCK_REGEX.test(content)))
+    );
+  }
 
-    // Leave the list items the line isn’t in
-    if (isParagraphEnd && (markers || trimmedLine.content)) {
-      while (!isInListItem()) {
-        listItems.pop();
+  /**
+   * Enter the list items that start on the line.
+   * @param {Line} line Line.
+   */
+  openListItems({ text, markers, item }) {
+    const prefix = item.content ? text.slice(0, item.offset) : markers;
+    let position = 0;
+    let positionColumn = 0;
+    let depth = 0;
+
+    [...prefix.matchAll(/([^ \t\r>]+)([ \t]*)/g)].forEach(
+      ({ 0: match, 1: marker, 2: space, index }) => {
+        const quotes = prefix.slice(position, index);
+        const markerColumn = getColumn(quotes + marker, positionColumn);
+
+        position = index + match.length;
+        positionColumn = getColumn(space, markerColumn);
+        depth += getBlockquoteLevel(quotes);
+
+        // The content of an item that starts with an empty line is one column after the marker
+        this.listItems.push({ column: space ? positionColumn : markerColumn + 1, depth });
+      },
+    );
+  }
+
+  /**
+   * Leave the list items and the footnote the line isn’t in, and enter those that start on it.
+   * @param {Line} line Line.
+   * @param {LineRole} role Role.
+   */
+  updateContainers(line, role) {
+    const { markers, item, footnoteLabel, content, isIndented } = line;
+    const isParagraphEnd = this.isParagraphEnd(line, role);
+
+    if (isParagraphEnd && (markers || item.content)) {
+      while (!this.isInListItem(line)) {
+        this.listItems.pop();
       }
     }
 
-    isListItemEmpty = isListItem && !trimmedLine.content;
+    this.isListItemEmpty = role.isListItem && !item.content;
 
-    if (isListItem) {
-      const prefix = trimmedLine.content ? line.slice(0, trimmedLine.offset) : markers;
-      let position = 0;
-      let positionColumn = 0;
-      let itemDepth = 0;
-
-      [...prefix.matchAll(/([^ \t\r>]+)([ \t]*)/g)].forEach(
-        ({ 0: match, 1: marker, 2: space, index }) => {
-          const quotes = prefix.slice(position, index);
-          const markerColumn = getColumn(quotes + marker, positionColumn);
-
-          position = index + match.length;
-          positionColumn = getColumn(space, markerColumn);
-          itemDepth += quotes.replace(/[^>]/g, '').length;
-
-          // The content of an item that starts with an empty line is one column after the marker
-          listItems.push({ column: space ? positionColumn : markerColumn + 1, depth: itemDepth });
-        },
-      );
+    if (role.isListItem) {
+      this.openListItems(line);
     }
 
     if (footnoteLabel) {
-      labels.add(normalizeLabel(footnoteLabel.slice(1, -2)));
-      isInFootnote = true;
+      this.options.labels.add(normalizeLabel(footnoteLabel.slice(1, -2)));
+      this.isInFootnote = true;
     } else if (isParagraphEnd && content && !isIndented) {
-      isInFootnote = false;
+      this.isInFootnote = false;
     }
+  }
+
+  /**
+   * Close the paragraph or the table that is open.
+   */
+  closeBlock() {
+    this.paragraph = undefined;
+    this.isInTable = false;
+  }
+
+  /**
+   * Add the cells of a table row.
+   * @param {number} start Start index of the row.
+   * @param {number} end End index of the row.
+   */
+  addCells(start, end) {
+    findCells(this.options.value, start, end).forEach((cell) => {
+      this.blocks.push(cell);
+    });
+  }
+
+  /**
+   * Check if the line is the delimiter row of a table whose header row is the last line of the
+   * given paragraph.
+   * @param {Line} line Line.
+   * @param {Block} paragraph Paragraph.
+   * @returns {boolean} Result.
+   */
+  isDelimiterRow({ content, start, end }, paragraph) {
+    const { value } = this.options;
+
+    return (
+      /[|:]/.test(content) &&
+      TABLE_DELIMITER_ROW_REGEX.test(content) &&
+      findCells(value, start, end).length ===
+        findCells(value, this.previousStart, paragraph.end).length
+    );
+  }
+
+  /**
+   * Start a table with the last line of the given paragraph as the header row.
+   * @param {Block} paragraph Paragraph.
+   */
+  openTable(paragraph) {
+    const { end } = paragraph;
+
+    if (paragraph.start < this.previousStart) {
+      paragraph.end = this.previousStart;
+    } else {
+      this.blocks.pop();
+    }
+
+    this.addCells(this.previousStart, end);
+    this.paragraph = undefined;
+    this.isInTable = true;
+  }
+
+  /**
+   * Add the line to the block that is open, or start another one.
+   * @param {Line} line Line.
+   * @param {LineRole} role Role.
+   */
+  readContent(line, { isListItem, fence, isSyntaxOnly }) {
+    const { paragraph } = this;
+    const { content, start, end, container, depth, hasListMarker, footnoteLabel } = line;
 
     // Whether the line is in the same container as the last paragraph or table
     const isContinuation =
-      container === blockContainer &&
+      container === this.blockContainer &&
       !hasListMarker &&
       !footnoteLabel &&
-      (!isInFootnote || isIndented);
+      (!this.isInFootnote || line.isIndented);
 
     if (paragraph && hasListMarker && !isListItem) {
       paragraph.end = end;
-      isLazy = true;
+      this.isLazy = true;
     } else if (isSyntaxOnly) {
-      // A blank line, or a line with nothing but syntax, which is a block on its own
-      paragraph = undefined;
-      isInTable = false;
+      this.closeBlock();
     } else if (
       paragraph &&
-      !isLazy &&
+      !this.isLazy &&
       isContinuation &&
-      /[|:]/.test(content) &&
-      TABLE_DELIMITER_ROW_REGEX.test(content) &&
-      findCells(value, start, end).length === findCells(value, previousStart, paragraph.end).length
+      this.isDelimiterRow(line, paragraph)
     ) {
-      const { end: headerEnd } = paragraph;
-
-      // The last line of the paragraph is the header row
-      if (paragraph.start < previousStart) {
-        paragraph.end = previousStart;
-      } else {
-        blocks.pop();
-      }
-
-      findCells(value, previousStart, headerEnd).forEach((cell) => blocks.push(cell));
-      paragraph = undefined;
-      isInTable = true;
+      this.openTable(paragraph);
     } else if (fence) {
-      closingFenceRegex = new RegExp(`^${fence[0]}{${fence.length},}$`);
-      blockDepth = depth;
-      paragraph = undefined;
-      isInTable = false;
+      this.closingFenceRegex = new RegExp(`^${fence[0]}{${fence.length},}$`);
+      this.blockDepth = depth;
+      this.closeBlock();
     } else if (SINGLE_LINE_BLOCK_REGEX.test(content)) {
-      blocks.push({ start, end });
-      paragraph = undefined;
-      isInTable = false;
+      this.blocks.push({ start, end });
+      this.closeBlock();
     } else if (paragraph && isContinuation && SETEXT_UNDERLINE_REGEX.test(content)) {
-      paragraph = undefined;
-    } else if (isInTable && isContinuation) {
-      findCells(value, start, end).forEach((cell) => blocks.push(cell));
-    } else if (paragraph && !isListItem && !footnoteLabel && depth <= blockDepth) {
+      this.paragraph = undefined;
+    } else if (this.isInTable && isContinuation) {
+      this.addCells(start, end);
+    } else if (paragraph && !isListItem && !footnoteLabel && depth <= this.blockDepth) {
       paragraph.end = end;
-      isLazy ||= !isContinuation;
+      this.isLazy ||= !isContinuation;
     } else {
-      paragraph = { start, end, isParagraph: true };
-      blocks.push(paragraph);
-      blockContainer = container;
-      blockDepth = depth;
-      isLazy = false;
-      isInTable = false;
+      this.paragraph = { start, end, isParagraph: true };
+      this.blocks.push(this.paragraph);
+      this.blockContainer = container;
+      this.blockDepth = depth;
+      this.isLazy = false;
+      this.isInTable = false;
     }
+  }
 
-    // Syntax can be over lines, and only the last one can be the header row of a table
+  /**
+   * Remember where the line starts. Syntax can be over lines, and only the last one can be the
+   * header row of a table.
+   * @param {Line} line Line.
+   */
+  updatePreviousStart({ start, end }) {
+    const { value } = this.options;
     const lastLineStart = value.lastIndexOf('\n', end - 1) + 1;
 
-    previousStart =
+    this.previousStart =
       lastLineStart > start
         ? lastLineStart +
           /** @type {RegExpMatchArray} */ (value.slice(lastLineStart, end).match(/^[ \t>]*/))[0]
             .length
         : start;
-  });
+  }
 
-  return blocks;
-};
+  /**
+   * Read a line.
+   * @param {string} text Line.
+   */
+  readLine(text) {
+    const line = this.parseLine(text);
+
+    if (this.closingFenceRegex && this.readFencedLine(line, this.closingFenceRegex)) {
+      return;
+    }
+
+    if (this.isListItemEmpty && !line.hasListMarker && !line.item.content) {
+      this.listItems.pop();
+    }
+
+    const role = this.getRole(line);
+
+    this.updateContainers(line, role);
+    this.readContent(line, role);
+    this.updatePreviousStart(line);
+  }
+
+  /**
+   * Read all the lines.
+   * @returns {Block[]} Blocks in order.
+   */
+  read() {
+    this.options.maskedValue.split('\n').forEach((text) => {
+      this.readLine(text);
+    });
+
+    return this.blocks;
+  }
+}
+
+/**
+ * Find the blocks with inline content: paragraphs, headings and table cells.
+ * @param {ReaderOptions} options Options.
+ * @returns {Block[]} Blocks in order.
+ */
+export const findInlineBlocks = (options) => new InlineBlockReader(options).read();

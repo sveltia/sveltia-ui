@@ -6,6 +6,7 @@
 import { INFO_BACKTICK, TILDE_PLACEHOLDER } from '../placeholder-chars.js';
 import {
   ATX_HEADING_REGEX,
+  createHtmlBlockReader,
   interruptsParagraph,
   isParagraphLine,
   SETEXT_UNDERLINE_REGEX,
@@ -18,7 +19,12 @@ import {
   parseOpeningFence,
 } from './code-blocks.js';
 import { isSyntaxLine } from './custom-syntax/mask.js';
-import { DEFINITION_DESTINATION, DEFINITION_LABEL, DELIMITER_ROW } from './syntax.js';
+import {
+  DEFINITION_DESTINATION,
+  DEFINITION_LABEL,
+  DELIMITER_ROW,
+  FOOTNOTE_FENCE_REGEX,
+} from './syntax.js';
 
 /**
  * @import { OpeningFence } from './code-blocks.js';
@@ -177,8 +183,9 @@ export const convertSetextHeadings = (value) => {
       ) {
         lines.push(line);
 
-        // A line of syntax is a block on its own, which ends the paragraph before it, if any
-        if (!isParagraphLine(line) || isSyntaxLine(line)) {
+        // A line of syntax is a block on its own, which ends the paragraph before it, if any. The
+        // line of a footnote that starts with a code block is no paragraph either
+        if (!isParagraphLine(line) || isSyntaxLine(line) || FOOTNOTE_FENCE_REGEX.test(line)) {
           start = lines.length;
         }
 
@@ -232,6 +239,36 @@ export const trimBlankBlockquoteLines = (value) => {
 };
 
 /**
+ * Put a blank line between a blockquote and an HTML block right after it, like a comment, which
+ * ends the quote. Lexical would take the block, and the text after it, for a part of the quote.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ * @see https://spec.commonmark.org/0.31.2/#html-blocks
+ */
+export const separateQuotes = (value) => {
+  if (!/^ {0,3}>/m.test(value) || !/^ {0,3}</m.test(value)) {
+    return value;
+  }
+
+  return mapOutsideCodeBlocks(value, (part) => {
+    const { isInBlock } = createHtmlBlockReader();
+    let isInQuote = false;
+
+    return part
+      .split('\n')
+      .map((line) => {
+        const isHtml = isInBlock(line);
+        const isSeparate = isInQuote && isHtml;
+
+        isInQuote = !isHtml && (/^ {0,3}>/.test(line) || (isInQuote && !interruptsParagraph(line)));
+
+        return isSeparate ? `\n${line}` : line;
+      })
+      .join('\n');
+  });
+};
+
+/**
  * Regular expression to match the delimiter row of a table.
  */
 const DELIMITER_ROW_REGEX = new RegExp(`^${DELIMITER_ROW}`);
@@ -272,30 +309,42 @@ export const padEmptyTableRows = (value) => {
 };
 
 /**
- * Regular expression to match a blockquote marker with something right after it.
+ * Regular expression to match a blockquote marker with indentation before it, or with something
+ * right after it.
  */
-const TIGHT_QUOTE_MARKER_REGEX = /^>(?=[^ \t])/;
+const QUOTE_MARKER_REGEX = /^(?: {1,3}>[ \t]?|>(?=[^ \t]))/;
 
 /**
  * Put a space after the marker of each line of a blockquote that has none, like `>> a` after
  * `> b`. Lexical only takes a marker with a space for one, so the line would be imported as a lazy
- * continuation line with the marker as text, and the quote would gain a level.
+ * continuation line with the marker as text, and the quote would gain a level. The same goes for a
+ * marker with indentation, like ` > b` after `> a`.
  * @param {string} value Markdown string to process.
  * @returns {string} Processed Markdown string.
  * @see https://spec.commonmark.org/0.31.2/#block-quotes
  */
 export const padBlockquoteMarkers = (value) => {
-  if (!/^>[^ \t\n]/m.test(value)) {
+  if (!/^(?:>[^ \t\n]| {1,3}>)/m.test(value)) {
     return value;
   }
 
   return mapOutsideCodeBlocks(value, (part) => {
     let isInQuote = false;
+    const lines = part.split('\n');
 
-    return part
-      .split('\n')
-      .map((line) => {
-        const padded = isInQuote ? line.replace(TIGHT_QUOTE_MARKER_REGEX, '> ') : line;
+    // Whether each line, or one right below it, has a marker Lexical can read, so the first lines
+    // of a blockquote aren’t left out of it
+    const hasReadableMarker = lines.reduceRight((/** @type {boolean[]} */ result, line, index) => {
+      result[index] = /^>(?:[ \t]|$)/.test(line) || (line.startsWith('>') && !!result[index + 1]);
+
+      return result;
+    }, []);
+
+    return lines
+      .map((line, index) => {
+        isInQuote ||= hasReadableMarker[index];
+
+        const padded = isInQuote ? line.replace(QUOTE_MARKER_REGEX, '> ') : line;
 
         if (/^>(?:[ \t]|$)/.test(padded)) {
           isInQuote = true;

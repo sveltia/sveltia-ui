@@ -9,7 +9,7 @@ import { getCodeBlocks, parseOpeningFence } from '../markdown/code-blocks.js';
 import { CODE_LINE_PLACEHOLDER, INFO_BACKTICK } from '../placeholder-chars.js';
 import { isPlainLanguage } from '../../shiki/engine.js';
 import { FOOTNOTE_COLUMN, getColumn, getItemColumn } from '../markdown/columns.js';
-import { LIST_MARKER } from '../markdown/syntax.js';
+import { LIST_MARKER, LOOSE_FOOTNOTE_LABEL } from '../markdown/syntax.js';
 import { getCodeSource, setCodeSource } from './code-source.js';
 import { markCode } from './html-code.js';
 import { getCodeIndent } from './list-column.js';
@@ -44,7 +44,7 @@ const LIST_ITEM_START_REGEX = new RegExp(`^([ \\t]*)${LIST_MARKER}(?:[ \\t]+(?=\
  * Regular expression to match the label of a footnote or the marker of a definition of kramdown,
  * with the whitespace after it.
  */
-const NOTE_START_REGEX = /^(?:\[\^[^\]]+\]:|:(?=[ \t]))[ \t]*/;
+const NOTE_START_REGEX = new RegExp(`^(?:${LOOSE_FOOTNOTE_LABEL}|:(?=[ \\t]))[ \\t]*`);
 /**
  * How many lines to look back for the list items a code block is in.
  */

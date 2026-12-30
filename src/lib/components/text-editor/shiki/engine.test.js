@@ -115,6 +115,9 @@ describe('shiki engine', () => {
     expect(getCodeLanguageFromFileName('notes.txt')).toBe('plain');
     expect(getCodeLanguageFromFileName('captions.unknown')).toBe('plain');
     expect(getCodeLanguageFromFileName('LICENSE')).toBe('plain');
+    // Properties of any object
+    expect(getCodeLanguageFromFileName('a.constructor')).toBe('plain');
+    expect(getCodeLanguageFromFileName('a.__proto__')).toBe('plain');
     expect(getCodeLanguageFromFileName('folder.d/LICENSE')).toBe('plain');
     expect(getCodeLanguageFromFileName('')).toBe('plain');
   });

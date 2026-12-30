@@ -53,6 +53,12 @@ describe('hideTagsInLinks()', () => {
   it('takes linear time', () => {
     expectLinearTime((size) => `<b> [a](${' \n'.repeat(size)}c`, hideTagsInLinks, 5000);
     expectLinearTime((size) => `<b> [a](b${' '.repeat(size)}\nc`, hideTagsInLinks, 5000);
+    expectLinearTime((size) => `${'- '.repeat(size)}[a](b) <c>`, hideTagsInLinks, 2000);
+    expectLinearTime(
+      (size) => `${'- '.repeat(size)}${'+ '.repeat(size)}<c>`,
+      hideTagsInLinks,
+      1000,
+    );
   });
 });
 

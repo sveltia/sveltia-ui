@@ -31,6 +31,15 @@ describe('getHighlightedTokens', () => {
     ]);
   });
 
+  it('should leave out a color that would add other declarations', () => {
+    const color = 'red; position: fixed';
+
+    expect(getHighlightedTokens('foo', () => [[{ content: 'foo', color, bold: true }]])).toEqual([
+      { content: 'foo', color: undefined, bold: true },
+      { content: '\n' },
+    ]);
+  });
+
   it('should handle an empty value', () => {
     expect(getHighlightedTokens('', highlightLines)).toEqual([{ content: '\n' }]);
   });

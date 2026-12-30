@@ -3,6 +3,7 @@
   import { getContext, onMount, untrack } from 'svelte';
   import { on } from 'svelte/events';
   import { IMPORT_UPDATE_TAG } from './constants.js';
+  import { getComponentValues } from './conversion/active-content/check.js';
   import { handleEditorMouseDown, isStaticDecoratorContent } from './editing/caret.js';
   import { saveSelection } from './editing/selection.js';
   import { initEditor } from './core.js';
@@ -86,14 +87,23 @@
       return;
     }
 
+    // The user can’t have changed a value held back earlier, which may turn out safe by now
+    if (!editable && editorStore.heldChange) {
+      return;
+    }
+
     // Keep the value as given when the content is the one last imported, which the editor only
     // writes in its own Markdown style, e.g. `_text_` for `*text*`: that’s not a change, whether
     // the content is untouched or the user has undone their changes to it
     const newValue = editorStore.getImportedValue(exportedValue) ?? exportedValue;
+    const { editor, config } = editorStore;
 
-    if (inputValue !== newValue) {
-      editorStore.setExportedValue(newValue);
-    }
+    editorStore.submitChange(
+      newValue,
+      editor && inputValue !== newValue && !config.isCodeEditor
+        ? getComponentValues(editor, config.components, config.format)
+        : [],
+    );
 
     editorStore.selection = selection;
   };
@@ -249,11 +259,21 @@
   onMount(() => {
     const { editor, enabledTransformers, flush, dispose } = initEditor(editorStore.config, {
       onExport,
+      onPaste: editorStore.addPastedValue,
     });
+
+    /**
+     * Export the content and check it right away.
+     * @param {{ force?: boolean }} [options] Options; see `flushCheck()`.
+     */
+    const flushExport = (options) => {
+      flush();
+      editorStore.flushCheck(options);
+    };
 
     editorStore.editor = editor;
     editorStore.enabledTransformers = enabledTransformers;
-    editorStore.flushExport = flush;
+    editorStore.flushExport = flushExport;
 
     // The root is bound before this runs
     const root = /** @type {HTMLElement} */ (lexicalRoot);
@@ -286,7 +306,7 @@
     return () => {
       // Pass on what was just typed, as Firefox and Safari don’t fire `focusout` when the focused
       // root is removed. This does nothing if the change has been passed on already
-      flush();
+      flushExport({ force: true });
       unregister();
       dispose();
       editor.setRootElement(null);

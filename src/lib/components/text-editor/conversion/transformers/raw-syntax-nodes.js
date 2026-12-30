@@ -53,22 +53,45 @@ export const IMPORT_ONLY = {
 const LINE_END = String.raw` *(?! )(?=[ \t]*$)`;
 
 /**
+ * Regular expression source to match a blockquote, ATX heading or list item marker, and any others
+ * right after it, like in `> > - a`. A long run would take quadratic time to import if each marker
+ * were a node of its own.
+ */
+const MARKER_RUN = [
+  `(?:>|(?:${ATX_HEADING_MARKER}|${LIST_MARKER})${MARKER_END})`,
+  `(?: {0,3}(?:>|(?:${ATX_HEADING_MARKER}|${LIST_MARKER})${MARKER_END}))*`,
+].join('');
+
+/**
  * Block syntax at the start of a line, after up to 3 spaces.
  */
 const BLOCK_SYNTAX = [
   // Thematic break, which comes first as it can start like a bullet list item
   `${THEMATIC_BREAK_MARKER}${LINE_END}`,
-  // ATX heading, bullet list item or ordered list item, which comes before a setext heading
-  // underline, as a single `-` is a list item
-  `(?:${ATX_HEADING_MARKER}|${LIST_MARKER})${MARKER_END}`,
+  // Blockquote, ATX heading, bullet list item or ordered list item, which comes before a setext
+  // heading underline, as a single `-` is a list item
+  MARKER_RUN,
+  // List item in a definition list item, like `: * a`
+  `(?:: +)+${LIST_MARKER}${MARKER_END}`,
   // Setext heading underline
   `${SETEXT_UNDERLINE_MARKER}${LINE_END}`,
   // Delimiter row of a table the editor has as text, as the table element isn’t enabled. Any tab
   // before it is left out of the match
   String.raw`(?! *\t)${DELIMITER_ROW}`,
-  // Blockquote, or code fence with its info string, in which no escapes can be added, up to a tab
-  `>|${CODE_FENCE}[^\\t\\n]*`,
+  // Code fence with its info string, in which no escapes can be added, up to a tab
+  `${CODE_FENCE}[^\\t\\n]*`,
 ].join('|');
+
+/**
+ * Regular expression source to match a label in a paragraph, which can have any indentation, like
+ * in a list item; see `markDefinitionLines()`. A tab is left out of the match; see
+ * {@link LINE_END}.
+ */
+const PARAGRAPH_LABEL = [
+  String.raw`(?:^ *|(?<=^ *\t[ \t]*))`,
+  PARAGRAPH_LINE_PLACEHOLDER,
+  DEFINITION_LABEL,
+].join('');
 
 /**
  * Regular expression to match the Markdown syntax that the editor imports as text, but that has to
@@ -78,7 +101,10 @@ const BLOCK_SYNTAX = [
  * formatting. It can be in a definition list item of kramdown, like `: [a]: b`.
  */
 export const RAW_SYNTAX_REGEX = new RegExp(
-  `^${PARAGRAPH_LINE_PLACEHOLDER}? {0,3}(?:${BLOCK_SYNTAX}|(?:: +)*${DEFINITION_LABEL})`,
+  [
+    `^${PARAGRAPH_LINE_PLACEHOLDER}? {0,3}(?:${BLOCK_SYNTAX}|(?:: +)*${DEFINITION_LABEL})`,
+    PARAGRAPH_LABEL,
+  ].join('|'),
 );
 
 /**
@@ -88,9 +114,12 @@ export const RAW_SYNTAX_REGEX = new RegExp(
  */
 export const INDENTED_RAW_SYNTAX_REGEX = new RegExp(
   [
-    `(?:^${PARAGRAPH_LINE_PLACEHOLDER}? *(?! )|(?=\\S)(?<=^ *\\t[ \\t]*))`,
-    `(?:${BLOCK_SYNTAX}|${DEFINITION_LABEL})`,
-  ].join(''),
+    [
+      `(?:^${PARAGRAPH_LINE_PLACEHOLDER}? *(?! )|(?=\\S)(?<=^ *\\t[ \\t]*))`,
+      `(?:${BLOCK_SYNTAX}|${DEFINITION_LABEL})`,
+    ].join(''),
+    PARAGRAPH_LABEL,
+  ].join('|'),
 );
 
 /**
@@ -180,12 +209,14 @@ export const isAtLineStart = (node) => {
     isTextNode(sibling) &&
     /^\s*$/.test(sibling.getTextContent().replace(INDENTED_RAW_SYNTAX_REGEX, ''));
 
-  return getNodesBeforeOnLine(node, {
+  const siblings = getNodesBeforeOnLine(node, {
     /**
      * Stop at the first node that isn’t blank.
      * @param {LexicalNode} sibling Node.
      * @returns {boolean} Result.
      */
     isLast: (sibling) => !isBlank(sibling),
-  }).every(isBlank);
+  });
+
+  return siblings.every(isBlank);
 };
