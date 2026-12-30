@@ -279,6 +279,25 @@
    * @type {boolean}
    */
   let rendered = $state(false);
+  /**
+   * Whether the viewport is narrow. Only followed while {@link position} is `auto`.
+   * @type {boolean}
+   */
+  let narrow = $state(false);
+  /**
+   * The position with `auto` resolved. The prop itself is never assigned, as Svelte would reset it
+   * whenever the props spread onto this component change.
+   * @type {Exclude<ToastPosition, 'auto'>}
+   */
+  const resolvedPosition = $derived.by(() => {
+    if (position !== 'auto') {
+      return position;
+    }
+
+    // In the RTL layout, a `bottom-right`-positioned toast is actually displayed in the
+    // bottom-left corner thanks to the `inset-inline-start/end` CSS properties
+    return narrow ? 'bottom-center' : 'bottom-right';
+  });
 
   /**
    * The longest delay `setTimeout()` accepts, in milliseconds.
@@ -295,7 +314,9 @@
     };
   });
 
-  onMount(() => {
+  // This has to come before the effect that puts the toast in a lane, so the viewport width is
+  // known by then
+  $effect(() => {
     if (position !== 'auto') {
       return undefined;
     }
@@ -304,9 +325,7 @@
 
     // eslint-disable-next-line jsdoc/require-jsdoc
     const setMode = () => {
-      // In the RTL layout, a `bottom-right`-positioned toast is actually displayed in the
-      // bottom-left corner thanks to the `inset-inline-start/end` CSS properties
-      position = mql.matches ? 'bottom-center' : 'bottom-right';
+      narrow = mql.matches;
     };
 
     setMode();
@@ -345,9 +364,9 @@
     moveBase(popover);
 
     // The newest toast goes next to the edge of the screen: last at the bottom, first at the top
-    const lane = getLane(popover, position);
+    const lane = getLane(popover, resolvedPosition);
 
-    if (position.startsWith('top-')) {
+    if (resolvedPosition.startsWith('top-')) {
       lane.prepend(toast);
     } else {
       lane.append(toast);
@@ -405,7 +424,7 @@
 <div
   {...restProps}
   bind:this={toast}
-  class={['sui', 'toast', position, 'selectable-text']}
+  class={['sui', 'toast', resolvedPosition, 'selectable-text']}
   aria-hidden={!show}
   onpointerenter={() => {
     hovered = true;

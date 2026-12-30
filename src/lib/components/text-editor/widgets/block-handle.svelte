@@ -31,6 +31,7 @@
   import { mergeUnregisters } from '../utils.js';
   import { createBlockDrag } from './block-drag.svelte.js';
   import { getBlockRects, getHandlePosition, getRectIn } from './block-rects.js';
+  import { followRoot, followWindow } from './floating-button.js';
 
   /**
    * @import { TextEditorStore } from '#lib/typedefs.js';
@@ -236,34 +237,31 @@
   };
 
   /**
-   * Timer to check the focus once it has settled.
-   * @type {number | undefined}
+   * Check whether the editor or the handle has the focus.
    */
-  let focusTimer;
+  const checkFocus = () => {
+    const { activeElement } = document;
+
+    // Hold the block while the handle or its menu has the focus, so Tab and the menu act on it
+    const onHandle =
+      !!container?.contains(activeElement) ||
+      isMenuOpen() ||
+      activeElement?.closest('[data-block-handle-menu]')?.getAttribute('data-block-handle-menu') ===
+        editorStore.editorId;
+
+    hasFocus = onHandle || activeElement === getRootElement();
+
+    if (!drag.dragging) {
+      heldKey = onHandle ? (heldKey ?? key) : null;
+    }
+  };
 
   /**
-   * Check whether the editor or the handle has the focus, once it has settled. While it moves, it’s
-   * on `<body>` for a moment.
+   * Follow the content with the handle, and the drop line while a block is dragged.
    */
-  const updateFocus = () => {
-    window.clearTimeout(focusTimer);
-    focusTimer = window.setTimeout(() => {
-      const { activeElement } = document;
-
-      // Hold the block while the handle or its menu has the focus, so Tab and the menu act on it
-      const onHandle =
-        !!container?.contains(activeElement) ||
-        isMenuOpen() ||
-        activeElement
-          ?.closest('[data-block-handle-menu]')
-          ?.getAttribute('data-block-handle-menu') === editorStore.editorId;
-
-      hasFocus = onHandle || activeElement === getRootElement();
-
-      if (!drag.dragging) {
-        heldKey = onHandle ? (heldKey ?? key) : null;
-      }
-    });
+  const onScroll = () => {
+    reposition();
+    drag.update();
   };
 
   $effect(() => {
@@ -291,28 +289,7 @@
         readState();
         reposition();
       }),
-      editor.registerRootListener((root) => {
-        if (!root) {
-          return undefined;
-        }
-
-        const resizeObserver = new ResizeObserver(reposition);
-
-        resizeObserver.observe(root);
-
-        // Follow the block when the content is scrolled, as it is in fullscreen mode
-        /**
-         * Follow the content with the handle, and the drop line while a block is dragged.
-         */
-        const onScroll = () => {
-          reposition();
-          drag.update();
-        };
-
-        return mergeUnregisters(on(root, 'scroll', onScroll, { capture: true }), () => {
-          resizeObserver.disconnect();
-        });
-      }),
+      followRoot(editor, reposition, onScroll),
       on(wrapper, 'pointermove', onWrapperPointerMove),
       on(wrapper, 'pointerleave', () => {
         hoveredKey = null;
@@ -321,16 +298,11 @@
   });
 
   onMount(() => {
-    const unregister = mergeUnregisters(
-      on(window, 'resize', reposition),
-      on(document, 'focusin', updateFocus),
-      on(document, 'focusout', updateFocus),
-    );
+    const unfollow = followWindow(reposition, checkFocus);
 
     return () => {
-      window.clearTimeout(focusTimer);
       drag.destroy();
-      unregister();
+      unfollow();
     };
   });
 </script>

@@ -80,7 +80,8 @@
   /** Label shown above the field with `showLabelAbove`, in place of the inline one. */
   const labelAbove = $derived(showLabelAbove ? label : undefined);
 
-  let debounceTimer = 0;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let debounceTimer;
 
   $effect(() => () => {
     clearTimeout(debounceTimer);
@@ -106,13 +107,9 @@
 
     if (debounce) {
       clearTimeout(debounceTimer);
-      debounceTimer = /** @type {number} */ (
-        /** @type {unknown} */ (
-          setTimeout(() => {
-            fireInput(inputEvent);
-          }, timeout)
-        )
-      );
+      debounceTimer = setTimeout(() => {
+        fireInput(inputEvent);
+      }, timeout);
     } else {
       fireInput(inputEvent);
     }

@@ -8,7 +8,6 @@
 <script>
   import { _ } from '@sveltia/i18n';
   import { getContext, onMount } from 'svelte';
-  import { on } from 'svelte/events';
   import Icon from '../../icon/icon.svelte';
   import MenuButton from '../../menu/menu-button.svelte';
   import {
@@ -17,6 +16,7 @@
   } from '../editing/table.js';
   import TableActionMenu from '../toolbar/table-action-menu.svelte';
   import { mergeUnregisters } from '../utils.js';
+  import { followRoot, followWindow } from './floating-button.js';
 
   /**
    * @import { PopupPosition, TextEditorStore } from '#lib/typedefs.js';
@@ -112,25 +112,15 @@
   };
 
   /**
-   * Timer to check the focus once it has settled.
-   * @type {number | undefined}
+   * Check whether the focus is within the editor, or on the menu.
    */
-  let focusTimer;
+  const checkFocus = () => {
+    const wrapper = getWrapper();
 
-  /**
-   * Check whether the focus is within the editor, or on the menu, once it has settled. While it
-   * moves, it’s on `<body>` for a moment.
-   */
-  const updateFocus = () => {
-    window.clearTimeout(focusTimer);
-    focusTimer = window.setTimeout(() => {
-      const wrapper = getWrapper();
-
-      hasFocus =
-        !!wrapper?.contains(document.activeElement) ||
-        !!container?.querySelector('[aria-expanded="true"]');
-      reposition();
-    });
+    hasFocus =
+      !!wrapper?.contains(document.activeElement) ||
+      !!container?.querySelector('[aria-expanded="true"]');
+    reposition();
   };
 
   $effect(() => {
@@ -148,34 +138,11 @@
         reposition();
       }),
       // Follow the cell when a wide table is scrolled, or the editor is resized
-      editor.registerRootListener((root) => {
-        if (!root) {
-          return undefined;
-        }
-
-        const resizeObserver = new ResizeObserver(reposition);
-
-        resizeObserver.observe(root);
-
-        return mergeUnregisters(on(root, 'scroll', reposition, { capture: true }), () => {
-          resizeObserver.disconnect();
-        });
-      }),
+      followRoot(editor, reposition, reposition),
     );
   });
 
-  onMount(() => {
-    const unregister = mergeUnregisters(
-      on(window, 'resize', reposition),
-      on(document, 'focusin', updateFocus),
-      on(document, 'focusout', updateFocus),
-    );
-
-    return () => {
-      window.clearTimeout(focusTimer);
-      unregister();
-    };
-  });
+  onMount(() => followWindow(reposition, checkFocus));
 </script>
 
 <!--

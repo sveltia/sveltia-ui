@@ -18,7 +18,8 @@ import {
   $isSyntaxNode as isSyntaxNode,
 } from '../../conversion/transformers/syntax-node.js';
 import { focusEditor } from '../../editing/caret.js';
-import { editRawText, getRawTextState, insertMarkdown } from '../../editing/raw-markdown.js';
+import { insertMarkdown } from '../../editing/raw-markdown.js';
+import { editRawText, getRawTextState } from '../../editing/raw-text-area.js';
 import { $restoreLastSelection } from '../../editing/selection.js';
 import { refocusEditor } from '../../toolbar/actions.js';
 import { $giveOwnLines as giveOwnLines } from './editing.js';

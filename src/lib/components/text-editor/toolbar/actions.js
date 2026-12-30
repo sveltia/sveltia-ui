@@ -5,7 +5,7 @@
 import { $createParagraphNode as createParagraphNode, $insertNodes as insertNodes } from 'lexical';
 import { $exportSelectedMarkdown } from '../conversion/selection.js';
 import { focusEditor } from '../editing/caret.js';
-import { insertComponent } from '../editing/raw-markdown.js';
+import { insertComponent } from '../editing/raw-text-area.js';
 import { $restoreLastSelection } from '../editing/selection.js';
 import { $getSelectedTableCellKey } from '../editing/table.js';
 

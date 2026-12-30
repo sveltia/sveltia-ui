@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import { html } from '../../test-utils/snippets.js';
+import SpreadPropsFixture from '../../test-utils/spread-props-fixture.test.svelte';
 import NumberInput from './number-input.svelte';
 
 /**
@@ -413,5 +414,52 @@ describe('NumberInput', () => {
     const screen = await render(NumberInput, { ariaLabel: 'Count' });
 
     expect(screen.container.querySelector('label')).toBeNull();
+  });
+
+  it('passes the input element to a consumer that binds it', async () => {
+    /** @type {HTMLInputElement | undefined} */
+    let element;
+
+    const screen = await render(NumberInput, {
+      ariaLabel: 'Count',
+      /**
+       * Read the bound element.
+       * @returns {HTMLInputElement | undefined} Element.
+       */
+      get element() {
+        return element;
+      },
+      /**
+       * Keep the bound element.
+       * @param {HTMLInputElement | undefined} value Element.
+       */
+      set element(value) {
+        element = value;
+      },
+    });
+
+    expect(element).toBe(screen.getByRole('spinbutton').element());
+  });
+
+  it('still fires the events when stepped after the props spread onto it have changed', async () => {
+    const oninput = vi.fn();
+    const onchange = vi.fn();
+
+    const fixture = $state({
+      component: NumberInput,
+      attrs: { placeholder: 'A', oninput, onchange },
+      value: 1,
+    });
+
+    const screen = await render(SpreadPropsFixture, fixture);
+    const input = screen.getByRole('spinbutton');
+
+    // The events are dispatched on the `<input>` element, which a new spread must not take away
+    fixture.attrs = { placeholder: 'B', oninput, onchange };
+    await expect.element(input).toHaveAttribute('placeholder', 'B');
+    await screen.getByRole('button', { name: 'Increase' }).click();
+    await expect.element(input).toHaveValue('2');
+    expect(oninput).toHaveBeenCalledOnce();
+    expect(onchange).toHaveBeenCalledOnce();
   });
 });

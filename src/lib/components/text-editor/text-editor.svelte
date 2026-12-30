@@ -17,7 +17,7 @@
   import LexicalRoot from './lexical-root.svelte';
   import BlockHandle from './widgets/block-handle.svelte';
   import TableCellMenuButton from './widgets/table-cell-menu-button.svelte';
-  import { registerRawTextSelection, registerRawTextSingleLine } from './editing/raw-markdown.js';
+  import { registerRawTextSelection, registerRawTextSingleLine } from './editing/raw-text-area.js';
   import { createSourceHighlighter } from './shiki/source-highlight.svelte.js';
   import { createEditorStore, syncEditorProps } from './store.svelte.js';
   import { insertComponentInstances, refocusEditor } from './toolbar/actions.js';

@@ -1,9 +1,10 @@
 import { isRTL } from '@sveltia/i18n';
 import { generateElementId } from '@sveltia/utils/element';
 import { CompositeWidget, createWidgetAttachment } from './composite-widget.svelte.js';
-import { getArrowKeys, isDisabled } from './navigation.js';
+import { isDisabled } from './navigation.js';
 import { scrollIntoViewIfNeeded } from './scroll.js';
 import { getItemLabel } from './text.js';
+import { getTreeKeyAction } from './tree-keys.js';
 import { isPrintableKey } from './type-ahead.js';
 
 /**
@@ -501,6 +502,56 @@ export class Tree extends CompositeWidget {
   }
 
   /**
+   * Move focus to the item before or after the given one. There is nowhere to go from either end.
+   * @param {HTMLElement[]} activeItems Items that can receive focus.
+   * @param {HTMLElement} item Current item.
+   * @param {-1 | 1} offset Direction to move in.
+   * @param {object} [options] Options.
+   * @param {boolean} [options.extend] Whether to also toggle the selection of the new item, keeping
+   * the rest. Multi-select only.
+   */
+  focusAdjacentItem(activeItems, item, offset, { extend = false } = {}) {
+    const newItem = activeItems[activeItems.indexOf(item) + offset];
+
+    if (!newItem) {
+      return;
+    }
+
+    if (extend) {
+      this.focusItem(newItem, { select: false });
+      this.selectItem(newItem, { additive: true });
+    } else {
+      this.focusItem(newItem);
+    }
+  }
+
+  /**
+   * Move focus to the first child of the given item that can receive it.
+   * @param {HTMLElement[]} activeItems Items that can receive focus.
+   * @param {HTMLElement} item Parent item.
+   */
+  focusChildItem(activeItems, item) {
+    const childItem = this.getChildItems(item).find((child) => activeItems.includes(child));
+
+    if (childItem) {
+      this.focusItem(childItem);
+    }
+  }
+
+  /**
+   * Move focus to the parent of the given item, if it can receive it.
+   * @param {HTMLElement[]} activeItems Items that can receive focus.
+   * @param {HTMLElement} item Child item.
+   */
+  focusParentItem(activeItems, item) {
+    const parentItem = this.getParentItem(item);
+
+    if (parentItem && activeItems.includes(parentItem)) {
+      this.focusItem(parentItem);
+    }
+  }
+
+  /**
    * Handle the `focusin` event on the widget. Make the newly focused item the only one in the tab
    * order, so that Shift+Tab and Tab move focus out of the widget.
    * @param {FocusEvent} event `focusin` event.
@@ -581,118 +632,76 @@ export class Tree extends CompositeWidget {
       this.currentItem ??
       activeItems[0];
 
-    const index = activeItems.indexOf(currentItem);
-    // In RTL, the Left and Right arrow keys are swapped
-    const { prevKey: backwardKey, nextKey: forwardKey } = getArrowKeys('horizontal', isRTL());
+    const { action, preventDefault } = getTreeKeyAction({
+      key,
+      ctrlKey,
+      metaKey,
+      shiftKey,
+      multi,
+      rtl: isRTL(),
+      isParent: this.isParent(currentItem),
+      expanded: this.isExpanded(currentItem),
+    });
 
-    if (key === 'a' && (ctrlKey || metaKey)) {
-      if (multi) {
-        event.preventDefault();
+    if (preventDefault) {
+      event.preventDefault();
+    }
+
+    switch (action) {
+      case 'select-all':
         this.selectAll(currentItem);
-      }
-
-      return;
-    }
-
-    if (ctrlKey || metaKey) {
-      return;
-    }
-
-    if (key === 'Enter') {
-      event.preventDefault();
-      // Also trigger any custom `onclick` handler on the item
-      currentItem.click();
-
-      return;
-    }
-
-    if (key === ' ') {
-      event.preventDefault();
-
-      if (multi) {
-        this.selectItem(currentItem, { additive: !shiftKey, range: shiftKey });
-      } else {
+        break;
+      case 'click':
+        // Also trigger any custom `onclick` handler on the item
+        currentItem.click();
+        break;
+      case 'select':
         this.selectItem(currentItem);
-      }
-
-      return;
-    }
-
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
-      event.preventDefault();
-
-      const newItem = activeItems[key === 'ArrowDown' ? index + 1 : index - 1];
-
-      if (!newItem) {
-        return;
-      }
-
-      if (multi && shiftKey) {
-        this.focusItem(newItem, { select: false });
-        this.selectItem(newItem, { additive: true });
-      } else {
-        this.focusItem(newItem);
-      }
-
-      return;
-    }
-
-    if (key === forwardKey) {
-      event.preventDefault();
-
-      if (!this.isParent(currentItem)) {
-        return;
-      }
-
-      if (!this.isExpanded(currentItem)) {
+        break;
+      case 'toggle-select':
+        this.selectItem(currentItem, { additive: true });
+        break;
+      case 'select-range':
+        this.selectItem(currentItem, { range: true });
+        break;
+      case 'focus-previous':
+        this.focusAdjacentItem(activeItems, currentItem, -1);
+        break;
+      case 'focus-next':
+        this.focusAdjacentItem(activeItems, currentItem, 1);
+        break;
+      case 'extend-previous':
+        this.focusAdjacentItem(activeItems, currentItem, -1, { extend: true });
+        break;
+      case 'extend-next':
+        this.focusAdjacentItem(activeItems, currentItem, 1, { extend: true });
+        break;
+      case 'expand':
         this.expandItem(currentItem, true);
-
-        return;
-      }
-
-      const childItem = this.getChildItems(currentItem).find((item) => activeItems.includes(item));
-
-      if (childItem) {
-        this.focusItem(childItem);
-      }
-
-      return;
-    }
-
-    if (key === backwardKey) {
-      event.preventDefault();
-
-      if (this.isParent(currentItem) && this.isExpanded(currentItem)) {
+        break;
+      case 'collapse':
         this.expandItem(currentItem, false);
+        break;
+      case 'focus-child':
+        this.focusChildItem(activeItems, currentItem);
+        break;
+      case 'focus-parent':
+        this.focusParentItem(activeItems, currentItem);
+        break;
+      case 'focus-first':
+        this.focusItem(activeItems[0]);
+        break;
+      case 'focus-last':
+        this.focusItem(activeItems[activeItems.length - 1]);
+        break;
+      case 'expand-siblings':
+        this.expandSiblings(currentItem);
+        break;
 
-        return;
-      }
-
-      const parentItem = this.getParentItem(currentItem);
-
-      if (parentItem && activeItems.includes(parentItem)) {
-        this.focusItem(parentItem);
-      }
-
-      return;
-    }
-
-    if (key === 'Home' || key === 'End') {
-      event.preventDefault();
-      this.focusItem(key === 'Home' ? activeItems[0] : activeItems[activeItems.length - 1]);
-
-      return;
-    }
-
-    if (key === '*') {
-      event.preventDefault();
-      this.expandSiblings(currentItem);
-
-      return;
-    }
-
-    if (isPrintableKey(event)) {
-      this.typeAhead(key, currentItem);
+      default:
+        if (isPrintableKey(event)) {
+          this.typeAhead(key, currentItem);
+        }
     }
   }
 

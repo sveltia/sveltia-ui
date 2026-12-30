@@ -62,8 +62,8 @@ export class TypeAhead {
   /** @type {string} */
   #prefix = '';
 
-  /** @type {number} */
-  #timer = 0;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  #timer = undefined;
 
   /**
    * Add a keystroke to the prefix.
@@ -73,13 +73,9 @@ export class TypeAhead {
   push(key) {
     globalThis.clearTimeout(this.#timer);
     this.#prefix += fold(key);
-    this.#timer = /** @type {number} */ (
-      /** @type {unknown} */ (
-        globalThis.setTimeout(() => {
-          this.#prefix = '';
-        }, TYPE_AHEAD_TIMEOUT)
-      )
-    );
+    this.#timer = globalThis.setTimeout(() => {
+      this.#prefix = '';
+    }, TYPE_AHEAD_TIMEOUT);
 
     return this.#prefix;
   }

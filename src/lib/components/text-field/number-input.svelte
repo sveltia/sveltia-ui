@@ -62,7 +62,7 @@
     /* eslint-disable prefer-const */
     value = $bindable(),
     invalid = $bindable(false),
-    element = $bindable(),
+    element: boundElement = $bindable(),
     flex = false,
     min = undefined,
     max = undefined,
@@ -83,6 +83,14 @@
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  /**
+   * A reference to the `<input>` element. It’s kept apart from the bindable `element` prop, which
+   * Svelte resets whenever the props spread onto this component change, unless the consumer binds
+   * it.
+   * @type {HTMLInputElement | undefined}
+   */
+  let element = $state.raw();
 
   const id = $props.id();
   /**
@@ -245,7 +253,13 @@
     {...restProps}
     role={stepEnabled ? 'spinbutton' : 'textbox'}
     {id}
-    bind:element
+    bind:element={
+      () => element,
+      (el) => {
+        element = el;
+        boundElement = el;
+      }
+    }
     bind:value={inputValue}
     spellcheck="false"
     {flex}

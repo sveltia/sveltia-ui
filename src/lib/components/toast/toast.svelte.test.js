@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { html, text } from '../../test-utils/snippets.js';
+import SpreadPropsFixture from '../../test-utils/spread-props-fixture.test.svelte';
 import { getUserSelect } from '../../test-utils/styles.js';
 import Toast from './toast.svelte';
 import Modal from '../util/modal.svelte';
@@ -224,6 +225,92 @@ describe('Toast', () => {
 
     await render(Toast, { show: true });
     expect(getBase()?.querySelector('.sui.toast')?.classList.contains('bottom-right')).toBe(true);
+    matchMedia.mockRestore();
+  });
+
+  it('keeps its automatic position after the props spread onto it have changed', async () => {
+    const fixture = $state({
+      component: Toast,
+      attrs: { show: true, duration: 0, position: 'auto', 'data-x': 'A' },
+    });
+
+    await render(SpreadPropsFixture, fixture);
+
+    const toast = /** @type {HTMLElement} */ (getBase()?.querySelector('.sui.toast'));
+    const position = window.innerWidth < 1024 ? 'bottom-center' : 'bottom-right';
+
+    fixture.attrs = { show: true, duration: 0, position: 'auto', 'data-x': 'B' };
+    await vi.waitFor(() => {
+      expect(toast.getAttribute('data-x')).toBe('B');
+    });
+    expect(toast.classList.contains(position)).toBe(true);
+    expect(toast.classList.contains('auto')).toBe(false);
+    expect(toast.parentElement?.dataset.position).toBe(position);
+  });
+
+  it('follows the viewport only while the position is automatic', async () => {
+    /** @type {Set<() => void>} */
+    const listeners = new Set();
+
+    const mql = {
+      matches: false,
+      /**
+       * Add a listener.
+       * @param {string} _type Event type.
+       * @param {() => void} listener Listener.
+       */
+      addEventListener: (_type, listener) => {
+        listeners.add(listener);
+      },
+      /**
+       * Remove a listener.
+       * @param {string} _type Event type.
+       * @param {() => void} listener Listener.
+       */
+      removeEventListener: (_type, listener) => {
+        listeners.delete(listener);
+      },
+    };
+
+    const matchMedia = vi.spyOn(window, 'matchMedia');
+
+    matchMedia.mockReturnValue(/** @type {MediaQueryList} */ (/** @type {unknown} */ (mql)));
+
+    /** @type {ComponentProps<typeof Toast>} */
+    const props = $state({ show: true, duration: 0, position: 'top-left' });
+    const screen = await render(Toast, props);
+    const toast = /** @type {HTMLElement} */ (getBase()?.querySelector('.sui.toast'));
+
+    /**
+     * Wait for the toast to be in the lane of a position.
+     * @param {string} position Position.
+     */
+    const expectPosition = async (position) => {
+      await vi.waitFor(() => {
+        expect(toast.parentElement?.dataset.position).toBe(position);
+        expect(toast.classList.contains(position)).toBe(true);
+      });
+    };
+
+    await expectPosition('top-left');
+    expect(listeners.size).toBe(0);
+
+    props.position = 'auto';
+    await expectPosition('bottom-right');
+
+    mql.matches = true;
+    listeners.forEach((listener) => listener());
+    await expectPosition('bottom-center');
+
+    props.position = 'top-left';
+    await expectPosition('top-left');
+    expect(listeners.size).toBe(0);
+
+    props.position = 'auto';
+    await expectPosition('bottom-center');
+
+    await screen.unmount();
+    expect(listeners.size).toBe(0);
     matchMedia.mockRestore();
   });
 

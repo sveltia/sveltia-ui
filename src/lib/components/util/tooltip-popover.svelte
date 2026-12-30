@@ -49,7 +49,8 @@
   let left = $state(0);
   /** @type {'top' | 'bottom' | 'left' | 'right'} */
   let placement = $state('bottom');
-  let timer = 0;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
   /**
    * Interaction that rendered the tooltip, until it’s handled. Only the first value counts.
    * @type {TooltipTrigger | undefined}
@@ -66,7 +67,7 @@
    */
   const schedule = (fn, delay) => {
     clearTimeout(timer);
-    timer = /** @type {number} */ (/** @type {unknown} */ (setTimeout(fn, delay)));
+    timer = setTimeout(fn, delay);
   };
 
   /**

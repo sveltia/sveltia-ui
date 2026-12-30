@@ -57,7 +57,8 @@
   const label = $derived(
     getAccessibleName({ ariaLabel, props: restProps }) ?? _('_sui.copy_button.copy'),
   );
-  let timer = 0;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
 
   $effect(() => () => {
     clearTimeout(timer);
@@ -80,13 +81,9 @@
     await tick();
     copied = true;
     clearTimeout(timer);
-    timer = /** @type {number} */ (
-      /** @type {unknown} */ (
-        setTimeout(() => {
-          copied = false;
-        }, COPIED_DURATION)
-      )
-    );
+    timer = setTimeout(() => {
+      copied = false;
+    }, COPIED_DURATION);
     onCopy?.(new CustomEvent('Copy', { detail: { text } }));
   };
 </script>

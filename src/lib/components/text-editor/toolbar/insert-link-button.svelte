@@ -24,12 +24,12 @@
   import { focusEditor } from '../editing/caret.js';
   import { isLinkableURL, isUsableLinkURL } from '../editing/link.js';
   import { $restoreLastSelection as restoreLastSelection } from '../editing/selection.js';
+  import { insertLink } from '../editing/raw-markdown.js';
   import {
     editRawText,
     getRawTextState,
-    insertLink,
     registerRawTextShortcut,
-  } from '../editing/raw-markdown.js';
+  } from '../editing/raw-text-area.js';
   import LinkURLField from '../widgets/link-url-field.svelte';
   import { refocusEditor, runEditorAction } from './actions.js';
 

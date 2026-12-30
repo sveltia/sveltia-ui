@@ -13,7 +13,8 @@
   import Icon from '../../icon/icon.svelte';
   import NumberInput from '../../text-field/number-input.svelte';
   import { AVAILABLE_BUTTONS, DEFAULT_TABLE_SIZE, MAX_TABLE_SIZE } from '../constants.js';
-  import { editRawText, insertMarkdown } from '../editing/raw-markdown.js';
+  import { insertMarkdown } from '../editing/raw-markdown.js';
+  import { editRawText } from '../editing/raw-text-area.js';
   import {
     $insertTable as insertTable,
     createTableMarkdown,
