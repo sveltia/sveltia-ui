@@ -1,7 +1,9 @@
+import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import ResizablePaneFixture from './resizable-pane-fixture.test.svelte';
+import ResizablePaneSwapFixture from './resizable-pane-swap-fixture.test.svelte';
 import { getSizes } from '../../test-utils/resizable.js';
 
 describe('ResizablePaneGroup', () => {
@@ -181,5 +183,113 @@ describe('ResizablePaneGroup', () => {
       expect(onResize).toHaveBeenCalledWith({ sizes: [51, 49] });
     });
     expect(onPaneResize).toHaveBeenLastCalledWith({ size: 51 });
+  });
+
+  /**
+   * Render the fixture whose panes and handles can be replaced, and wait for the initial layout.
+   * @returns {Promise<{ props: Record<string, any>, container: HTMLElement }>} Props and container.
+   */
+  const renderSwappable = async () => {
+    const props = $state({});
+    const { container } = await render(ResizablePaneSwapFixture, props);
+
+    await vi.waitFor(() => {
+      expect(getSizes(container)).toEqual(['20%', '50%', '30%']);
+    });
+
+    return { props, container };
+  };
+
+  /**
+   * Check that each handle controls the pane before it, and only moves space between the two panes
+   * either side of it.
+   * @param {HTMLElement} container Container.
+   */
+  const expectHandlesToWork = async (container) => {
+    const handles = /** @type {HTMLElement[]} */ ([
+      ...container.querySelectorAll('.resizable-handle'),
+    ]);
+
+    const panes = [...container.querySelectorAll('.resizable-pane')];
+
+    /**
+     * Move a handle by one step, and check what it has resized.
+     * @param {HTMLElement} handle Handle.
+     * @param {number} index Its position among the handles.
+     */
+    const testHandle = async (handle, index) => {
+      const expected = getSizes(container).map((size) => Number.parseFloat(size));
+
+      expected[index] += 1;
+      expected[index + 1] -= 1;
+      expect(handle.getAttribute('aria-controls')).toBe(panes[index].id);
+      handle.focus();
+      await userEvent.keyboard('{ArrowRight}');
+      await vi.waitFor(() => {
+        expect(getSizes(container).map((size) => Number.parseFloat(size))).toEqual(
+          expected.map((size) => expect.closeTo(size, 3)),
+        );
+      });
+    };
+
+    // One at a time, as each press is checked before the next
+    await handles.reduce(async (previous, handle, index) => {
+      await previous;
+      await testHandle(handle, index);
+    }, Promise.resolve());
+  };
+
+  it.each([
+    ['a pane with `{#if}`/`{:else}`', { alternate: true }],
+    ['the first pane with `{#key}`', { first: 1 }],
+    ['the first handle', { handle1: 1 }],
+    ['the second handle', { handle2: 1 }],
+    ['two panes at once', { first: 1, alternate: true }],
+    ['two handles at once', { handle1: 1, handle2: 1 }],
+    ['all panes and handles at once', { first: 1, alternate: true, handle1: 1, handle2: 1 }],
+  ])('keeps the sizes and handles right after replacing %s', async (_name, changes) => {
+    const { props, container } = await renderSwappable();
+
+    Object.assign(props, changes);
+    await tick();
+    await vi.waitFor(() => {
+      expect(getSizes(container)).toEqual(['20%', '50%', '30%']);
+    });
+    await expectHandlesToWork(container);
+  });
+
+  it('sizes the new panes when every pane is replaced at once', async () => {
+    const props = $state({ third: false });
+    const { container } = await render(ResizablePaneSwapFixture, props);
+
+    await vi.waitFor(() => {
+      expect(getSizes(container)).toEqual(['20%', '50%']);
+    });
+    Object.assign(props, { first: 1, alternate: true });
+    await tick();
+    await vi.waitFor(() => {
+      expect(container.querySelector('.resizable-pane.other')).not.toBeNull();
+      expect(getSizes(container)).toEqual(['20%', '50%']);
+    });
+  });
+
+  it('adds and removes a pane along with its handle', async () => {
+    const { props, container } = await renderSwappable();
+
+    props.third = false;
+    await tick();
+    await vi.waitFor(() => {
+      expect(getSizes(container)).toEqual(['20%', '80%']);
+    });
+    await expectHandlesToWork(container);
+    props.third = true;
+    await tick();
+    await vi.waitFor(() => {
+      expect(getSizes(container)).toHaveLength(3);
+      expect(
+        getSizes(container).reduce((total, size) => total + Number.parseFloat(size), 0),
+      ).toBeCloseTo(100, 3);
+    });
+    await expectHandlesToWork(container);
   });
 });

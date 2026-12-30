@@ -93,6 +93,24 @@ const addLineBreakEdits = (edits, text, lineBreaks, openerIndex) => {
 };
 
 /**
+ * Check if there’s a hard line break made with a backslash after the given index.
+ * @param {string} text Paragraph.
+ * @param {number[]} lineBreaks Indices of the line breaks not taken yet, in order.
+ * @param {number} openerIndex Index of the `[`.
+ * @returns {boolean} Result.
+ */
+const hasHardLineBreak = (text, lineBreaks, openerIndex) => {
+  // Only the line breaks after the `[` are looked at, and links don’t nest, so this is linear
+  for (let i = lineBreaks.length - 1; i >= 0 && lineBreaks[i] > openerIndex; i -= 1) {
+    if (countBackslashesBefore(text, lineBreaks[i]) % 2) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+/**
  * Get the edits to remove the line breaks in the parentheses of a matched link or image.
  * @param {RegExpExecArray} match Match of {@link LINK_RESOURCE_REGEX}.
  * @param {number} offset Index of the parentheses in the paragraph.
@@ -153,7 +171,8 @@ const findEdits = (text) => {
 
     const hasImage = isImage || opener.hasImage;
 
-    if (hasImage) {
+    // A link can’t be split at a hard line break, as each half would be a link
+    if (hasImage || (match && hasHardLineBreak(text, lineBreaks, opener.index))) {
       addLineBreakEdits(edits, text, lineBreaks, opener.index);
 
       const parent = openers.at(-1);

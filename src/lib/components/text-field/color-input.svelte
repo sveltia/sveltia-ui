@@ -7,6 +7,7 @@
 -->
 <script>
   import { getAccessibleName } from '../../services/label.js';
+  import { keepValue } from './keep-value.svelte.js';
 
   /**
    * @import { CommonEventHandlers, InputEventHandlers } from '#lib/typedefs.js';
@@ -38,6 +39,7 @@
   let {
     /* eslint-disable prefer-const */
     value = $bindable(),
+    value: passedValue,
     element = $bindable(),
     class: className,
     disabled = false,
@@ -50,6 +52,16 @@
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  const entered = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedValue,
+    get: () => value,
+    set: (newValue) => {
+      value = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
 
   /**
    * Handle the `click` event. Prevent the picker from opening while read-only; the keyboard
@@ -69,7 +81,7 @@
    * @param {Event} event The `input` event object.
    */
   const handleInput = (event) => {
-    value = /** @type {HTMLInputElement} */ (event.currentTarget).value;
+    entered.current = /** @type {HTMLInputElement} */ (event.currentTarget).value;
     oninput?.(event);
   };
 </script>
@@ -77,7 +89,7 @@
 <input
   bind:this={element}
   {...restProps}
-  value={value ?? ''}
+  value={entered.current ?? ''}
   type="color"
   class="sui color-input {className}"
   disabled={disabled || undefined}

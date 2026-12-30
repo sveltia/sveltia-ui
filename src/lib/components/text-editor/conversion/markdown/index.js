@@ -7,6 +7,8 @@ import {
   convertSetextHeadings,
   convertTildeFences,
   padBlankBlockquoteLines,
+  padBlockquoteMarkers,
+  padEmptyTableRows,
 } from './block-conversion.js';
 import { withLineCache } from './code-blocks.js';
 import { splitMultilineFormatting } from './formatting.js';
@@ -63,7 +65,7 @@ export const toLexicalMarkdown = (value) =>
     const markedValue = addImportPlaceholders(splitValue);
 
     return {
-      markdown: padBlankBlockquoteLines(markedValue),
+      markdown: padEmptyTableRows(padBlankBlockquoteLines(padBlockquoteMarkers(markedValue))),
       hasPlaceholders:
         markedValue !== splitValue ||
         markedValue.includes(LINE_BREAK_PLACEHOLDER) ||

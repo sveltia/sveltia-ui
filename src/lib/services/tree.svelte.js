@@ -1,7 +1,7 @@
 import { isRTL } from '@sveltia/i18n';
 import { generateElementId } from '@sveltia/utils/element';
 import { CompositeWidget, createWidgetAttachment } from './composite-widget.svelte.js';
-import { isDisabled } from './navigation.js';
+import { EDITABLE_SELECTOR, isDisabled } from './navigation.js';
 import { scrollIntoViewIfNeeded } from './scroll.js';
 import { getItemLabel } from './text.js';
 import { getTreeKeyAction } from './tree-keys.js';
@@ -588,6 +588,11 @@ export class Tree extends CompositeWidget {
       return;
     }
 
+    // A click in a text field, such as one renaming the item, is for the field, which keeps focus
+    if (target.closest(EDITABLE_SELECTOR)) {
+      return;
+    }
+
     const { ctrlKey, metaKey, shiftKey } = event;
 
     // The chevron only expands or collapses the item
@@ -619,6 +624,11 @@ export class Tree extends CompositeWidget {
     const { activeItems, multi } = this;
 
     if (this.isDisabled || altKey || !activeItems.length) {
+      return;
+    }
+
+    // A field the user is typing in keeps its keys, as in a `Group`
+    if (/** @type {HTMLElement} */ (event.target).matches(EDITABLE_SELECTOR)) {
       return;
     }
 

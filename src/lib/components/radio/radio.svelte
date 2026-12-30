@@ -9,6 +9,7 @@
   import { untrack } from 'svelte';
   import { getAccessibleName, getToggleLabelAttrs } from '../../services/label.js';
   import Button from '../button/button.svelte';
+  import { keepValue } from '../text-field/keep-value.svelte.js';
 
   /**
    * @import { ContainerProps, WidgetStateProps } from '#lib/typedefs.js';
@@ -48,12 +49,23 @@
     label = undefined,
     ariaLabel = undefined,
     group = $bindable(),
+    group: passedGroup,
     children,
     onChange,
     onSelect,
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  const chosen = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedGroup,
+    get: () => group,
+    set: (newValue) => {
+      group = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
 
   const id = $props.id();
 
@@ -84,10 +96,11 @@
   // set on a click stays local to this radio button, and must not check it again when the group
   // unchecks it as the arrow keys move.
   $effect(() => {
-    const isChecked = group !== undefined && group === value;
+    const currentGroup = chosen.current;
+    const isChecked = currentGroup !== undefined && currentGroup === value;
 
     untrack(() => {
-      if (group !== undefined && checked !== isChecked) {
+      if (currentGroup !== undefined && checked !== isChecked) {
         checked = isChecked;
       }
     });
@@ -130,7 +143,7 @@
       }
 
       checked = true;
-      group = value;
+      chosen.current = value;
     }}
     onChange={(/** @type {CustomEvent} */ event) => {
       // The group checks and unchecks the radio buttons by itself, as the arrow keys move, so keep
@@ -139,7 +152,7 @@
       checked = event.detail.checked;
 
       if (checked) {
-        group = value;
+        chosen.current = value;
       }
 
       onChange?.(event);

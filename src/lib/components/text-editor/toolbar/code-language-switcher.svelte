@@ -68,15 +68,32 @@
   };
 
   /**
+   * Latest language picked for each code block still waiting for its highlighter, by node key.
+   * @type {Record<string, { lang: string } | undefined>}
+   */
+  const pendingPicks = {};
+
+  /**
    * Give the code block the given language, once the highlighter for it has loaded.
    * @param {string} lang Language ID.
    */
   const changeLanguage = async (lang) => {
     const { editor } = editorStore;
 
-    if (!editor || selectedKey === lang) {
+    if (!editor) {
       return;
     }
+
+    // Read the target now, as the user can move to another block while the highlighter loads
+    const key = editor.read(() => getCodeNode()?.getKey()) ?? '';
+
+    if ((pendingPicks[key]?.lang ?? selectedKey) === lang) {
+      return;
+    }
+
+    const pick = { lang };
+
+    pendingPicks[key] = pick;
 
     // The change only reaches the editor, and anything bound to it, once the highlighter has
     // loaded, so report the content as pending until then: the flag the editor sets for itself is
@@ -87,20 +104,35 @@
       await focusEditor(editor);
       await loadCodeHighlighter(lang);
 
-      // The user may have moved on to another field while the highlighter was loading
+      // A later pick wins, even if its highlighter happens to load first
+      if (pendingPicks[key] !== pick) {
+        return;
+      }
+
+      // The user may have moved on to another field or block while the highlighter was loading
       editor.update(
         () => {
           // https://github.com/facebook/lexical/blob/main/packages/lexical-playground/src/plugins/ToolbarPlugin/index.tsx#L713
-          const node = getCodeNode();
+          const currentNode = getCodeNode();
+          // A code editor only has the one block, even if a new value has replaced its node
+          const node = editorStore.config.isCodeEditor ? currentNode : getNodeByKey(key);
 
-          if (node) {
+          if (isCodeNode(node) && node.isAttached()) {
             node.setLanguage(lang);
-            selectedLanguage = lang;
+
+            // The selector shows the block at the selection, which may be another one by now
+            if (node.is(currentNode)) {
+              selectedLanguage = lang;
+            }
           }
         },
         { tag: getBackgroundUpdateTags(editor) },
       );
     } finally {
+      if (pendingPicks[key] === pick) {
+        pendingPicks[key] = undefined;
+      }
+
       // The editor has flagged the export that follows as pending by now, so the hand-off leaves
       // no gap
       endOperation();

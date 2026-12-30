@@ -96,6 +96,19 @@
    * Whether {@link onBeforeOk} is running, during which the OK button is disabled.
    */
   let okBusy = $state(false);
+  /**
+   * Counter identifying the current opening of the dialog. A confirmation still pending from an
+   * earlier one has a different number, so it’s ignored once it’s settled.
+   */
+  let opening = 0;
+
+  // Start over whenever the dialog is closed or reopened, however that happens. This runs before
+  // the DOM update, so a reopened dialog never shows a busy OK button
+  $effect.pre(() => {
+    void open;
+    opening += 1;
+    okBusy = false;
+  });
 
   /**
    * Close the dialog with the OK button, unless {@link onBeforeOk} says to keep it open because the
@@ -103,16 +116,26 @@
    */
   const confirm = async () => {
     if (onBeforeOk) {
+      const startedIn = opening;
+      let accepted = false;
+
       okBusy = true;
 
       try {
-        if ((await onBeforeOk()) === false) {
-          return;
-        }
+        accepted = (await onBeforeOk()) !== false;
       } catch {
+        // Keep the dialog open
+      }
+
+      // The user has since dismissed the dialog this was confirming, and may be looking at another
+      if (opening !== startedIn) {
         return;
-      } finally {
-        okBusy = false;
+      }
+
+      okBusy = false;
+
+      if (!accepted) {
+        return;
       }
     }
 

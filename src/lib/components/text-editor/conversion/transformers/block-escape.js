@@ -1,6 +1,7 @@
 import { $isCodeNode as isCodeNode } from '@lexical/code-core';
 import { $isLinkNode as isLinkNode } from '@lexical/link';
 import { $isListItemNode as isListItemNode, $isListNode as isListNode } from '@lexical/list';
+import { $isHeadingNode as isHeadingNode } from '@lexical/rich-text';
 import {
   $isDecoratorNode as isDecoratorNode,
   $isLineBreakNode as isLineBreakNode,
@@ -18,6 +19,7 @@ import { RAW_TEXT_PLACEHOLDER } from '../placeholder-chars.js';
 import { markAttributeLists } from './attribute-list-marks.js';
 import { checkCodeInBlock } from './double-backticks.js';
 import { cacheResult, getCachedResult, getCacheKey } from './export-cache.js';
+import { isEscapedBang } from './escaped-bang.js';
 import { markInlineCode } from './html-code.js';
 import { isFormerCode } from './indented-code-lines.js';
 import { getFormatExportNode, getParagraphLineBreaks, isSpaceText } from './inline-code.js';
@@ -27,7 +29,7 @@ import {
   escapeLessThan,
   isInHtmlDocument,
 } from './less-than.js';
-import { escapeLineStart } from './line-start.js';
+import { escapeLineStart, escapeTableRow } from './line-start.js';
 import { getExtraIndent, getListColumn } from './list-column.js';
 import { getRawSyntax } from './raw-syntax.js';
 import { exportRawSyntax } from './raw-syntax-export.js';
@@ -335,6 +337,49 @@ const isBeforeRawLink = (node) => {
 };
 
 /**
+ * Check if the text of the given node ends with a `#` that would be read as the closing sequence of
+ * the heading it ends, like that of `Issue #`, so it’s no longer part of the text.
+ * @param {TextNode} node Text node.
+ * @returns {boolean} Result.
+ */
+const isHeadingEnd = (node) => {
+  const next = node.getNextSibling();
+
+  if (!isHeadingNode(node.getParent()) || (next && !isLineBreakNode(next))) {
+    return false;
+  }
+
+  const text = node.getTextContent().trimEnd();
+  let start = text.length;
+
+  while (text[start - 1] === '#') {
+    start -= 1;
+  }
+
+  const before = start
+    ? text[start - 1]
+    : (node.getPreviousSibling()?.getTextContent().slice(-1) ?? '');
+
+  return start < text.length && (!before || /[ \t]/.test(before));
+};
+
+/**
+ * Escape each `#` at the end of the Markdown of a heading.
+ * @param {string} markdown Markdown exported from a text node.
+ * @returns {string} Escaped Markdown.
+ */
+const escapeTrailingHashes = (markdown) => {
+  const text = markdown.trimEnd();
+  let start = text.length;
+
+  while (text[start - 1] === '#') {
+    start -= 1;
+  }
+
+  return `${text.slice(0, start)}${'\\#'.repeat(text.length - start)}${markdown.slice(text.length)}`;
+};
+
+/**
  * Get the number of spaces missing before an indented line in a list item, whose content can start
  * at another column than in the source. A tag that is closed on a later line in MDX can’t have a
  * line that isn’t in the item.
@@ -404,9 +449,13 @@ const isTaskLikeItem = (node) => {
  * @param {SpacedMarkerReaders | undefined} options.markerReaders What can read the markers.
  * @param {boolean} options.hasHtml Whether the format has HTML blocks and indented code blocks.
  * @param {boolean} options.hasTaskLists Whether the editor has task lists.
+ * @param {boolean} options.hasTables Whether the editor has tables.
  * @returns {boolean} Result.
  */
-const needsTextTidyingUp = (node, { needsEscape, markerReaders, hasHtml, hasTaskLists }) => {
+const needsTextTidyingUp = (
+  node,
+  { needsEscape, markerReaders, hasHtml, hasTaskLists, hasTables },
+) => {
   const text = node.getTextContent();
 
   return (
@@ -414,6 +463,8 @@ const needsTextTidyingUp = (node, { needsEscape, markerReaders, hasHtml, hasTask
     hasSpacedMarkers(node, markerReaders) ||
     isLinkResource(node) ||
     isBeforeRawLink(node) ||
+    isEscapedBang(node) ||
+    isHeadingEnd(node) ||
     (ADDRESS_REGEX.test(text) && isBeforeActiveCode(node)) ||
     needsEscape(text) ||
     (!hasHtml && !!getMissingIndent(node)) ||
@@ -421,6 +472,7 @@ const needsTextTidyingUp = (node, { needsEscape, markerReaders, hasHtml, hasTask
       (/\{(?=:|$)/.test(text) || (text.includes('`') && checkCodeInBlock(node).hasPipe))) ||
     isDefinitionBelowCode(node) ||
     (hasTaskLists && isTaskLikeItem(node)) ||
+    (hasTables && escapeTableRow(node, text) !== text) ||
     escapeLineStart(node, text, {
       hasIndentedCode: hasHtml,
       isFormerCode: isFormerCode(node),
@@ -455,12 +507,13 @@ const exportInlineCode = (node, exportFormat, hasHtml) => {
  * @param {SpacedMarkerReaders | undefined} options.markerReaders What can read the markers.
  * @param {boolean} options.hasHtml Whether the format has HTML blocks and indented code blocks.
  * @param {boolean} options.hasTaskLists Whether the editor has task lists.
+ * @param {boolean} options.hasTables Whether the editor has tables.
  * @returns {string} Markdown.
  */
 const escapeExportedText = (
   node,
   exported,
-  { escapeText, markerReaders, hasHtml, hasTaskLists },
+  { escapeText, markerReaders, hasHtml, hasTaskLists, hasTables },
 ) => {
   const parent = node.getParent();
   const next = node.getNextSibling();
@@ -499,8 +552,12 @@ const escapeExportedText = (
   }
 
   // After a formatted text, like `**Wow!**`, there’s a marker in between
-  if (markdown.endsWith('!') && isBeforeRawLink(node)) {
+  if (markdown.endsWith('!') && (isBeforeRawLink(node) || isEscapedBang(node))) {
     markdown = `${markdown.slice(0, -1)}\\!`;
+  }
+
+  if (isHeadingEnd(node)) {
+    markdown = escapeTrailingHashes(markdown);
   }
 
   if (hasHtml) {
@@ -530,6 +587,10 @@ const escapeExportedText = (
     isFormerCode: isFormerCode(node),
   });
 
+  if (hasTables) {
+    markdown = escapeTableRow(node, markdown);
+  }
+
   return hasHtml
     ? markAttributeLists(markdown)
     : `${' '.repeat(getMissingIndent(node))}${markdown}`;
@@ -556,6 +617,8 @@ const escapeExportedText = (
  * unlike MDX.
  * @param {boolean} [options.hasTaskLists] Whether the editor has task lists, so any other item that
  * looks like a task isn’t one.
+ * @param {boolean} [options.hasTables] Whether the editor has tables, so any other line that looks
+ * like a table row isn’t one.
  * @param {SpacedMarkerReaders} [options.markerReaders] What can read a `*`, `_` or `~` with a space
  * on both sides, which is only escaped then; see `unescapeSpacedMarkers()`.
  * @returns {TextMatchTransformer} Transformer.
@@ -566,6 +629,7 @@ export const createSyntaxEscape = ({
   fitRawSyntax = (_node, rawSyntax) => rawSyntax,
   hasHtml = true,
   hasTaskLists = false,
+  hasTables = false,
   markerReaders,
 } = {}) => ({
   dependencies: [],
@@ -611,7 +675,7 @@ export const createSyntaxEscape = ({
       formatNode === node &&
       !useAsterisks &&
       !extraIndent &&
-      !needsTextTidyingUp(node, { needsEscape, markerReaders, hasHtml, hasTaskLists })
+      !needsTextTidyingUp(node, { needsEscape, markerReaders, hasHtml, hasTaskLists, hasTables })
     ) {
       return null;
     }
@@ -638,7 +702,13 @@ export const createSyntaxEscape = ({
       );
     }
 
-    return escapeExportedText(node, markdown, { escapeText, markerReaders, hasHtml, hasTaskLists });
+    return escapeExportedText(node, markdown, {
+      escapeText,
+      markerReaders,
+      hasHtml,
+      hasTaskLists,
+      hasTables,
+    });
   },
   // Never used to import Markdown or as a shortcut
   regExp: /(?!)/,

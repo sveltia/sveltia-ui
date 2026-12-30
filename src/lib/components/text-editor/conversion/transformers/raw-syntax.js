@@ -24,11 +24,13 @@ import { removeImportPlaceholders } from '../markdown/placeholders.js';
 import {
   ATTACHED_AFTER_PLACEHOLDER,
   ATTACHED_BEFORE_PLACEHOLDER,
+  CLOSING_SEQUENCE_PLACEHOLDER,
   CODE_LINE_PLACEHOLDER,
   CODE_TAG_PLACEHOLDER,
   HTML_BLOCK_PLACEHOLDER,
   MARKER_PAIR_PLACEHOLDER,
   PLACEHOLDER_REFERENCE,
+  TEXT_ESCAPE_PLACEHOLDER,
 } from '../placeholder-chars.js';
 import {
   getAbbreviationMarkdown,
@@ -95,15 +97,21 @@ export const RAW_SYNTAX = {
   ...IMPORT_ONLY,
   importRegExp: RAW_SYNTAX_REGEX,
   /**
+   * Leave the text to the other transformers unless it’s at the start of a line. What’s left of a
+   * line after formatting or a link can look like block syntax, like ``` ```x``` ```, which is a
+   * code span there.
+   * @param {TextNode} node Text node.
+   * @param {RegExpMatchArray} match Match.
+   * @returns {number | false} End index, or `false` to leave the text to other transformers.
+   */
+  getEndIndex: (node, match) =>
+    isAtLineStart(node) ? /** @type {number} */ (match.index) + match[0].length : false,
+  /**
    * Mark the text node as raw syntax. The node is left out of the other transformers, as nothing
    * in the syntax is converted.
    * @param {TextNode} node Text node with the matched text.
    */
-  replace: (node) => {
-    if (isAtLineStart(node)) {
-      markRawSyntax(node);
-    }
-  },
+  replace: markRawSyntax,
 };
 
 /**
@@ -217,6 +225,9 @@ const RAW_HTML_REGEX = new RegExp(
       `(?:[ \\t]*${ATTACHED_AFTER_PLACEHOLDER})?`,
     ].join(''),
     EMPTY_LINK_SOURCE,
+    // The closing sequence of a heading, and an escape in a table or a heading kept as text
+    `${CLOSING_SEQUENCE_PLACEHOLDER}#+`,
+    `${TEXT_ESCAPE_PLACEHOLDER}\\\\[|#]`,
     `(?=&)${UNESCAPED_LOOKBEHIND}(?:${PLACEHOLDER_REFERENCE}|${BRACE_REFERENCE})`,
   ].join('|'),
 );
@@ -319,6 +330,16 @@ const UNREAD_MARKERS_REGEX = new RegExp(
       String.raw`\([^\s()<>"'{}]+[ \t]+(?![\s()<>"'])[^()<>"'{}\n]*\)`,
     ].join(''),
     String.raw`(?<![\\$])\$\$(?!\$)[^$]+\$\$(?!\$)`,
+    // With no `*` before it on the line, other than one between spaces, those in an address can’t
+    // close anything, so they’re all
+    // a part of it, as GitHub Flavored Markdown reads it. An address with one is checked first, so
+    // the lookbehind only goes back as far as the previous one
+    [
+      String.raw`(?<=(?:^|\s)\(?)`,
+      String.raw`(?=${ADDRESS_START}[^\s*]*\*)`,
+      String.raw`(?<=^(?:[^*]|(?<=\s)\*(?=\s))*)`,
+      String.raw`${ADDRESS_START}[^\s<>[\]\\\x60]*(?=$|[\s<>])`,
+    ].join(''),
     // An address that runs into code or formatting keeps its escapes. A `*` is fine if it’s the
     // only one on the line, as it can’t be a pair then
     [

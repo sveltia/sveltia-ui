@@ -3,7 +3,12 @@
  */
 
 import { $isListItemNode as isListItemNode } from '@lexical/list';
-import { $isLineBreakNode as isLineBreakNode, $isTextNode as isTextNode } from 'lexical';
+import {
+  $isLineBreakNode as isLineBreakNode,
+  $isParagraphNode as isParagraphNode,
+  $isRootNode as isRootNode,
+  $isTextNode as isTextNode,
+} from 'lexical';
 
 import { getColumn } from '../markdown/columns.js';
 import {
@@ -99,6 +104,12 @@ const getTextColumn = (text, indent) =>
  * Regular expression to match the whitespace at the start of a line.
  */
 const LINE_INDENT_REGEX = /^[ \t\v\f]*/;
+/**
+ * Check if the given node is text other than inline code.
+ * @param {LexicalNode} node Node.
+ * @returns {boolean} Result.
+ */
+const isPlainText = (node) => isTextNode(node) && !node.hasFormat('code');
 
 /**
  * Check if the given node is only whitespace.
@@ -264,6 +275,66 @@ const isInItem = (node, column) => {
     column - listColumn < 4 &&
     !(isListItemNode(parent) && !parent.getChildren().some(isLineBreakNode))
   );
+};
+
+/**
+ * Escape the pipes at both ends of a line of a paragraph that would be read as a table row, like
+ * `| a |`, as the editor takes any such line for a table, even without a delimiter row.
+ * @param {TextNode} node Text node, which can be either end of the line, or the whole.
+ * @param {string} text Text of the node, or the Markdown exported from it.
+ * @returns {string} Escaped text.
+ */
+export const escapeTableRow = (node, text) => {
+  const parent = node.getParent();
+  const previous = node.getPreviousSibling();
+  const next = node.getNextSibling();
+  const isStart = text.startsWith('|') && (!previous || isLineBreakNode(previous));
+
+  const isEnd =
+    /(?<!\\)\|[ \t]*$/.test(text) &&
+    node.getTextContent().trimEnd().endsWith('|') &&
+    (!next || isLineBreakNode(next));
+
+  // Only a paragraph at the top level can become a table
+  if ((!isStart && !isEnd) || !isParagraphNode(parent) || !isRootNode(parent.getParent())) {
+    return text;
+  }
+
+  /** @type {LexicalNode} */
+  let first = node;
+  /** @type {LexicalNode} */
+  let last = node;
+
+  for (
+    let sibling = isStart ? null : previous;
+    sibling && !isLineBreakNode(sibling);
+    sibling = sibling.getPreviousSibling()
+  ) {
+    first = sibling;
+  }
+
+  for (
+    let sibling = isEnd ? null : next;
+    sibling && !isLineBreakNode(sibling);
+    sibling = sibling.getNextSibling()
+  ) {
+    last = sibling;
+  }
+
+  if (
+    !isPlainText(first) ||
+    !isPlainText(last) ||
+    !first.getTextContent().startsWith('|') ||
+    !last.getTextContent().trimEnd().endsWith('|') ||
+    // There has to be something between the pipes
+    (first === last && first.getTextContent().trimEnd().length < 3)
+  ) {
+    return text;
+  }
+
+  const escaped = isEnd ? text.replace(/\|(?=[ \t]*$)/, '\\|') : text;
+
+  return isStart ? `\\${escaped}` : escaped;
 };
 
 /**

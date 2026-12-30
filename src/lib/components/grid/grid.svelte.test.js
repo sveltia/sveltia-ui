@@ -416,3 +416,74 @@ it('keeps the rows of a grid nested in a footer selectable', async () => {
   await expect.element(innerRow).toHaveAttribute('aria-selected', 'false');
   await expect.element(innerRow).not.toHaveAttribute('data-selectable');
 });
+
+it('presses a button in a row with Enter and Space', async () => {
+  const onPress = vi.fn();
+  const activated = whenActivated();
+  const screen = await render(GridFixture, { withButtons: true, onPress });
+
+  await activated;
+
+  const button = /** @type {HTMLElement} */ (
+    screen.getByRole('button', { name: 'Beta' }).element()
+  );
+
+  button.focus();
+  await userEvent.keyboard('{Enter}');
+  expect(onPress).toHaveBeenCalledOnce();
+  button.focus();
+  await userEvent.keyboard(' ');
+  expect(onPress).toHaveBeenCalledTimes(2);
+});
+
+it('toggles a checkbox in a row with Space without selecting the row', async () => {
+  const onChange = vi.fn();
+  const activated = whenActivated();
+  const screen = await render(GridFixture, { withCheckboxes: true, onChange });
+
+  await activated;
+
+  const checkbox = screen.getByRole('checkbox', { name: 'Beta' });
+
+  /** @type {HTMLElement} */ (checkbox.element()).focus();
+  await userEvent.keyboard(' ');
+  await expect.element(checkbox).toHaveAttribute('aria-checked', 'true');
+  await expect.element(screen.getByRole('row').all()[1]).toHaveAttribute('aria-selected', 'false');
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('still selects the row when a button in it is clicked with the mouse', async () => {
+  const onPress = vi.fn();
+  const activated = whenActivated();
+  const screen = await render(GridFixture, { withButtons: true, onPress });
+
+  await activated;
+
+  const button = screen.getByRole('button', { name: 'Beta' });
+
+  /** @type {HTMLElement} */ (button.element()).focus();
+  await userEvent.keyboard('{Enter}');
+
+  const row = screen.getByRole('row').all()[1];
+
+  await expect.element(row).toHaveAttribute('aria-selected', 'false');
+  await button.click();
+  await expect.element(row).toHaveAttribute('aria-selected', 'true');
+});
+
+it('leaves the rows alone when a radio group in one is used with the keyboard', async () => {
+  const screen = await render(GridFixture, { withRadios: true });
+  const rows = [...screen.container.querySelectorAll('[role="row"]')];
+
+  const radios = /** @type {NodeListOf<HTMLElement>} */ (
+    rows[1].querySelectorAll('[role="radio"]')
+  );
+
+  await vi.waitFor(() => expect(rows[1].getAttribute('aria-selected')).toBe('false'));
+  radios[0].focus();
+  await userEvent.keyboard(' ');
+  await vi.waitFor(() => expect(radios[0].getAttribute('aria-checked')).toBe('true'));
+  await userEvent.keyboard('{ArrowRight}');
+  await vi.waitFor(() => expect(radios[1].getAttribute('aria-checked')).toBe('true'));
+  expect(rows.map((row) => row.getAttribute('aria-selected'))).toEqual(['false', 'false', 'false']);
+});

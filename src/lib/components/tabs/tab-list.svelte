@@ -69,14 +69,30 @@
       updateIndicator();
     });
 
+    /**
+     * Watch the size of each tab, which can change, moving the others, while the list’s doesn’t.
+     * Observing an element again does nothing.
+     */
+    const observeTabs = () => {
+      wrapper?.querySelectorAll('[role="tab"]').forEach((tab) => {
+        observer.observe(tab);
+      });
+    };
+
     // A tab can also be selected from code through its `selected` prop, which doesn’t go through
-    // the `Change` event below
-    const selectionObserver = new MutationObserver(() => {
+    // the `Change` event below. Tabs can be added and removed too.
+    const mutationObserver = new MutationObserver((records) => {
+      if (records.some(({ type }) => type === 'childList')) {
+        observeTabs();
+      }
+
       updateIndicator();
     });
 
     observer.observe(/** @type {HTMLElement} */ (wrapper));
-    selectionObserver.observe(/** @type {HTMLElement} */ (wrapper), {
+    observeTabs();
+    mutationObserver.observe(/** @type {HTMLElement} */ (wrapper), {
+      childList: true,
       subtree: true,
       attributes: true,
       attributeFilter: ['aria-selected'],
@@ -84,7 +100,7 @@
 
     return () => {
       observer.disconnect();
-      selectionObserver.disconnect();
+      mutationObserver.disconnect();
     };
   });
 </script>

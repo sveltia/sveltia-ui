@@ -23,6 +23,7 @@
     parseNumber,
     stepNumber,
   } from './number-input.js';
+  import { keepValue } from './keep-value.svelte.js';
   import TextInput from './text-input.svelte';
 
   /**
@@ -61,6 +62,7 @@
   let {
     /* eslint-disable prefer-const */
     value = $bindable(),
+    value: passedValue,
     invalid = $bindable(false),
     element: boundElement = $bindable(),
     flex = false,
@@ -83,6 +85,16 @@
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  const entered = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedValue,
+    get: () => value,
+    set: (newValue) => {
+      value = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
 
   /**
    * A reference to the `<input>` element. It’s kept apart from the bindable `element` prop, which
@@ -138,7 +150,7 @@
   const isMax = $derived(isAtMax(numberValue, max));
 
   $effect(() => {
-    const newValue = value;
+    const newValue = entered.current;
 
     // Only overwrite the field when it doesn’t already hold the value, so text that is still being
     // typed, like `1.` or `-`, isn’t wiped out when it parses to the same number or no number
@@ -150,7 +162,7 @@
   });
 
   $effect(() => {
-    value = parseNumber(numberValue);
+    entered.current = parseNumber(numberValue);
   });
 
   $effect(() => {
@@ -268,7 +280,7 @@
     {readonly}
     {required}
     {invalid}
-    aria-valuenow={stepEnabled && Number.isFinite(value) ? value : undefined}
+    aria-valuenow={stepEnabled && Number.isFinite(entered.current) ? entered.current : undefined}
     aria-valuemin={stepEnabled ? min : undefined}
     aria-valuemax={stepEnabled ? max : undefined}
     inputmode={inputmode ?? getInputMode({ fractional: isFractional, min })}

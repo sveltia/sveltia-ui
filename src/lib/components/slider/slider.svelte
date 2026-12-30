@@ -12,6 +12,7 @@
   import { onMount, untrack } from 'svelte';
   import { hasModifier } from '../../services/navigation.js';
   import { startPointerDrag } from '../../services/pointer-drag.js';
+  import { keepValue } from '../text-field/keep-value.svelte.js';
   import LabelAbove from '../util/label-above.svelte';
   import {
     clampThumbIndex,
@@ -62,6 +63,7 @@
     sliderLabel = '',
     ariaLabelledby = undefined,
     values = $bindable(undefined),
+    values: passedValues,
     sliderLabels = undefined,
     step = 1,
     optionLabels = [],
@@ -77,7 +79,17 @@
     /* eslint-enable prefer-const */
   } = $props();
 
-  const multiThumb = $derived(Array.isArray(values));
+  const thumbs = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedValues,
+    get: () => values,
+    set: (newValue) => {
+      values = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
+
+  const multiThumb = $derived(Array.isArray(thumbs.current));
   const empty = $derived(!multiThumb && value === null);
   const uid = $props.id();
   const labelAbove = $derived(showLabelAbove ? sliderLabel : '');
@@ -122,16 +134,19 @@
    * @param {number} newValue New value.
    */
   const setValue = (valueIndex, newValue) => {
-    const _values = /** @type {[number, number]} */ (values);
+    const _values = /** @type {[number, number]} */ (thumbs.current);
 
     if ((multiThumb ? _values[valueIndex] : value) === newValue) {
       return;
     }
 
     if (multiThumb) {
-      _values[valueIndex] = newValue;
-      values = [..._values];
-      onChange?.({ values });
+      // The array is the caller’s, which may be shared or frozen, so it’s copied, not written into
+      const newValues = /** @type {[number, number]} */ ([..._values]);
+
+      newValues[valueIndex] = newValue;
+      thumbs.current = newValues;
+      onChange?.({ values: thumbs.current });
     } else {
       value = newValue;
       onChange?.({ value });
@@ -175,7 +190,10 @@
       return;
     }
 
-    const _value = multiThumb ? /** @type {[number, number]} */ (values)[valueIndex] : value;
+    const _value = multiThumb
+      ? /** @type {[number, number]} */ (thumbs.current)[valueIndex]
+      : value;
+
     const rtl = isRTL();
 
     let index = getSliderKeyTargetIndex({
@@ -328,7 +346,7 @@
    */
   const updatePositions = () => {
     if (multiThumb) {
-      const [value0, value1] = /** @type {[number, number]} */ (values);
+      const [value0, value1] = /** @type {[number, number]} */ (thumbs.current);
 
       sliderPositions[0] = getPosition(value0);
       sliderPositions[1] = getPosition(value1);
@@ -370,7 +388,7 @@
 
   $effect(() => {
     void value;
-    void values;
+    void thumbs.current;
     updatePositions();
   });
 
@@ -386,7 +404,7 @@
 
 <!-- A thumb, by its index in `values`, which is `0` for a single-thumb slider -->
 {#snippet thumb(/** @type {number} */ index)}
-  {const thumbValue = $derived(multiThumb ? values?.[index] : value)}
+  {const thumbValue = $derived(multiThumb ? thumbs.current?.[index] : value)}
   <div
     role="slider"
     tabindex={disabled ? -1 : 0}

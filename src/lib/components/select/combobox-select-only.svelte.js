@@ -142,6 +142,13 @@ export class SelectOnlyCombobox {
    * @param {KeyboardEvent} event The `keydown` event.
    */
   onFilterKeyDown(event) {
+    // Keys pressed during an IME composition belong to the input method editor. Safari fires the
+    // `keydown` of the Enter key that commits a conversion once the composition is over, and only
+    // its `keyCode` tells that
+    if (event.isComposing || event.keyCode === 229) {
+      return;
+    }
+
     if (['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) {
       event.preventDefault();
       this.#host.listbox?.dispatchEvent(new KeyboardEvent('keydown', event));

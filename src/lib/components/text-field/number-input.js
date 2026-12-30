@@ -150,8 +150,15 @@ export const stepNumber = (inputValue, { step, direction, min, max }) => {
 
   const position = (toNumber(inputValue) - base) / step;
   const nearestPosition = Math.round(position);
-  // Allow for floating-point errors, like `(0.3 - 0) / 0.1` being `2.9999999999999996`
-  const isOnGrid = Math.abs(position - nearestPosition) < 1e-9;
+
+  // Allow for floating-point errors, like `(0.3 - 0) / 0.1` being `2.9999999999999996`. They grow
+  // with the numbers, so the tolerance has to as well for a large number with a small step
+  const tolerance = Math.max(
+    1e-9,
+    (4 * Number.EPSILON * (Math.abs(toNumber(inputValue)) + Math.abs(base))) / step,
+  );
+
+  const isOnGrid = Math.abs(position - nearestPosition) <= tolerance;
   let newPosition;
 
   if (isOnGrid) {

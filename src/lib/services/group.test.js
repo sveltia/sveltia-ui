@@ -3182,3 +3182,179 @@ describe('Group - mutations inside the members', () => {
     expect(menu.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
   });
 });
+
+/**
+ * Build a widget out of plain elements, and activate it.
+ * @param {string} role Role of the widget.
+ * @param {string} childRole Role of the members.
+ * @param {Record<string, string>} [attributes] Attributes of the widget.
+ * @returns {Promise<{ parent: HTMLElement, members: HTMLElement[] }>} Elements.
+ */
+const buildGroup = async (role, childRole, attributes = {}) => {
+  vi.useFakeTimers();
+
+  const parent = document.createElement('div');
+
+  Object.entries({ role, ...attributes }).forEach(([name, value]) => {
+    parent.setAttribute(name, value);
+  });
+
+  const members = ['One', 'Two', 'Three'].map((label) => {
+    const member = parent.appendChild(document.createElement('div'));
+
+    member.setAttribute('role', childRole);
+    member.textContent = label;
+
+    return member;
+  });
+
+  document.body.appendChild(parent);
+
+  const cleanup = /** @type {() => void} */ (activateGroup()(parent));
+
+  onTestFinished(() => {
+    cleanup();
+    parent.remove();
+    vi.useRealTimers();
+  });
+  await vi.advanceTimersByTimeAsync(150);
+
+  return { parent, members };
+};
+
+/**
+ * Press a key on an element.
+ * @param {HTMLElement} element Element.
+ * @param {string} key Key.
+ * @returns {KeyboardEvent} The dispatched event.
+ */
+const press = (element, key) => {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+
+  element.dispatchEvent(event);
+
+  return event;
+};
+
+describe('Group - controls inside a member', () => {
+  it('leaves Enter and Space to a nested control', async () => {
+    const { members } = await buildGroup('grid', 'row');
+
+    ['button', 'a', 'div'].forEach((name) => {
+      const control = members[0].appendChild(document.createElement(name));
+
+      if (name === 'a') {
+        control.setAttribute('href', '#');
+      } else if (name === 'div') {
+        control.setAttribute('role', 'switch');
+      }
+
+      expect(press(control, 'Enter').defaultPrevented).toBe(false);
+      expect(press(control, ' ').defaultPrevented).toBe(false);
+    });
+
+    expect(members[0].getAttribute('aria-selected')).toBe('false');
+
+    // A click made by the key press is left alone, but a mouse click still selects the row
+    const button = /** @type {HTMLElement} */ (members[0].querySelector('button'));
+
+    press(button, ' ');
+    button.click();
+    expect(members[0].getAttribute('aria-selected')).toBe('false');
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(members[0].getAttribute('aria-selected')).toBe('true');
+    // The arrows still move from the row. Without a layout, the rows make up one visual line.
+    press(button, 'ArrowRight');
+    expect(document.activeElement).toBe(members[1]);
+  });
+});
+
+describe('Group - read-only navigation', () => {
+  it('moves the cursor of a listbox without selecting', async () => {
+    const { parent, members } = await buildGroup('listbox', 'option', { 'aria-readonly': 'true' });
+    const onChange = vi.fn();
+
+    parent.addEventListener('Change', onChange);
+    press(parent, 'ArrowDown');
+    press(parent, 'ArrowDown');
+    expect(members[1].classList.contains('focused')).toBe(true);
+    expect(parent.getAttribute('aria-activedescendant')).toBe(members[1].id);
+    press(parent, ' ');
+    press(parent, 'Enter');
+    expect(members.map((m) => m.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'false',
+      'false',
+    ]);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('moves the focus and tab stop of a tab list without switching panels', async () => {
+    const panel = document.body.appendChild(document.createElement('div'));
+
+    panel.id = 'read-only-panel';
+    onTestFinished(() => panel.remove());
+
+    const { parent, members } = await buildGroup('tablist', 'tab', { 'aria-readonly': 'true' });
+
+    members[1].setAttribute('aria-controls', panel.id);
+    press(members[0], 'ArrowRight');
+    expect(document.activeElement).toBe(members[1]);
+    expect(members[1].tabIndex).toBe(0);
+    expect(members[0].getAttribute('aria-selected')).toBe('true');
+    expect(members[1].getAttribute('aria-selected')).toBe('false');
+    expect(panel.hasAttribute('aria-hidden')).toBe(false);
+    expect(parent.getAttribute('aria-readonly')).toBe('true');
+  });
+});
+
+describe('Group - attributes changed after activation', () => {
+  it('follows a new orientation', async () => {
+    const { members } = await buildGroup('tablist', 'tab');
+
+    members[0].parentElement?.setAttribute('aria-orientation', 'vertical');
+    press(members[0], 'ArrowDown');
+    expect(members[1].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('follows a change to multiple selection', async () => {
+    const { parent, members } = await buildGroup('listbox', 'option');
+
+    parent.setAttribute('aria-multiselectable', 'true');
+    members[0].click();
+    members[1].click();
+    expect(members.map((m) => m.getAttribute('aria-selected'))).toEqual(['true', 'true', 'false']);
+  });
+});
+
+describe('Group - members added after activation', () => {
+  it.each(['observer', 'read'])('sets up a new tab and its panel (%s)', async (by) => {
+    const panel = document.body.appendChild(document.createElement('div'));
+
+    panel.id = `late-panel-${by}`;
+    onTestFinished(() => panel.remove());
+
+    const { parent, members } = await buildGroup('tablist', 'tab');
+    const tab = document.createElement('div');
+
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', panel.id);
+    parent.appendChild(tab);
+
+    if (by === 'read') {
+      // A key press reads the members before the observer has run. This arrow doesn’t move in a
+      // horizontal tab list.
+      press(members[0], 'ArrowDown');
+    }
+
+    await Promise.resolve();
+    expect(tab.id).toBeTruthy();
+    expect(new Set([...members, tab].map(({ id }) => id)).size).toBe(4);
+    expect(tab.getAttribute('aria-selected')).toBe('false');
+    expect(panel.getAttribute('aria-labelledby')).toBe(tab.id);
+    expect(panel.getAttribute('aria-hidden')).toBe('true');
+    expect(panel.inert).toBe(true);
+    expect(members[0].getAttribute('aria-selected')).toBe('true');
+    expect(members[0].tabIndex).toBe(0);
+  });
+});

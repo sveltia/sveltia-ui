@@ -9,6 +9,7 @@
   import { getAccessibleName, getToggleLabelAttrs } from '../../services/label.js';
   import Button from '../button/button.svelte';
   import Icon from '../icon/icon.svelte';
+  import { keepValue } from '../text-field/keep-value.svelte.js';
 
   /**
    * @import { Snippet } from 'svelte';
@@ -49,12 +50,23 @@
     label = undefined,
     ariaLabel = undefined,
     group = $bindable(),
+    group: passedGroup,
     onChange,
     children,
     checkIcon,
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  const chosen = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedGroup,
+    get: () => group,
+    set: (newValue) => {
+      group = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
 
   const id = $props.id();
 
@@ -76,8 +88,8 @@
 
   // Sync `checked` with `group` and `value`
   $effect(() => {
-    if (Array.isArray(group)) {
-      if (group.includes(value)) {
+    if (Array.isArray(chosen.current)) {
+      if (chosen.current.includes(value)) {
         if (checked !== true) {
           checked = true;
         }
@@ -130,14 +142,14 @@
 
         // The effect above keeps `checked` in step with the group, so a newly checked box is never
         // in the group already, and a newly unchecked one is never missing from it
-        if (Array.isArray(group)) {
+        if (Array.isArray(chosen.current)) {
           if (checked) {
             /* v8 ignore else */
-            if (!group.includes(value)) {
-              group = [...group, value];
+            if (!chosen.current.includes(value)) {
+              chosen.current = [...chosen.current, value];
             }
-          } else /* v8 ignore else */ if (group.includes(value)) {
-            group = group.filter((v) => v !== value);
+          } else /* v8 ignore else */ if (chosen.current.includes(value)) {
+            chosen.current = chosen.current.filter((v) => v !== value);
           }
         }
 

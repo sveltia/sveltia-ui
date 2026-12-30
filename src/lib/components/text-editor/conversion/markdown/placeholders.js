@@ -4,12 +4,14 @@
  */
 
 import {
+  CLOSING_SEQUENCE_PLACEHOLDER,
   CODE_BLANK_LINE_PLACEHOLDER,
   CODE_LINE_PLACEHOLDER,
   CODE_SPACE_PLACEHOLDER,
   CODE_TAB_PLACEHOLDER,
   CODE_TAG_PLACEHOLDER,
   ESCAPED_BACKSLASH_PLACEHOLDER,
+  ESCAPED_BANG_PLACEHOLDER,
   HTML_BLOCK_PLACEHOLDER,
   BACKTICK_PLACEHOLDER,
   BRACE_PLACEHOLDER,
@@ -20,6 +22,7 @@ import {
   ATTACHED_AFTER_PLACEHOLDER,
   ATTACHED_BEFORE_PLACEHOLDER,
   PARAGRAPH_LINE_PLACEHOLDER,
+  TEXT_ESCAPE_PLACEHOLDER,
   TILDE_PLACEHOLDER,
 } from '../placeholder-chars.js';
 import { hasOpenDestination, hasUnsafeLink } from '../link-safety.js';
@@ -30,12 +33,19 @@ import {
   endsParagraph,
   findLinkDefinitionLines,
   isParagraphLine,
+  TABLE_ROW_REGEX,
 } from './block-structure.js';
 import { ATTRIBUTE_LIST_LINE_REGEX } from './attribute-lists.js';
 import { findCodeBlocks, mapLinesOutsideCodeBlocks, mapOutsideCodeBlocks } from './code-blocks.js';
 import { findCodeSpans, mapCodeSpans } from './code-spans.js';
 import { MASKED_SYNTAX_REGEX, unmaskSyntax } from './custom-syntax/mask.js';
-import { countBackslashesBefore, INLINE_HTML_REGEX, LIST_MARKER } from './syntax.js';
+import {
+  countBackslashesBefore,
+  DELIMITER_ROW,
+  INLINE_HTML_REGEX,
+  LIST_MARKER,
+  UNESCAPED_LOOKBEHIND,
+} from './syntax.js';
 
 /**
  * @import { CodeSpan } from './code-spans.js';
@@ -234,6 +244,9 @@ const REMOVED_PLACEHOLDER_REGEX = new RegExp(
     CODE_BLANK_LINE_PLACEHOLDER,
     CODE_TAG_PLACEHOLDER,
     MARKER_PAIR_PLACEHOLDER,
+    CLOSING_SEQUENCE_PLACEHOLDER,
+    TEXT_ESCAPE_PLACEHOLDER,
+    ESCAPED_BANG_PLACEHOLDER,
   ].join('')}]`,
   'g',
 );
@@ -465,6 +478,135 @@ export const markParagraphLines = (value) => {
 };
 
 /**
+ * Regular expression to match what comes before the content of a line in a blockquote or a list:
+ * the blockquote markers, the list marker and the whitespace around them.
+ */
+const CONTAINER_PREFIX_REGEX = new RegExp(`^(?:[ \\t]*>)*[ \\t]*(?:${LIST_MARKER}[ \\t]+)?`);
+/**
+ * Regular expression to match the delimiter row of a table, without what comes before it.
+ */
+const DELIMITER_ROW_LINE_REGEX = new RegExp(`^${DELIMITER_ROW}`);
+/**
+ * Regular expression to match an escaped pipe.
+ */
+const ESCAPED_PIPE_REGEX = new RegExp(String.raw`(?=\\\|)${UNESCAPED_LOOKBEHIND}\\\|`, 'g');
+
+/**
+ * Put a placeholder before each escaped pipe of the tables that are imported as text, like those in
+ * a blockquote or a list item, or without a pipe at both ends. Lexical would otherwise remove the
+ * backslash, and the pipe would split the cell the next time the Markdown is read. A row the editor
+ * imports as a table is left alone, as the table has its own escapes.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ * @see https://github.github.com/gfm/#tables-extension-
+ */
+const markTextTablePipes = (value) => {
+  if (!value.includes('\\|')) {
+    return value;
+  }
+
+  return mapOutsideCodeBlocks(value, (part) => {
+    const lines = part.split('\n');
+    const contents = lines.map((line) => line.replace(CONTAINER_PREFIX_REGEX, ''));
+    /** @type {boolean[]} */
+    const tableLines = [];
+
+    contents.forEach((content, index) => {
+      if (index && contents[index - 1].trim() && DELIMITER_ROW_LINE_REGEX.test(content)) {
+        tableLines[index - 1] = true;
+        tableLines[index] = true;
+      } else if (tableLines[index - 1] && content.trim()) {
+        tableLines[index] = true;
+      }
+    });
+
+    return lines
+      .map((line, index) =>
+        !tableLines[index] || TABLE_ROW_REGEX.test(line)
+          ? line
+          : mapCodeSpans(line, {
+              /**
+               * Mark the escaped pipes, which are literal in a code span.
+               * @param {string} text Text outside code spans.
+               * @returns {string} Processed text.
+               */
+              outside: (text) => text.replace(ESCAPED_PIPE_REGEX, `${TEXT_ESCAPE_PLACEHOLDER}$&`),
+            }),
+      )
+      .join('\n');
+  });
+};
+
+/**
+ * Regular expression to match an escaped `!` with the start of a link after it.
+ */
+const ESCAPED_BANG_REGEX = new RegExp(String.raw`(?=\\!\[)${UNESCAPED_LOOKBEHIND}\\!(?=\[)`, 'g');
+
+/**
+ * Put a placeholder before each escaped `!` that has a link after it, so the `!` is escaped again
+ * when it’s exported; see `isEscapedBang()`.
+ * @param {string} line Line.
+ * @returns {string} Processed line.
+ */
+const markEscapedBangs = (line) =>
+  !line.includes('\\![')
+    ? line
+    : mapCodeSpans(line, {
+        /**
+         * Mark the escaped `!`, which is literal in a code span.
+         * @param {string} text Text outside code spans.
+         * @returns {string} Processed text.
+         */
+        outside: (text) => text.replace(ESCAPED_BANG_REGEX, `${ESCAPED_BANG_PLACEHOLDER}$&`),
+      });
+
+/**
+ * Regular expression to match the start of an ATX heading, which can be in a blockquote or a list
+ * item.
+ */
+const HEADING_START_REGEX = new RegExp(
+  `^(?:[ \\t]*>)*[ \\t]*(?:${LIST_MARKER}[ \\t]+)?#{1,6}[ \\t]`,
+);
+
+/**
+ * Regular expression to match an escaped `#` at the end of a line.
+ */
+const TRAILING_ESCAPED_HASH_REGEX = new RegExp(
+  String.raw`(?=\\#)${UNESCAPED_LOOKBEHIND}\\#(?=[ \t]*$)`,
+);
+
+/**
+ * Put a placeholder before the closing sequence of an ATX heading. The sequence is found from the
+ * end of the line rather than matched with a regular expression, which would take quadratic time on
+ * a long run of whitespace. A heading in a blockquote or a list item is imported as text, so the
+ * escape of a `#` at its end is marked as well, without which it would become a closing sequence.
+ * @param {string} line Line.
+ * @returns {string} Processed line.
+ * @see https://spec.commonmark.org/0.31.2/#atx-headings
+ */
+const markClosingSequence = (line) => {
+  const [prefix] = HEADING_START_REGEX.exec(line) ?? [];
+
+  if (!prefix) {
+    return line;
+  }
+
+  if (!/^ {0,3}#/.test(prefix) && TRAILING_ESCAPED_HASH_REGEX.test(line)) {
+    return line.replace(TRAILING_ESCAPED_HASH_REGEX, `${TEXT_ESCAPE_PLACEHOLDER}$&`);
+  }
+
+  let start = line.trimEnd().length;
+
+  while (line[start - 1] === '#') {
+    start -= 1;
+  }
+
+  return start < line.trimEnd().length && /[ \t]/.test(line[start - 1])
+    ? `${line.slice(0, start)}${CLOSING_SEQUENCE_PLACEHOLDER}${line.slice(start)}`
+    : line;
+};
+
+/**
  * Add placeholders to a Markdown string, so Lexical reads it as CommonMark does; see
  * `markLineEndBackslashes()` and `markCodeSpanWhitespace()`.
  * Lines in fenced code blocks are left untouched. The placeholders are removed from the imported
@@ -473,10 +615,17 @@ export const markParagraphLines = (value) => {
  * @returns {string} Processed Markdown string.
  */
 export const addImportPlaceholders = (source) => {
-  const value = markAttributeListLines(markParagraphLines(source));
+  const value = markAttributeListLines(markParagraphLines(markTextTablePipes(source)));
 
   return mapLinesOutsideCodeBlocks(
     /<|\]:|^ {0,3}(?:\$\$|\{::)/m.test(value) ? mapOutsideCodeBlocks(value, markHtml) : value,
-    (line) => markPunctuationPairs(markCodeSpanWhitespace(markLineEndBackslashes(line))),
+    (line) =>
+      [
+        markLineEndBackslashes,
+        markCodeSpanWhitespace,
+        markPunctuationPairs,
+        markClosingSequence,
+        markEscapedBangs,
+      ].reduce((result, mark) => mark(result), line),
   );
 };

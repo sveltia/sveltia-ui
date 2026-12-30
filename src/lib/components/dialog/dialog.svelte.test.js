@@ -1,3 +1,4 @@
+import { sleep } from '@sveltia/utils/misc';
 import { tick } from 'svelte';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
@@ -155,6 +156,84 @@ describe('Dialog', () => {
     await vi.waitFor(() => {
       expect(onOk).toHaveBeenCalledOnce();
     });
+  });
+
+  it.each([
+    ['Cancel', 'resolves'],
+    ['Escape', 'resolves'],
+    ['the `open` prop', 'resolves'],
+    ['Cancel', 'rejects'],
+  ])('ignores a confirmation dismissed with %s once it %s', async (way, outcome) => {
+    const onOk = vi.fn();
+    /** @type {PromiseWithResolvers<boolean>[]} */
+    const requests = [];
+
+    /**
+     * Start a request that stays pending until the test settles it.
+     * @returns {Promise<boolean>} Request.
+     */
+    const onBeforeOk = () => {
+      requests.push(Promise.withResolvers());
+
+      return requests[requests.length - 1].promise;
+    };
+
+    /** @type {ComponentProps<typeof Dialog>} */
+    const props = $state({ open: true, title: 'First', onOk, onBeforeOk });
+
+    await render(Dialog, props);
+    await waitForOpen();
+
+    /**
+     * Get the OK button.
+     * @returns {HTMLButtonElement} Button.
+     */
+    const getOkButton = () =>
+      /** @type {HTMLButtonElement} */ (getDialog()?.querySelector('button.primary'));
+
+    getOkButton().click();
+
+    if (way === 'Cancel') {
+      /** @type {HTMLButtonElement} */ (
+        /** @type {HTMLDialogElement} */ (getDialog()).querySelector('button.secondary')
+      ).click();
+    } else if (way === 'Escape') {
+      await userEvent.keyboard('{Escape}');
+    } else {
+      props.open = false;
+    }
+
+    await vi.waitFor(() => {
+      expect(getDialog()).toBeNull();
+    });
+    props.title = 'Second';
+    props.open = true;
+    await waitForOpen();
+    // Not busy with the request made for the first one
+    expect(getOkButton().getAttribute('aria-disabled')).toBe('false');
+
+    // The second confirmation is unaffected by the first one settling
+    getOkButton().click();
+    await vi.waitFor(() => {
+      expect(getOkButton().getAttribute('aria-disabled')).toBe('true');
+    });
+
+    if (outcome === 'resolves') {
+      requests[0].resolve(true);
+    } else {
+      requests[0].reject(new Error('Network'));
+    }
+
+    await sleep(100);
+    expect(props.open).toBe(true);
+    expect(onOk).not.toHaveBeenCalled();
+    expect(getOkButton().getAttribute('aria-disabled')).toBe('true');
+
+    requests[1].resolve(true);
+    await vi.waitFor(() => {
+      expect(onOk).toHaveBeenCalledOnce();
+    });
+    expect(props.open).toBe(false);
   });
 
   it('closes with the Cancel and Close buttons', async () => {

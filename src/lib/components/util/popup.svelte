@@ -4,7 +4,7 @@
 -->
 <script>
   import { sleep } from '@sveltia/utils/misc';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { activatePopup } from '../../services/popup.svelte.js';
   import Modal from './modal.svelte';
 
@@ -164,6 +164,17 @@
       popupInstance = activatePopup(anchor, undefined, position, positionBaseElement);
       contentType = anchor.getAttribute('aria-haspopup') ?? undefined;
     }
+  });
+
+  // The base element is often bound with `bind:this`, so it’s still undefined when the instance is
+  // created, and either prop can change later
+  $effect(() => {
+    const instance = popupInstance;
+    const newPosition = position;
+    const newBaseElement = positionBaseElement;
+
+    // Positioning reads and writes the instance’s own state, which must not re-run this
+    untrack(() => instance?.setPosition(newPosition, newBaseElement));
   });
 
   // Cancel the close scheduled when the pointer left a nested popup once the popup is closed or

@@ -7,6 +7,7 @@
 -->
 <script>
   import Combobox from './combobox.svelte';
+  import { keepValue } from '../text-field/keep-value.svelte.js';
 
   /**
    * @import { ComboboxProps, LabelAboveProps } from '#lib/typedefs.js';
@@ -18,10 +19,26 @@
   let {
     /* eslint-disable prefer-const */
     value = $bindable(),
+    value: passedValue,
     class: className,
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  const selected = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedValue,
+    get: () => value,
+    set: (newValue) => {
+      value = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
 </script>
 
-<Combobox {...restProps} bind:value class="sui select {className}" editable={false} />
+<Combobox
+  {...restProps}
+  bind:value={selected.current}
+  class="sui select {className}"
+  editable={false}
+/>

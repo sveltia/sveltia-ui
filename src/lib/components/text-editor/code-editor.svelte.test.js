@@ -126,6 +126,26 @@ describe('CodeEditor', () => {
     });
   });
 
+  it.each(['shell session', 'a`b', 'js\tx', 'js\nx', '', '`'])(
+    'keeps the code and the language %j on mount and after an edit',
+    async (lang) => {
+      /** @type {ComponentProps<typeof CodeEditor>} */
+      const props = $state({ code: 'const a = 1;', lang });
+      const screen = await render(CodeEditor, props);
+      const root = await waitForContent(screen.container, 'const a = 1;');
+
+      expect(props.code).toBe('const a = 1;');
+      expect(props.lang).toBe(lang);
+
+      focusEnd(root);
+      await userEvent.keyboard('{Enter}x');
+      await vi.waitFor(() => {
+        expect(props.code).toBe('const a = 1;\nx');
+      });
+      expect(props.lang).toBe(lang);
+    },
+  );
+
   it('keeps code with a fence line of three backticks', async () => {
     const code = '# Title\n\n```js\nconst a = 1;\n```';
     /** @type {ComponentProps<typeof CodeEditor>} */

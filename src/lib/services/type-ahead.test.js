@@ -105,3 +105,12 @@ describe('isPrintableKey', () => {
     expect(isPrintableKey(keyDown('a', { metaKey: true }))).toBe(false);
   });
 });
+
+describe('TypeAhead with kana', () => {
+  it('should not take a voiced kana for the plain one', () => {
+    const typeAhead = new TypeAhead();
+
+    expect(typeAhead.match(['ハン', 'パン'], 'パ', -1)).toBe(1);
+    typeAhead.reset();
+  });
+});

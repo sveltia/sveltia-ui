@@ -313,6 +313,13 @@ describe('shareSpaceAmongPanes', () => {
     expect(shareSpaceAmongPanes(sizes, { neighbors: [-1, 2], amount: 10, getConstraints })).toBe(0);
     expect(sizes).toEqual([50, 40]);
   });
+
+  it('skips panes that haven’t been sized yet', () => {
+    const sizes = [NaN, 40, 30];
+
+    expect(shareSpaceAmongPanes(sizes, { neighbors: [0], amount: 30, getConstraints })).toBe(0);
+    expect(sizes).toEqual([NaN, 60, 40]);
+  });
 });
 
 describe('getHandleRange', () => {

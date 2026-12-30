@@ -1,7 +1,7 @@
 import { sleep } from '@sveltia/utils/misc';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { html } from '../../test-utils/snippets.js';
 import SpreadPropsFixture from '../../test-utils/spread-props-fixture.test.svelte';
 import PopupFixture from './popup-fixture.test.svelte';
@@ -302,5 +302,41 @@ describe('Popup', () => {
     expect(getContent()?.classList.contains('touch')).toBe(true);
     expect(getContent()?.closest('dialog')?.classList.contains('backdrop')).toBe(true);
     matchMedia.mockRestore();
+  });
+
+  it('follows a base element and position given or changed after the anchor is available', async () => {
+    const base = document.createElement('div');
+
+    base.style.cssText = 'position: fixed; top: 100px; left: 10px; width: 300px; height: 20px';
+    document.body.append(base);
+    onTestFinished(() => base.remove());
+
+    /** @type {ComponentProps<typeof PopupFixture>} */
+    const props = $state({ open: false, positionBaseElement: undefined });
+
+    await render(PopupFixture, props);
+    // As with `bind:this`, the element isn’t there yet when the popup is set up
+    props.positionBaseElement = base;
+    await userEvent.click(page.getByRole('button', { name: 'Anchor' }));
+    await vi.waitFor(() => {
+      expect(getContent()?.style.minWidth).toBe('300px');
+    });
+
+    // Changes are followed while open
+    base.style.width = '200px';
+    await vi.waitFor(() => {
+      expect(getContent()?.style.minWidth).toBe('200px');
+    });
+
+    const { inset } = /** @type {HTMLElement} */ (getContent()).style;
+
+    props.position = 'bottom-right';
+    await vi.waitFor(() => {
+      expect(getContent()?.style.inset).not.toBe(inset);
+    });
+    props.positionBaseElement = undefined;
+    await vi.waitFor(() => {
+      expect(getContent()?.style.minWidth).not.toBe('200px');
+    });
   });
 });

@@ -1,12 +1,29 @@
+// cspell:ignore Zyyy Zinh Grek Hebr Syrc
+
 /**
  * Text normalization shared by search filtering and type-ahead.
  */
 
 /**
+ * Scripts whose diacritics are left out of a search, along with the marks shared between scripts
+ * (`Zyyy` and `Zinh`). In Japanese or an Indic script, what Unicode calls a diacritic makes
+ * another letter or sound, like `パ` and `ハ`, so those are kept.
+ */
+const FOLDED_SCRIPTS = ['Latn', 'Grek', 'Cyrl', 'Arab', 'Hebr', 'Syrc', 'Zyyy', 'Zinh'];
+
+/**
  * Diacritic characters regex for normalization. We use a regex instead of `Intl` APIs for better
  * performance, since `transliterate` is slow and we only need basic normalization.
  */
-const DIACRITIC_RE = /\p{Diacritic}/gu;
+const DIACRITIC_RE = new RegExp(
+  `(?=[${FOLDED_SCRIPTS.map((script) => `\\p{scx=${script}}`).join('')}])\\p{Diacritic}`,
+  'gu',
+);
+
+/**
+ * A kana followed by a voicing mark, as the decomposition leaves it.
+ */
+const VOICED_KANA_RE = /.[\u3099\u309A]/gu;
 
 /**
  * Fold the given string for comparison: strip diacritics and convert to lower case, keeping
@@ -15,7 +32,14 @@ const DIACRITIC_RE = /\p{Diacritic}/gu;
  * @param {string} value Original value.
  * @returns {string} Folded value.
  */
-export const fold = (value) => value.normalize('NFD').replace(DIACRITIC_RE, '').toLocaleLowerCase();
+export const fold = (value) =>
+  value
+    .normalize('NFD')
+    .replace(DIACRITIC_RE, '')
+    // Compose the voiced kana again, or `ハ` would be found in `パ`. Not the whole string, as
+    // decomposed Hangul lets a syllable being typed match
+    .replace(VOICED_KANA_RE, (kana) => kana.normalize('NFC'))
+    .toLocaleLowerCase();
 
 /**
  * Normalize the given string for search value comparison. Since `transliterate` is slow, we only

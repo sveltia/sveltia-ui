@@ -10,7 +10,7 @@
   import Alert from '../alert/alert.svelte';
   import Switch from '../switch/switch.svelte';
   import Toast from '../toast/toast.svelte';
-  import { parseCodeBlock, toCodeBlock } from './code-editor.js';
+  import { parseCodeBlock, toCodeBlock, toFenceLanguage } from './code-editor.js';
   import { registerWrappedGutter } from './code-wrap.js';
   import LexicalRoot from './lexical-root.svelte';
   import { createEditorStore, syncEditorProps } from './store.svelte.js';
@@ -89,7 +89,7 @@
     ...editorStore.config,
     useMarkdownShortcuts: false,
     isCodeEditor: true,
-    defaultLanguage: lang,
+    defaultLanguage: toFenceLanguage(lang) || 'plain',
   };
 
   setContext('editorStore', editorStore);
@@ -107,7 +107,8 @@
     setValue: (inputValue) => {
       const { lang: _lang, code: _code } = parseCodeBlock(inputValue);
 
-      if (lang !== _lang) {
+      // The block only has what of `lang` can go on a fence line, which is no change by the user
+      if (_lang !== (toFenceLanguage(lang) || 'plain')) {
         lang = _lang;
       }
 

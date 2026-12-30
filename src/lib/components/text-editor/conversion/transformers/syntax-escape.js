@@ -14,7 +14,7 @@ import { CHECK_LIST } from '@lexical/markdown';
 import { $isHeadingNode as isHeadingNode } from '@lexical/rich-text';
 
 import { escapeAddedBackticks, escapeUnsafeLinks } from '../link-safety.js';
-import { ABBREVIATION_DEFINITION_REGEX } from '../markdown/block-structure.js';
+import { ABBREVIATION_DEFINITION_REGEX, TABLE_ROW_REGEX } from '../markdown/block-structure.js';
 import { getLineIndents } from '../markdown/line-indents.js';
 import {
   fitSyntaxSource,
@@ -293,9 +293,13 @@ export const getSyntaxEscape = (transformers) => {
     (transformer) => 'regExp' in transformer && transformer.regExp === CHECK_LIST.regExp,
   );
 
+  const hasTables = transformers.some(
+    (transformer) => 'regExp' in transformer && transformer.regExp === TABLE_ROW_REGEX,
+  );
+
   if (!syntax) {
-    return patterns.length || hasTaskLists
-      ? createSyntaxEscape({ hasTaskLists, markerReaders: { patterns } })
+    return patterns.length || hasTaskLists || hasTables
+      ? createSyntaxEscape({ hasTaskLists, hasTables, markerReaders: { patterns } })
       : BLOCK_SYNTAX_ESCAPE;
   }
 
@@ -322,6 +326,7 @@ export const getSyntaxEscape = (transformers) => {
     fitRawSyntax: createFitRawSyntax(escapeText),
     hasHtml,
     hasTaskLists,
+    hasTables,
     markerReaders: { characters: `${builtin.startCharacters}${characters}`, patterns },
   });
 };

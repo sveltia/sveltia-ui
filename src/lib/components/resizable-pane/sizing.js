@@ -307,7 +307,13 @@ export const shareSpaceAmongPanes = (sizes, { neighbors, amount, exclude, getCon
   let rest = amount;
 
   [...neighbors, ...sizes.map((_size, index) => index)].forEach((neighbor) => {
-    if (Math.abs(rest) < 0.001 || neighbor === exclude || sizes[neighbor] === undefined) {
+    if (
+      Math.abs(rest) < 0.001 ||
+      neighbor === exclude ||
+      sizes[neighbor] === undefined ||
+      // A pane that hasn’t been sized yet can’t give or take any space
+      Number.isNaN(sizes[neighbor])
+    ) {
       return;
     }
 

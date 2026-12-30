@@ -72,4 +72,11 @@ describe('MemberFilter', () => {
 
     expect(onFilter).toHaveBeenLastCalledWith({ matched: 0, total: 2 });
   });
+
+  it('should not match a kana with its voiced form', () => {
+    const kana = [makeMember('ハン'), makeMember('パン')];
+
+    filter.apply({ parent, allMembers: kana, searchTerms: 'パン' });
+    expect(onFilter).toHaveBeenCalledWith({ matched: 1, total: 2 });
+  });
 });

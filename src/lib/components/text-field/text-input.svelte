@@ -10,6 +10,7 @@
   import TruncatedText from '../typography/truncated-text.svelte';
   import LabelAbove from '../util/label-above.svelte';
   import EmojiAutocomplete from './emoji-autocomplete.svelte';
+  import { keepValue } from './keep-value.svelte.js';
 
   /**
    * @import {
@@ -34,6 +35,7 @@
   let {
     /* eslint-disable prefer-const */
     value = $bindable(),
+    value: passedValue,
     element: boundElement = $bindable(),
     role = 'textbox',
     keyShortcuts = undefined,
@@ -58,6 +60,16 @@
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  const entered = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedValue,
+    get: () => value,
+    set: (newValue) => {
+      value = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
 
   /**
    * A reference to the `<input>` element. It’s kept apart from the bindable `element` prop, which
@@ -92,7 +104,7 @@
    * @param {InputEvent} event The `input` event object.
    */
   const fireInput = (event) => {
-    value = element?.value;
+    entered.current = element?.value;
     oninput?.(event);
   };
 
@@ -139,7 +151,7 @@
     type="text"
     {...restProps}
     id={inputId}
-    {value}
+    value={entered.current}
     {role}
     {dir}
     {name}
@@ -156,7 +168,7 @@
     <EmojiAutocomplete {element} />
   {/if}
   {#if label && showInlineLabel && !labelAbove}
-    <span id="{id}-label" class={['label', { hidden: !!value }]} aria-hidden="true">
+    <span id="{id}-label" class={['label', { hidden: !!entered.current }]} aria-hidden="true">
       <TruncatedText>
         {label}
       </TruncatedText>

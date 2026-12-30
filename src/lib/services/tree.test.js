@@ -976,3 +976,38 @@ describe('Tree - no focusable item', () => {
     expect(second.tabIndex).toBe(-1);
   });
 });
+
+describe('Tree - text field in an item', () => {
+  it('leaves its keys and clicks to the field', async () => {
+    vi.useFakeTimers();
+
+    const tree = document.createElement('div');
+    const item = createItem('First', { expanded: false });
+    const input = item.appendChild(document.createElement('input'));
+
+    tree.setAttribute('role', 'tree');
+    tree.append(item, createItem('Second'));
+    document.body.append(tree);
+
+    const cleanup = /** @type {() => void} */ (activateTree()(tree));
+
+    await vi.advanceTimersByTimeAsync(150);
+    input.focus();
+    input.click();
+    expect(document.activeElement).toBe(input);
+    expect(item.getAttribute('aria-selected')).toBe('false');
+    expect(item.getAttribute('aria-expanded')).toBe('false');
+
+    [' ', 'ArrowDown', 'ArrowRight', 'Home', 'End', 'Enter', 'a'].forEach((key) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+
+      input.dispatchEvent(event);
+      expect(event.defaultPrevented, key).toBe(false);
+    });
+
+    expect(document.activeElement).toBe(input);
+    cleanup();
+    tree.remove();
+    vi.useRealTimers();
+  });
+});

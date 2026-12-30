@@ -48,6 +48,12 @@
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  /**
+   * The extra attributes, typed so the event handlers among them can be read.
+   * @type {Record<string, any>}
+   */
+  const attrs = $derived(textboxAttrs);
 </script>
 
 <!--
@@ -67,10 +73,10 @@
         autofocus
         aria-label={'aria-labelledby' in textboxAttrs ? undefined : title}
         {...textboxAttrs}
-        {onkeydown}
-        {onkeyup}
-        {onkeypress}
-        {oninput}
+        onkeydown={onkeydown ?? attrs.onkeydown}
+        onkeyup={onkeyup ?? attrs.onkeyup}
+        onkeypress={onkeypress ?? attrs.onkeypress}
+        oninput={oninput ?? attrs.oninput}
       />
     {/if}
   </div>

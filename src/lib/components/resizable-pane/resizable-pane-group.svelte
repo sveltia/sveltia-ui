@@ -49,6 +49,18 @@
     /* eslint-enable prefer-const */
   } = $props();
 
+  // The group’s own copies of the panes and handles are kept in plain variables, and published to
+  // the reactive ones below. A pane or handle leaves the group from `onDestroy()`, which Svelte
+  // runs while removing its branch, and reading state there returns the value from before the
+  // update. Unregistering based on that would drop the pane or handle that has just taken its
+  // place
+  /** @type {PaneDef[]} */
+  let paneDefs = [];
+  /** @type {number[]} */
+  let paneSizes = [];
+  /** @type {(() => HTMLElement | undefined)[]} */
+  let handles = [];
+
   /**
    * `ResizablePane` definitions in the order of the panes in the group. Child `<ResizablePane>`
    * components register in the order they’re mounted, which is only the order in the group the
@@ -70,7 +82,7 @@
    * Current pane sizes as percentages.
    * @type {number[]}
    */
-  const sizes = $state([]);
+  let _sizes = $state.raw([]);
 
   /**
    * Per-handle saved sizes before collapse, for Enter key restore, along with the size the collapse
@@ -78,7 +90,23 @@
    * `maxSize` first.
    * @type {({ size: number, collapsedSize: number } | undefined)[]}
    */
-  const _savedSizes = $state([]);
+  const _savedSizes = [];
+
+  /**
+   * Publish the current pane sizes.
+   */
+  const publishSizes = () => {
+    _sizes = [...paneSizes];
+  };
+
+  /**
+   * Publish the current panes, their sizes and the handles.
+   */
+  const publish = () => {
+    _paneDefs = [...paneDefs];
+    _handles = [...handles];
+    publishSizes();
+  };
 
   /**
    * Measure the space the panes share: the group’s size along its direction, less the handles
@@ -127,6 +155,15 @@
     resolvePaneConstraints(_paneDefs[paneIndex], getSizeEnvironment());
 
   /**
+   * Get the constraints of a pane for the group’s own calculations. Unlike
+   * {@link getPaneConstraints}, this is up to date while a pane is being removed.
+   * @param {number} paneIndex Pane index.
+   * @returns {{ minSize: number, maxSize: number }} Min/max in percentages.
+   */
+  const getCurrentConstraints = (paneIndex) =>
+    resolvePaneConstraints(paneDefs[paneIndex], getSizeEnvironment());
+
+  /**
    * The sizes last reported with `onResize`, to report a change only once.
    */
   let reportedSizes = '';
@@ -135,24 +172,31 @@
    * Get the current sizes rounded to one decimal place, as they are reported.
    * @returns {number[]} Rounded sizes.
    */
-  const roundSizes = () => sizes.map((size) => Number(size.toFixed(1)));
+  const roundSizes = () => paneSizes.map((size) => Number(size.toFixed(1)));
 
   /**
-   * Initialize pane sizes from `defaultSize` props. Called once all panes have registered. Panes
-   * without `defaultSize` share the remaining space equally, and every size is kept within its
-   * pane’s `minSize` and `maxSize`.
+   * Size all the panes from their `defaultSize` props. Panes without `defaultSize` share the
+   * remaining space equally, and every size is kept within its pane’s `minSize` and `maxSize`.
+   */
+  const applyDefaultSizes = () => {
+    const env = getSizeEnvironment();
+    // Resolve each pane’s defaultSize to a percentage (NaN if unspecified or unresolvable)
+    const resolvedDefaults = paneDefs.map((p) => resolveDefaultSize(p, env));
+    const constraints = paneDefs.map((p) => resolvePaneConstraints(p, env));
+
+    paneSizes = getInitialSizes(resolvedDefaults, constraints);
+    publishSizes();
+  };
+
+  /**
+   * Initialize pane sizes. Called once all panes have registered.
    */
   const initSizes = () => {
     // Only called once panes have registered; see the effect below
     /* v8 ignore next */
-    if (!_paneDefs.length) return;
+    if (!paneDefs.length) return;
 
-    const env = getSizeEnvironment();
-    // Resolve each pane’s defaultSize to a percentage (NaN if unspecified or unresolvable)
-    const resolvedDefaults = _paneDefs.map((p) => resolveDefaultSize(p, env));
-    const constraints = _paneDefs.map((p) => resolvePaneConstraints(p, env));
-
-    sizes.splice(0, sizes.length, ...getInitialSizes(resolvedDefaults, constraints));
+    applyDefaultSizes();
     // The initial sizes aren’t reported, only the changes from them
     reportedSizes = roundSizes().join();
   };
@@ -179,10 +223,10 @@
     const beforeIdx = handleIndex;
     const afterIdx = handleIndex + 1;
 
-    if (beforeIdx < 0 || afterIdx >= sizes.length) return;
+    if (beforeIdx < 0 || afterIdx >= paneSizes.length) return;
 
-    const prevBefore = sizes[beforeIdx];
-    const prevAfter = sizes[afterIdx];
+    const prevBefore = paneSizes[beforeIdx];
+    const prevAfter = paneSizes[afterIdx];
 
     // Clamp delta so neither pane exceeds its min/max constraints
     const delta = clampResizeDelta(deltaPercent, {
@@ -192,8 +236,9 @@
       constraintsAfter: getPaneConstraints(afterIdx),
     });
 
-    sizes[beforeIdx] = prevBefore + delta;
-    sizes[afterIdx] = prevAfter - delta;
+    paneSizes[beforeIdx] = prevBefore + delta;
+    paneSizes[afterIdx] = prevAfter - delta;
+    publishSizes();
 
     reportSizes();
   };
@@ -210,14 +255,14 @@
 
     // The saved size is only restored while the pane is still collapsed; once it has been resized
     // since, it’s collapsed again from where it is
-    if (saved && Math.abs(sizes[handleIndex] - saved.collapsedSize) < 0.1) {
+    if (saved && Math.abs(paneSizes[handleIndex] - saved.collapsedSize) < 0.1) {
       _savedSizes[handleIndex] = undefined;
-      resize(handleIndex, saved.size - sizes[handleIndex]);
+      resize(handleIndex, saved.size - paneSizes[handleIndex]);
     } else {
-      const size = sizes[handleIndex];
+      const size = paneSizes[handleIndex];
 
       resize(handleIndex, -(size - minBefore));
-      _savedSizes[handleIndex] = { size, collapsedSize: sizes[handleIndex] };
+      _savedSizes[handleIndex] = { size, collapsedSize: paneSizes[handleIndex] };
     }
   };
 
@@ -226,11 +271,10 @@
    * negative amount; see {@link shareSpaceAmongPanes}.
    * @param {number[]} neighbors Indexes of the panes to give the space to first.
    * @param {number} amount Space in percentage points.
-   * @param {number} [exclude] Index of a pane to leave alone.
    * @returns {number} Space that couldn’t be given or taken.
    */
-  const shareSpace = (neighbors, amount, exclude) =>
-    shareSpaceAmongPanes(sizes, { neighbors, amount, exclude, getConstraints: getPaneConstraints });
+  const shareSpace = (neighbors, amount) =>
+    shareSpaceAmongPanes(paneSizes, { neighbors, amount, getConstraints: getCurrentConstraints });
 
   /**
    * Put the panes and handles in the order they are in the group, and size a pane shown after the
@@ -239,17 +283,20 @@
   const syncOrder = () => {
     // Only called once the group is mounted
     /* v8 ignore next */
-    if (!element || !sizes.length) return;
+    if (!element || !paneSizes.length) return;
 
     const paneIds = [...element.querySelectorAll(':scope > .resizable-pane')].map(({ id }) => id);
-    const defs = sortByDomOrder(_paneDefs, paneIds, (def) => def.id);
-    const newSizes = defs.map((def) => sizes[_paneDefs.indexOf(def)]);
-    const isReordered = defs.some((def, index) => def !== _paneDefs[index]);
+    const defs = sortByDomOrder(paneDefs, paneIds, (def) => def.id);
 
-    if (isReordered) {
-      _paneDefs = defs;
-      sizes.splice(0, sizes.length, ...newSizes);
+    if (defs.some((def, index) => def !== paneDefs[index])) {
+      paneSizes = defs.map((def) => paneSizes[paneDefs.indexOf(def)]);
+      paneDefs = defs;
       _savedSizes.length = 0;
+    }
+
+    // With every pane replaced at once, there’s none to take space from, so start over
+    if (paneSizes.every((size) => Number.isNaN(size))) {
+      applyDefaultSizes();
     }
 
     /**
@@ -258,37 +305,48 @@
      * @type {import('./sizing.js').SizeEnvironment | undefined}
      */
     let env;
+    /**
+     * Sizes of the new panes, by index. They’re only put in place once all are known, so that one
+     * added along with others doesn’t take its space from them.
+     * @type {[number, number][]}
+     */
+    const newSizes = [];
 
-    sizes.forEach((size, index) => {
+    paneSizes.forEach((size, index) => {
       if (!Number.isNaN(size)) {
         return;
       }
 
       env ??= getSizeEnvironment();
 
-      const def = _paneDefs[index];
+      const def = paneDefs[index];
 
       const wanted = getNewPaneSize({
         defaultSize: resolveDefaultSize(def, env),
         constraints: resolvePaneConstraints(def, env),
-        paneCount: sizes.length,
+        paneCount: paneSizes.length,
       });
 
-      sizes[index] = 0;
-      sizes[index] = wanted + shareSpace([index - 1, index + 1], -wanted, index);
+      newSizes.push([index, wanted + shareSpace([index - 1, index + 1], -wanted)]);
+    });
+
+    newSizes.forEach(([index, size]) => {
+      paneSizes[index] = size;
     });
 
     const handleElements = [...element.querySelectorAll(':scope > .resizable-handle')];
-    const handles = sortByDomOrder(_handles, handleElements, (getElement) => getElement());
+    const sorted = sortByDomOrder(handles, handleElements, (getElement) => getElement());
 
-    if (handles.some((handle, index) => handle !== _handles[index])) {
-      _handles = handles;
+    if (sorted.some((handle, index) => handle !== handles[index])) {
+      handles = sorted;
       _savedSizes.length = 0;
     }
 
+    publish();
+
     // Reported here rather than as a pane leaves, which also happens when the whole group is
     // removed: this observer callback doesn’t run then, as the observer is disconnected first
-    if (!sizes.some((size) => Number.isNaN(size))) {
+    if (!paneSizes.some((size) => Number.isNaN(size))) {
       reportSizes();
     }
   };
@@ -300,51 +358,59 @@
       get direction() {
         return direction;
       },
-      sizes,
+      get sizes() {
+        return _sizes;
+      },
       registerPane: (def) => {
-        _paneDefs = [..._paneDefs, def];
+        paneDefs.push(def);
 
         // A pane shown after the initial layout is sized once it’s in place; see `syncOrder()`
-        if (sizes.length) {
-          sizes.push(NaN);
+        if (paneSizes.length) {
+          paneSizes.push(NaN);
         }
+
+        publish();
 
         return {
           get index() {
             return _paneDefs.indexOf(def);
           },
           unregister: () => {
-            const index = _paneDefs.indexOf(def);
+            const index = paneDefs.indexOf(def);
 
             if (index === -1) {
               return;
             }
 
-            _paneDefs = _paneDefs.toSpliced(index, 1);
+            paneDefs.splice(index, 1);
 
             // Its space goes to the panes next to it
-            if (sizes.length) {
-              const [size] = sizes.splice(index, 1);
+            if (paneSizes.length) {
+              const [size] = paneSizes.splice(index, 1);
 
               _savedSizes.length = 0;
 
-              if (sizes.length && !Number.isNaN(size)) {
+              if (paneSizes.length && !Number.isNaN(size)) {
                 shareSpace([index - 1, index], size);
               }
             }
+
+            publish();
           },
         };
       },
       registerHandle: (getElement) => {
-        _handles = [..._handles, getElement];
+        handles.push(getElement);
+        publish();
 
         return {
           get index() {
             return _handles.indexOf(getElement);
           },
           unregister: () => {
-            _handles = _handles.filter((handle) => handle !== getElement);
+            handles = handles.filter((handle) => handle !== getElement);
             _savedSizes.length = 0;
+            publish();
           },
         };
       },
@@ -360,7 +426,7 @@
   );
 
   $effect(() => {
-    if (_paneDefs.length && !sizes.length) {
+    if (_paneDefs.length && !_sizes.length) {
       initSizes();
     }
   });

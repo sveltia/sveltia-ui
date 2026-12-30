@@ -148,6 +148,25 @@ export const CODE_TAG_PLACEHOLDER = '\uFDE8';
 export const MARKER_PAIR_PLACEHOLDER = '\uFDE9';
 
 /**
+ * Placeholder put before the closing sequence of an ATX heading, like `##` in `# a ##`, so it’s
+ * kept as written, unlike a `#` that is part of the text; see `markClosingSequence()`.
+ */
+export const CLOSING_SEQUENCE_PLACEHOLDER = '\uFDEA';
+
+/**
+ * Placeholder put before an escaped pipe or `#` in Markdown that is imported as text, like a table
+ * or a heading in a blockquote, so it’s kept as written; see `markTextTablePipes()` and
+ * `markClosingSequence()`.
+ */
+export const TEXT_ESCAPE_PLACEHOLDER = '\uFDEB';
+
+/**
+ * Placeholder put before an escaped `!` with a link after it, like `\\![a](b)`, which would be an
+ * image without the backslash; see `markEscapedBangs()`.
+ */
+export const ESCAPED_BANG_PLACEHOLDER = '\uFDEC';
+
+/**
  * Placeholder put in place of a pipe in the Liquid code in a table row, like that of a filter. It
  * doesn’t separate cells, as the code is run first; see `createTableTransformer()`.
  */

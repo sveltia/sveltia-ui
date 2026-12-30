@@ -10,6 +10,20 @@
 export const INACTIVE_MEMBER_SELECTOR = '[aria-disabled="true"], [aria-hidden="true"]';
 
 /**
+ * CSS selector matching the fields a user types or picks a value in, which keep their keys inside a
+ * composite widget.
+ */
+export const EDITABLE_SELECTOR =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
+/**
+ * CSS selector matching the controls that are operated with Enter or Space.
+ */
+export const INTERACTIVE_SELECTOR =
+  'button, a[href], summary, [role="button"], [role="link"], [role="checkbox"], ' +
+  '[role="switch"], [role="radio"]';
+
+/**
  * Check whether the given element is marked disabled with the `aria-disabled` attribute.
  * @param {Element} element Element.
  * @returns {boolean} Result.

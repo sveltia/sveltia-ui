@@ -1,3 +1,4 @@
+// cspell:ignore virama Ἀθήνα αθηνα Ёлка елка مُحَمَّد محمد שָׁלוֹם שלום
 import { describe, expect, it } from 'vitest';
 import { fold, getItemLabel, getSearchTerms, matchesSearchTerms, normalize } from './text.js';
 
@@ -87,5 +88,43 @@ describe('getItemLabel', () => {
 
     expect(getItemLabel(element)).toBe('Whole text');
     expect(getItemLabel(element, { textFallback: false })).toBe('');
+  });
+});
+
+describe('normalize in other scripts', () => {
+  it.each([
+    ['パン', 'ハン'],
+    ['がき', 'かき'],
+    ['ビール', 'ビル'],
+    ['ﾊﾟﾝ', 'ﾊﾝ'],
+    // Devanagari with and without a virama, and Thai with and without a tone mark
+    ['क्', 'क'],
+    ['ไม้', 'ไม'],
+  ])('should keep %s apart from %s', (marked, plain) => {
+    expect(normalize(marked)).not.toBe(normalize(plain));
+  });
+
+  it('should not find a kana in its voiced form', () => {
+    expect(matchesSearchTerms(normalize('パン'), getSearchTerms('ハ'))).toBe(false);
+  });
+
+  it('should match composed and decomposed input', () => {
+    ['パン', 'ヴ', 'é', 'क़', '한'].forEach((value) => {
+      expect(normalize(value.normalize('NFD'))).toBe(normalize(value.normalize('NFC')));
+    });
+  });
+
+  it.each([
+    ['Ἀθήνα', 'αθηνα'],
+    ['Ёлка', 'елка'],
+    // Arabic and Hebrew vowel marks
+    ['مُحَمَّد', 'محمد'],
+    ['שָׁלוֹם', 'שלום'],
+  ])('should still strip the marks of %s', (value, expected) => {
+    expect(normalize(value)).toBe(expected);
+  });
+
+  it('should match a Hangul syllable being typed', () => {
+    expect(matchesSearchTerms(normalize('한글'), getSearchTerms('하'))).toBe(true);
   });
 });

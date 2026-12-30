@@ -3,6 +3,9 @@
   Test fixture: a `<Grid>` with a few selectable rows, optionally below a header row.
 -->
 <script>
+  import Checkbox from '../checkbox/checkbox.svelte';
+  import Radio from '../radio/radio.svelte';
+  import RadioGroup from '../radio/radio-group.svelte';
   import GridBody from './grid-body.svelte';
   import GridCell from './grid-cell.svelte';
   import GridColHeader from './grid-col-header.svelte';
@@ -17,6 +20,9 @@
    * clickToSelect?: boolean,
    * values?: string[],
    * withButtons?: boolean,
+   * withCheckboxes?: boolean,
+   * withRadios?: boolean,
+   * onPress?: () => void,
    * label?: string,
    * collapsible?: boolean,
    * withHead?: boolean,
@@ -32,6 +38,9 @@
     clickToSelect = true,
     values = ['a', 'b', 'c'],
     withButtons = false,
+    withCheckboxes = false,
+    withRadios = false,
+    onPress = undefined,
     label = '',
     collapsible = false,
     withHead = false,
@@ -59,7 +68,14 @@
       <GridRow data-value={value}>
         <GridCell>
           {#if withButtons}
-            <button type="button">{labels[value]}</button>
+            <button type="button" onclick={onPress}>{labels[value]}</button>
+          {:else if withCheckboxes}
+            <Checkbox ariaLabel={labels[value]} />
+          {:else if withRadios}
+            <RadioGroup ariaLabel={labels[value]}>
+              <Radio value="yes" label="Yes" />
+              <Radio value="no" label="No" />
+            </RadioGroup>
           {:else}
             {labels[value]}
           {/if}

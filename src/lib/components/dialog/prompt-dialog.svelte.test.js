@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -83,3 +84,36 @@ it('renders a custom input instead', async () => {
   expect(dialog.querySelector('.input-outer .custom-input')).not.toBeNull();
   expect(dialog.querySelector('.input-outer input')).toBeNull();
 });
+
+it.each(['keydown', 'keyup', 'keypress', 'input'])(
+  'runs the `%s` handler from either place, preferring the top-level one',
+  async (type) => {
+    const fromAttrs = vi.fn();
+    const fromProps = vi.fn();
+    /** @type {ComponentProps<typeof PromptDialog>} */
+    const props = $state({ open: true, title: 'Name', textboxAttrs: { [`on${type}`]: fromAttrs } });
+
+    await render(PromptDialog, props);
+    await waitForOpen();
+
+    const input = /** @type {HTMLInputElement} */ (
+      getDialog()?.querySelector('.input-outer input')
+    );
+
+    /**
+     * Fire the event on the text box.
+     */
+    const fire = () => {
+      input.dispatchEvent(new KeyboardEvent(type, { bubbles: true }));
+    };
+
+    fire();
+    expect(fromAttrs).toHaveBeenCalledOnce();
+
+    props[`on${type}`] = fromProps;
+    await tick();
+    fire();
+    expect(fromProps).toHaveBeenCalledOnce();
+    expect(fromAttrs).toHaveBeenCalledOnce();
+  },
+);

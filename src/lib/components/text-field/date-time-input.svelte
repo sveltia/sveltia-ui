@@ -12,6 +12,7 @@
 <script>
   import { getAccessibleName } from '../../services/label.js';
   import LabelAbove from '../util/label-above.svelte';
+  import { keepValue } from './keep-value.svelte.js';
 
   /**
    * @import {
@@ -47,6 +48,7 @@
   let {
     /* eslint-disable prefer-const */
     value = $bindable(),
+    value: passedValue,
     element = $bindable(),
     type = 'date',
     min = undefined,
@@ -64,6 +66,16 @@
     /* eslint-enable prefer-const */
   } = $props();
 
+  const entered = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedValue,
+    get: () => value,
+    set: (newValue) => {
+      value = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
+
   const uid = $props.id();
   /** ID of the `<input>` element, which the label above it points to. */
   const inputId = $derived(restProps.id ?? `${uid}-input`);
@@ -76,7 +88,7 @@
    * @param {Event} event The `input` event object.
    */
   const handleInput = (event) => {
-    value = /** @type {HTMLInputElement} */ (event.currentTarget).value;
+    entered.current = /** @type {HTMLInputElement} */ (event.currentTarget).value;
     oninput?.(event);
   };
 </script>
@@ -86,7 +98,7 @@
     bind:this={element}
     {...restProps}
     id={inputId}
-    value={value ?? ''}
+    value={entered.current ?? ''}
     {type}
     {min}
     {max}

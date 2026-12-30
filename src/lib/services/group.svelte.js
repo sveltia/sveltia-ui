@@ -12,8 +12,10 @@ import {
   getColumnCount,
   getGridArrowTarget,
   getListArrowTarget,
+  EDITABLE_SELECTOR,
   hasModifier,
   INACTIVE_MEMBER_SELECTOR,
+  INTERACTIVE_SELECTOR,
 } from './navigation.js';
 
 /**
@@ -51,6 +53,12 @@ export class Group extends CompositeWidget {
   #memberCache = undefined;
 
   /**
+   * Highest number given out in the members’ generated IDs, so a member added later gets its own.
+   * @type {number}
+   */
+  #memberCount = 0;
+
+  /**
    * Search terms the members were last filtered by, if the widget is filterable. See
    * {@link onUpdate}.
    * @type {string | undefined}
@@ -69,6 +77,13 @@ export class Group extends CompositeWidget {
    * @type {boolean}
    */
   #clickingRadio = false;
+
+  /**
+   * The control inside a member that Enter or Space was last pressed on, so the click the browser
+   * makes of that key press is not also taken as a selection of the member.
+   * @type {HTMLElement | undefined}
+   */
+  #pressedControl = undefined;
 
   /**
    * Get the panel a member controls, if the group owns such panels. See {@link controlsPanel}.
@@ -95,6 +110,97 @@ export class Group extends CompositeWidget {
   }
 
   /**
+   * Give a member its ID and selected state, and connect it with the panel it controls, if any.
+   * @param {HTMLElement} element Member element.
+   * @param {boolean} isSelected Whether the member is selected.
+   * @param {number} number Number to make up the ID with, if the member has none.
+   * @returns {HTMLElement | null} The panel the member controls, if any.
+   */
+  #setUpMember(element, isSelected, number) {
+    const controlTarget = this.#getControlTarget(element);
+
+    element.id ||= `${this.id}-item-${number}`;
+
+    // Writing the value already there would wake the selection observer for nothing
+    if (
+      isSelectable(element) &&
+      element.getAttribute(this.childSelectedAttr) !== String(isSelected)
+    ) {
+      element.setAttribute(this.childSelectedAttr, String(isSelected));
+    }
+
+    if (controlTarget) {
+      controlTarget.setAttribute('aria-labelledby', element.id);
+      this.#setPanelShown(controlTarget, isSelected);
+    }
+
+    return controlTarget;
+  }
+
+  /**
+   * Set up the members added after activation the way {@link setUp} does the ones there at the
+   * time, except that nothing is selected by default: they keep the state they were rendered with.
+   * @param {MutationRecord[]} records Mutations.
+   */
+  #setUpAddedMembers(records) {
+    const { selector } = this;
+
+    records.forEach(({ addedNodes }) => {
+      addedNodes.forEach((node) => {
+        if (!(node instanceof HTMLElement)) {
+          return;
+        }
+
+        const members = /** @type {HTMLElement[]} */ ([...node.querySelectorAll(selector)]);
+
+        if (node.matches(selector)) {
+          members.unshift(node);
+        }
+
+        members.forEach((element) => {
+          // It may have been removed again since
+          if (this.parent.contains(element)) {
+            this.#memberCount += 1;
+            this.#setUpMember(
+              element,
+              element.getAttribute(this.childSelectedAttr) === 'true',
+              this.#memberCount,
+            );
+          }
+        });
+      });
+    });
+  }
+
+  /**
+   * Discard the cached member lists if the given mutations call for it, and set up any new members.
+   * @param {MutationRecord[]} records Mutations.
+   * @returns {boolean} Whether the member lists may have changed.
+   */
+  #handleMutations(records) {
+    if (!this.#affectsMembers(records)) {
+      return false;
+    }
+
+    this.#memberCache = undefined;
+    this.#setUpAddedMembers(records);
+
+    return true;
+  }
+
+  /**
+   * Check if the given element is in a radio group inside a member, which handles the keys itself
+   * and clicks the radio button they move to.
+   * @param {HTMLElement} target Event target.
+   * @returns {boolean} Result.
+   */
+  #isInNestedRadioGroup(target) {
+    const radioGroup = target.closest('[role="radiogroup"]');
+
+    return !!radioGroup && radioGroup !== this.parent && this.parent.contains(radioGroup);
+  }
+
+  /**
    * Initialize a new `Group` instance.
    * @param {HTMLElement} parent Parent element.
    * @param {object} [options] Options.
@@ -105,24 +211,13 @@ export class Group extends CompositeWidget {
 
     this.#deferredScroll = new DeferredScroll(parent);
     this.role = /** @type {string} */ (parent.getAttribute('role'));
-    this.multi = this.parent.getAttribute('aria-multiselectable') === 'true';
     this.id = generateElementId(this.role);
     this.parentGroupSelector = `[role="group"], [role="${this.role}"]`;
     this.clickToSelect = clickToSelect;
 
-    const {
-      orientation,
-      childRoles,
-      childSelectedAttr,
-      focusChild,
-      selectFirst,
-      controlsPanel,
-      rovingTabStop,
-    } = GROUP_CONFIG[this.role];
+    const { childRoles, childSelectedAttr, focusChild, selectFirst, controlsPanel, rovingTabStop } =
+      GROUP_CONFIG[this.role];
 
-    this.orientation = this.grid
-      ? 'horizontal'
-      : (this.parent.getAttribute('aria-orientation') ?? orientation);
     this.childRoles = childRoles;
     this.childSelectedAttr = childSelectedAttr;
     this.childSelectedProp = childSelectedAttr.replace('aria-', '');
@@ -153,11 +248,9 @@ export class Group extends CompositeWidget {
     // writes — the selected state and the roving `tabindex` — don’t needlessly discard the cache.
     // Connected in `setUp()`; see there.
     this.observer = new globalThis.MutationObserver((records) => {
-      if (!this.#affectsMembers(records)) {
+      if (!this.#handleMutations(records)) {
         return;
       }
-
-      this.#memberCache = undefined;
 
       // Members rendered after activation — rows that arrive with the data, say — start out with
       // whatever `tabindex` their component gives them, so the roving tab stop has to be redone
@@ -199,27 +292,18 @@ export class Group extends CompositeWidget {
     /** @type {HTMLElement[]} */
     const shownPanels = [];
 
+    this.#memberCount = allMembers.length;
+
     allMembers.forEach((element, index) => {
       // Select the first one if no member has the `selected` attribute
       const isSelected =
         element.getAttribute(this.childSelectedAttr) === 'true' ||
         (defaultSelected ? element === defaultSelected : this.selectFirst && index === 0);
 
-      const controlTarget = this.#getControlTarget(element);
+      const controlTarget = this.#setUpMember(element, isSelected, index + 1);
 
-      element.id ||= `${this.id}-item-${index + 1}`;
-
-      if (isSelectable(element)) {
-        element.setAttribute(this.childSelectedAttr, String(isSelected));
-      }
-
-      if (controlTarget) {
-        controlTarget.setAttribute('aria-labelledby', element.id);
-        this.#setPanelShown(controlTarget, isSelected);
-
-        if (isSelected) {
-          shownPanels.push(controlTarget);
-        }
+      if (controlTarget && isSelected) {
+        shownPanels.push(controlTarget);
       }
     });
 
@@ -312,6 +396,24 @@ export class Group extends CompositeWidget {
   }
 
   /**
+   * Whether more than one member can be selected. Read on each use, as it can change at any time.
+   * @type {boolean}
+   */
+  get multi() {
+    return this.parent.getAttribute('aria-multiselectable') === 'true';
+  }
+
+  /**
+   * Orientation that decides which arrow keys move, also read on each use.
+   * @type {string}
+   */
+  get orientation() {
+    return this.grid
+      ? 'horizontal'
+      : (this.parent.getAttribute('aria-orientation') ?? GROUP_CONFIG[this.role].orientation);
+  }
+
+  /**
    * CSS selector to retrieve the members.
    * @type {string}
    */
@@ -331,9 +433,7 @@ export class Group extends CompositeWidget {
    * @type {{ all: HTMLElement[], active: HTMLElement[] }}
    */
   get #members() {
-    if (this.#affectsMembers(this.observer.takeRecords())) {
-      this.#memberCache = undefined;
-    }
+    this.#handleMutations(this.observer.takeRecords());
 
     if (this.#memberCache) {
       return this.#memberCache;
@@ -495,7 +595,8 @@ export class Group extends CompositeWidget {
    * scrolled into view, which the target and its panel are added to.
    */
   #moveCursor(element, isTarget, scrollTargets) {
-    const controlTarget = this.#getControlTarget(element);
+    // In a read-only widget the selection stays put, and the panels have to stay with it
+    const controlTarget = this.isReadOnly ? null : this.#getControlTarget(element);
 
     if (controlTarget) {
       this.#setPanelShown(controlTarget, isTarget);
@@ -537,12 +638,20 @@ export class Group extends CompositeWidget {
   }
 
   /**
-   * Select (and move focus to) the given target.
+   * Select (and move focus to) the given target. In a read-only widget, the keys that move still
+   * do, but nothing is selected or activated.
    * @param {(MouseEvent | KeyboardEvent)} event Triggered event.
    * @param {HTMLElement} newTarget Target element.
    */
   selectTarget(event, newTarget) {
-    if (this.isDisabled || this.isReadOnly) {
+    // A click or Space selects; the arrow keys and the like merely move
+    const selecting =
+      event.type === 'click' ||
+      (event.type === 'keydown' && /** @type {KeyboardEvent} */ (event).key === ' ');
+
+    const readOnly = this.isReadOnly;
+
+    if (this.isDisabled || (readOnly && selecting)) {
       event.preventDefault();
 
       return;
@@ -553,12 +662,6 @@ export class Group extends CompositeWidget {
     // Moving to a member that can’t be selected, such as a plain menu item, leaves the selection
     // as it is, rather than clearing it as moving to another member of a single-select group does
     const targetSelectable = isSelectable(newTarget, targetRole);
-
-    // A click or Space selects; the arrow keys and the like merely move
-    const selecting =
-      event.type === 'click' ||
-      (event.type === 'keydown' && /** @type {KeyboardEvent} */ (event).key === ' ');
-
     /**
      * Whether the target itself took part, meaning it’s the one to receive focus.
      * @type {boolean}
@@ -593,7 +696,10 @@ export class Group extends CompositeWidget {
 
       targetAffected ||= isTarget;
 
-      if (this.#applySelection(event, element, { role, isTarget, targetSelectable, selecting })) {
+      if (
+        !readOnly &&
+        this.#applySelection(event, element, { role, isTarget, targetSelectable, selecting })
+      ) {
         changed = true;
       }
 
@@ -636,6 +742,15 @@ export class Group extends CompositeWidget {
       ? target
       : /** @type {HTMLElement | null} */ (target.closest(this.selector));
 
+    const pressedControl = this.#pressedControl;
+
+    this.#pressedControl = undefined;
+
+    // A click made by a key press has no click count. The control is all the key was meant for.
+    if (event.detail === 0 && (target === pressedControl || this.#isInNestedRadioGroup(target))) {
+      return;
+    }
+
     if (!newTarget || event.button !== 0 || !this.clickToSelect || this.#clickingRadio) {
       return;
     }
@@ -665,13 +780,27 @@ export class Group extends CompositeWidget {
     const target = /** @type {HTMLElement} */ (event.target);
 
     // A field the user is typing in keeps its keys: the caret moves, the text changes. Escape and
-    // Tab still reach the group, so a menu holding a field can be left the usual ways.
+    // Tab still reach the group, so a menu holding a field can be left the usual ways. A radio
+    // group in a member keeps its keys too, as they move among its own radio buttons.
     if (
       target !== this.parent &&
-      target.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])') &&
+      (target.matches(EDITABLE_SELECTOR) || this.#isInNestedRadioGroup(target)) &&
       key !== 'Escape' &&
       key !== 'Tab'
     ) {
+      return;
+    }
+
+    // A button, link or other control inside a member is pressed with Enter and Space, which the
+    // browser turns into a click. Members that are buttons themselves are handled below.
+    if (
+      (key === 'Enter' || key === ' ') &&
+      target !== this.parent &&
+      !target.matches(this.selector) &&
+      target.matches(INTERACTIVE_SELECTOR)
+    ) {
+      this.#pressedControl = target;
+
       return;
     }
 

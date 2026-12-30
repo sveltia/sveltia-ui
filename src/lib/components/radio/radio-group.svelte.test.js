@@ -137,3 +137,20 @@ it('keeps the selection when read-only', async () => {
   expect(props.group).toBe('red');
   expect(onChange).not.toHaveBeenCalled();
 });
+
+it('moves the focus without checking when read-only', async () => {
+  const activated = whenActivated();
+  const screen = await render(RadioGroupFixture, { group: 'red', readonly: true });
+
+  await activated;
+
+  const red = screen.getByRole('radio', { name: 'Red' });
+  const green = screen.getByRole('radio', { name: 'Green' });
+
+  /** @type {HTMLElement} */ (red.element()).focus();
+  await userEvent.keyboard('{ArrowRight}');
+  await expect.element(green).toHaveFocus();
+  await expect.element(green).toHaveAttribute('tabindex', '0');
+  await expect.element(green).toHaveAttribute('aria-checked', 'false');
+  await expect.element(red).toHaveAttribute('aria-checked', 'true');
+});

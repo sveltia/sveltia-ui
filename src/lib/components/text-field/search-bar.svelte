@@ -10,6 +10,7 @@
   import { _ } from '@sveltia/i18n';
   import Button from '../button/button.svelte';
   import Icon from '../icon/icon.svelte';
+  import { keepValue } from './keep-value.svelte.js';
   import TextInput from './text-input.svelte';
 
   /**
@@ -31,6 +32,7 @@
   let {
     /* eslint-disable prefer-const */
     value = $bindable(),
+    value: passedValue,
     flex = false,
     class: className,
     hidden = false,
@@ -48,6 +50,16 @@
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  const entered = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedValue,
+    get: () => value,
+    set: (newValue) => {
+      value = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
 
   const id = $props.id();
 
@@ -84,7 +96,7 @@
     {...restProps}
     role="searchbox"
     {id}
-    bind:value
+    bind:value={entered.current}
     {flex}
     {hidden}
     {disabled}
@@ -93,14 +105,14 @@
     {invalid}
     inputmode="search"
   />
-  {#if value}
+  {#if entered.current}
     <Button
       iconic
       disabled={disabled || readonly}
       aria-label={_('_sui.clear')}
       aria-controls={id}
       onclick={() => {
-        value = '';
+        entered.current = '';
         inputElement?.focus();
         onClear?.();
       }}

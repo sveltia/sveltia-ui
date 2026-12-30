@@ -175,6 +175,32 @@ class Popup {
   }
 
   /**
+   * Change where the popup is shown, moving it right away if it’s open.
+   * @param {PopupPosition} position Where to show the popup content.
+   * @param {HTMLElement} [positionBaseElement] The base element of the `position`. If omitted, this
+   * will be the `anchorElement`.
+   */
+  setPosition(position, positionBaseElement) {
+    const baseElement = positionBaseElement ?? this.anchorElement;
+
+    if (position === this.position && baseElement === this.positionBaseElement) {
+      return;
+    }
+
+    if (baseElement !== this.positionBaseElement) {
+      this.resizeObserver.unobserve(this.positionBaseElement);
+      this.resizeObserver.observe(baseElement);
+    }
+
+    this.position = position;
+    this.positionBaseElement = baseElement;
+
+    if (this.open) {
+      this.checkPosition();
+    }
+  }
+
+  /**
    * Attach the `<dialog>` element used for the popup. This is called every time the element is
    * mounted, which happens on each open.
    * @param {HTMLDialogElement} popupElement `<dialog>` element to be used for the popup. A nested

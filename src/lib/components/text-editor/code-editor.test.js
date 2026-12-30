@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCodeBlock, toCodeBlock } from './code-editor.js';
+import { parseCodeBlock, toCodeBlock, toFenceLanguage } from './code-editor.js';
 
 describe('toCodeBlock', () => {
   it('should wrap code in a fence with the language', () => {
@@ -18,6 +18,24 @@ describe('toCodeBlock', () => {
     expect(toCodeBlock('md', '```js\na\n```')).toBe('````md\n```js\na\n```\n````');
     expect(toCodeBlock('md', 'a `b` ````')).toBe('`````md\na `b` ````\n`````');
   });
+});
+
+describe('toFenceLanguage', () => {
+  it('should reduce a language to what can follow a fence', () => {
+    expect(toFenceLanguage('shell session')).toBe('shell');
+    expect(toFenceLanguage(' c`sh\targ\nx ')).toBe('csh');
+    expect(toFenceLanguage('```')).toBe('');
+    expect(toFenceLanguage(undefined)).toBe('');
+  });
+
+  it.each(['shell session', 'a`b', 'a\tb', 'a\nb', '', ' ', '`', undefined])(
+    'should not break the block with %j',
+    (lang) => {
+      const block = toCodeBlock(/** @type {any} */ (lang), 'const a = 1;');
+
+      expect(parseCodeBlock(block).code).toBe('const a = 1;');
+    },
+  );
 });
 
 describe('parseCodeBlock', () => {

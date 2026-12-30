@@ -15,6 +15,7 @@
    * open?: boolean,
    * hovered?: boolean,
    * position?: PopupPosition,
+   * positionBaseElement?: HTMLElement,
    * touchOptimized?: boolean,
    * showBackdrop?: boolean,
    * onOpen?: (event: CustomEvent) => void,
@@ -30,6 +31,7 @@
     open = $bindable(false),
     hovered = $bindable(false),
     position = 'bottom-left',
+    positionBaseElement = undefined,
     touchOptimized = false,
     showBackdrop = undefined,
     onOpen = undefined,
@@ -46,7 +48,16 @@
 </script>
 
 <button bind:this={anchor} aria-haspopup={hasPopup ? 'menu' : undefined}>Anchor</button>
-<Popup {anchor} {position} {touchOptimized} {showBackdrop} bind:open bind:hovered {onOpen}>
+<Popup
+  {anchor}
+  {position}
+  {positionBaseElement}
+  {touchOptimized}
+  {showBackdrop}
+  bind:open
+  bind:hovered
+  {onOpen}
+>
   {#if withSearch}
     <input type="search" tabindex="0" aria-label="Search" class="search" />
     <div role="listbox" tabindex="0" class="list" aria-label="Options"></div>

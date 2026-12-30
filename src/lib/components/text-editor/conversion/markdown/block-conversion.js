@@ -4,7 +4,13 @@
  */
 
 import { INFO_BACKTICK, TILDE_PLACEHOLDER } from '../placeholder-chars.js';
-import { ATX_HEADING_REGEX, isParagraphLine, SETEXT_UNDERLINE_REGEX } from './block-structure.js';
+import {
+  ATX_HEADING_REGEX,
+  interruptsParagraph,
+  isParagraphLine,
+  SETEXT_UNDERLINE_REGEX,
+  TABLE_ROW_REGEX,
+} from './block-structure.js';
 import {
   findCodeBlocks,
   mapLinesOutsideCodeBlocks,
@@ -12,7 +18,7 @@ import {
   parseOpeningFence,
 } from './code-blocks.js';
 import { isSyntaxLine } from './custom-syntax/mask.js';
-import { DEFINITION_DESTINATION, DEFINITION_LABEL } from './syntax.js';
+import { DEFINITION_DESTINATION, DEFINITION_LABEL, DELIMITER_ROW } from './syntax.js';
 
 /**
  * @import { OpeningFence } from './code-blocks.js';
@@ -117,6 +123,24 @@ const DEFINITION_START_REGEX = new RegExp(
 const SETEXT_UNDERLINE_MULTILINE_REGEX = new RegExp(SETEXT_UNDERLINE_REGEX.source, 'm');
 
 /**
+ * Escape the `#` at the end of the text of a setext heading, which would be the closing sequence of
+ * the ATX heading it’s converted to, and so no longer part of the text.
+ * @param {string} text Text.
+ * @returns {string} Escaped text.
+ */
+const escapeTrailingHashes = (text) => {
+  let start = text.length;
+
+  while (text[start - 1] === '#') {
+    start -= 1;
+  }
+
+  return start < text.length && (!start || /[ \t]/.test(text[start - 1]))
+    ? `${text.slice(0, start)}${'\\#'.repeat(text.length - start)}`
+    : text;
+};
+
+/**
  * Convert setext headings, underlined with `===` or `---`, to ATX headings, like `# Heading`,
  * because Lexical only supports the latter. Without it, the underline is imported as text or a
  * horizontal rule. Fenced code blocks are left untouched. To avoid misreading a horizontal rule,
@@ -161,10 +185,12 @@ export const convertSetextHeadings = (value) => {
         return;
       }
 
-      const text = lines
-        .splice(start)
-        .map((paragraphLine) => paragraphLine.trim())
-        .join(' ');
+      const text = escapeTrailingHashes(
+        lines
+          .splice(start)
+          .map((paragraphLine) => paragraphLine.trim())
+          .join(' '),
+      );
 
       lines.push(`${line.trimStart().startsWith('=') ? '#' : '##'} ${text}`);
       start = lines.length;
@@ -203,4 +229,82 @@ export const trimBlankBlockquoteLines = (value) => {
   }
 
   return mapLinesOutsideCodeBlocks(value, (line) => (line === '> ' ? '>' : line));
+};
+
+/**
+ * Regular expression to match the delimiter row of a table.
+ */
+const DELIMITER_ROW_REGEX = new RegExp(`^${DELIMITER_ROW}`);
+/**
+ * Regular expression to match a table row with nothing in its only cell, like `||`.
+ */
+const EMPTY_ROW_REGEX = /^\|\|[ \t]*$/;
+
+/**
+ * Put a space in each `||` row of a table, which GitHub Flavored Markdown reads as a row with an
+ * empty cell, and Lexical as text, as it needs something between the pipes. A `||` outside a table
+ * is text.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ * @see https://github.github.com/gfm/#tables-extension-
+ */
+export const padEmptyTableRows = (value) => {
+  if (!/^\|\|[ \t]*$/m.test(value)) {
+    return value;
+  }
+
+  return mapOutsideCodeBlocks(value, (part) => {
+    const lines = part.split('\n');
+    let isInTable = false;
+
+    return lines
+      .map((line, index) => {
+        const isEmptyRow = EMPTY_ROW_REGEX.test(line);
+        const isRow = isEmptyRow || TABLE_ROW_REGEX.test(line);
+
+        // A table starts with the header row, which has a delimiter row right after it
+        isInTable = isRow && (isInTable || DELIMITER_ROW_REGEX.test(lines[index + 1] ?? ''));
+
+        return isInTable && isEmptyRow ? '| |' : line;
+      })
+      .join('\n');
+  });
+};
+
+/**
+ * Regular expression to match a blockquote marker with something right after it.
+ */
+const TIGHT_QUOTE_MARKER_REGEX = /^>(?=[^ \t])/;
+
+/**
+ * Put a space after the marker of each line of a blockquote that has none, like `>> a` after
+ * `> b`. Lexical only takes a marker with a space for one, so the line would be imported as a lazy
+ * continuation line with the marker as text, and the quote would gain a level.
+ * @param {string} value Markdown string to process.
+ * @returns {string} Processed Markdown string.
+ * @see https://spec.commonmark.org/0.31.2/#block-quotes
+ */
+export const padBlockquoteMarkers = (value) => {
+  if (!/^>[^ \t\n]/m.test(value)) {
+    return value;
+  }
+
+  return mapOutsideCodeBlocks(value, (part) => {
+    let isInQuote = false;
+
+    return part
+      .split('\n')
+      .map((line) => {
+        const padded = isInQuote ? line.replace(TIGHT_QUOTE_MARKER_REGEX, '> ') : line;
+
+        if (/^>(?:[ \t]|$)/.test(padded)) {
+          isInQuote = true;
+        } else if (interruptsParagraph(padded) && !padded.startsWith('>')) {
+          isInQuote = false;
+        }
+
+        return padded;
+      })
+      .join('\n');
+  });
 };

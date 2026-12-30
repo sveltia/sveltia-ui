@@ -84,7 +84,7 @@ describe.each(/** @type {const} */ (['markdown', 'mdx']))('Text in %s', (format)
 
   it.each([
     ['a heading', '# a', '# a'],
-    ['a paragraph with formatting', '\\| **a** \\|', '| **a** |'],
+    ['a paragraph with formatting', '\\| **a** \\|', '\\| **a** \\|'],
     ['a line break', '\\| a\nb \\|', '| a\nb |'],
     ['other text', 'a', 'a'],
     ['another row and text', 'a\n\n\\| b \\|', 'a\n\n| b |'],

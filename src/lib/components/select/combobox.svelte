@@ -20,6 +20,7 @@
   import Button from '../button/button.svelte';
   import Icon from '../icon/icon.svelte';
   import Listbox from '../listbox/listbox.svelte';
+  import { keepValue } from '../text-field/keep-value.svelte.js';
   import SearchBar from '../text-field/search-bar.svelte';
   import TextInput from '../text-field/text-input.svelte';
   import TruncatedText from '../typography/truncated-text.svelte';
@@ -43,6 +44,7 @@
   let {
     /* eslint-disable prefer-const */
     value = $bindable(),
+    value: passedValue,
     class: className,
     hidden = false,
     disabled = false,
@@ -68,6 +70,16 @@
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  const selected = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedValue,
+    get: () => value,
+    set: (newValue) => {
+      value = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
 
   const id = $props.id();
   /** ID of the element with the `combobox` role, which a `<label>` can point to. */
@@ -128,7 +140,7 @@
    * Label of the option matching the {@link value}. A value that matches no option, including
    * `undefined`, gives an empty label.
    */
-  const label = $derived(registry.find(value)?.label ?? '');
+  const label = $derived(registry.find(selected.current)?.label ?? '');
 
   /**
    * Raise a `Change` event for an option known only through its registry entry. There is no option
@@ -159,7 +171,13 @@
   const dispatchTextChange = (text) => {
     onChange?.(
       new CustomEvent('Change', {
-        detail: { target: inputElement, type: 'string', name: undefined, label: text, value },
+        detail: {
+          target: inputElement,
+          type: 'string',
+          name: undefined,
+          label: text,
+          value: selected.current,
+        },
       }),
     );
   };
@@ -183,10 +201,10 @@
       return pickOnLeave;
     },
     get value() {
-      return value;
+      return selected.current;
     },
     set value(newValue) {
-      value = newValue;
+      selected.current = newValue;
     },
     get open() {
       return isPopupOpen;
@@ -221,7 +239,7 @@
       return filterThreshold;
     },
     get value() {
-      return value;
+      return selected.current;
     },
     get open() {
       return isPopupOpen;
@@ -234,7 +252,7 @@
     },
     registry,
     onPickEntry: (entry) => {
-      value = entry.value;
+      selected.current = entry.value;
       dispatchEntryChange(entry);
     },
     /* eslint-enable jsdoc/require-jsdoc */
@@ -247,7 +265,7 @@
   const _onSelect = (target) => {
     const detail = getSelectedItemDetail(target);
 
-    value = detail.value;
+    selected.current = detail.value;
     editableMode.onPick();
     onChange?.(new CustomEvent('Change', { detail }));
     onSelect?.(new CustomEvent('Select', { detail }));
@@ -332,7 +350,7 @@
       untrack(() => {
         editableMode.onCollapsed();
         // The arrow keys move the selection along with the visual focus, which only a pick commits
-        registry.selectOnly(value);
+        registry.selectOnly(selected.current);
       });
     };
   });
@@ -367,7 +385,7 @@
       return;
     }
 
-    value = entry.value;
+    selected.current = entry.value;
 
     // There is no element to report while the dropdown has never been expanded
     dispatchEntryChange(entry);
@@ -376,7 +394,7 @@
   // Mark the option matching the value as selected. A value that matches no option, including
   // `undefined`, deselects every option, so the previous option doesn’t stay selected.
   $effect(() => {
-    registry.selectOnly(value);
+    registry.selectOnly(selected.current);
   });
 </script>
 
@@ -428,7 +446,7 @@
       {...restProps}
       role="combobox"
       id={comboboxId}
-      class={[{ selected: value !== undefined }]}
+      class={[{ selected: selected.current !== undefined }]}
       tabindex={disabled ? -1 : 0}
       aria-expanded={isPopupOpen}
       {...getWidgetStateAttrs({ hidden, disabled, readonly, required, invalid })}
@@ -440,7 +458,7 @@
     >
       <div role="none" class="label">
         <TruncatedText>
-          {value !== undefined ? label : _('_sui.combobox.select_an_option')}
+          {selected.current !== undefined ? label : _('_sui.combobox.select_an_option')}
         </TruncatedText>
       </div>
     </div>

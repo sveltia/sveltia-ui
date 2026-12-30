@@ -853,4 +853,20 @@ describe('Slider', () => {
     bar.dispatchEvent(new PointerEvent('pointercancel', { ...init, pointerId: 1 }));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('does not write into the `values` array it is given, which may be frozen', async () => {
+    const values = /** @type {[number, number]} */ (Object.freeze([20, 80]));
+    const onChange = vi.fn();
+    const screen = await renderSlider({ values, sliderLabels: ['a', 'b'], onChange });
+
+    await waitForInit(screen.container);
+
+    const thumb = /** @type {HTMLElement} */ (screen.container.querySelector('[role="slider"]'));
+
+    thumb.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onChange).toHaveBeenCalledWith({ values: [21, 80] });
+    await vi.waitFor(() => expect(thumb.getAttribute('aria-valuenow')).toBe('21'));
+    expect(values).toEqual([20, 80]);
+  });
 });

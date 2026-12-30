@@ -1164,4 +1164,47 @@ describe('Combobox', () => {
       expect(input.element().getAttribute('aria-expanded')).toBe('false');
     });
   });
+
+  it.each([
+    { name: '`isComposing`', init: { isComposing: true } },
+    { name: 'key code 229', init: { keyCode: 229 } },
+  ])('leaves the filter keys to the input method editor, told by $name', async ({ init }) => {
+    const screen = await render(ComboboxFixture, { editable: false, filterThreshold: 0 });
+    const combobox = screen.getByRole('combobox', { name: 'Fruit' });
+
+    await combobox.click();
+    await waitForOptions(3);
+
+    const filter = await vi.waitFor(() => {
+      const input = document.querySelector('dialog.popup input');
+
+      expect(input).not.toBeNull();
+
+      return /** @type {HTMLInputElement} */ (input);
+    });
+
+    ['ArrowDown', 'Enter'].forEach((key) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+
+      filter.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
+    expect(combobox.element().getAttribute('aria-expanded')).toBe('true');
+    expect(getListbox()?.querySelector('.focused')).toBeNull();
+  });
+
+  it('shows no text for a `null` value in the editable mode', async () => {
+    const screen = await render(ComboboxFixture, { value: null });
+
+    await expect.element(screen.getByRole('combobox', { name: 'Fruit' })).toHaveValue('');
+  });
 });

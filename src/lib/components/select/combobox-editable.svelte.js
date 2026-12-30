@@ -92,7 +92,7 @@ export class EditableCombobox {
   /**
    * Text of the combobox.
    */
-  text = $derived.by(() => (this.#host.value === undefined ? '' : String(this.#host.value)));
+  text = $derived.by(() => String(this.#host.value ?? ''));
 
   /**
    * Terms the options are filtered by.

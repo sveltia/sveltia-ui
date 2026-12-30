@@ -79,6 +79,101 @@ describe('toggleInlineFormat', () => {
   });
 });
 
+describe('toggleInlineFormat with block prefixes and existing markers', () => {
+  /**
+   * Toggle the format on the marked value.
+   * @param {string} marked Value with markers.
+   * @param {any} [type] Format type.
+   * @returns {string} Result with markers.
+   */
+  const toggle = (marked, type = 'bold') =>
+    apply(state(marked), toggleInlineFormat(state(marked), type));
+
+  it.each([
+    ['|- one\n- two|', '- **|one**\n- **two|**'],
+    ['|## T|', '## **|T|**'],
+    ['|1. one\n2) two|', '1. **|one**\n2) **two|**'],
+    ['|- [ ] one\n  * [x] two|', '- [ ] **|one**\n  * [x] **two|**'],
+    ['|> > - one\n> ## two|', '> > - **|one**\n> ## **two|**'],
+  ])('puts the markers after the prefixes in %j, and removes them again', (before, after) => {
+    expect(toggle(before)).toBe(after);
+    expect(toggle(after).replaceAll('|', '')).toBe(before.replaceAll('|', ''));
+  });
+
+  it('leaves a thematic break, and formats only the lines that need it', () => {
+    expect(toggle('|- - -|')).toBe('|- - -|');
+    expect(toggle('|**one**\ntwo|')).toBe('**|one**\n**two|**');
+  });
+
+  it('only unwraps markers that pair with each other', () => {
+    expect(toggle('|**a** and **b**|')).toBe('**|a and b|**');
+    expect(toggle('**|a** and **b|**')).toBe('**|a and b|**');
+    expect(toggle('**a |b** c|')).toBe('**|a b c|**');
+    expect(toggle('|_a_ and _b_|', 'italic')).toBe('_|a and b|_');
+    expect(toggle('|~~a~~ and ~~b~~|', 'strikethrough')).toBe('~~|a and b|~~');
+    expect(toggle('|`a` and `b`|', 'code')).toBe('`|a and b|`');
+  });
+
+  it('tells italic from bold, and code from markers', () => {
+    expect(toggle('|***a***|')).toBe('*|a|*');
+    expect(toggle('|*a* and *b*|')).toBe('**|*a* and *b*|**');
+    expect(toggle('|__a__|', 'italic')).toBe('_|__a__|_');
+    expect(toggle('__|a|__', 'italic')).toBe('___|a|___');
+    expect(toggle('|**a `**` b**|')).toBe('|a `**` b|');
+    expect(toggle('|``a`b``|', 'code')).toBe('|a`b|');
+    expect(toggle('|a`b|', 'code')).toBe('``|a`b|``');
+    expect(toggle('|`a` `` b`c ``|', 'code')).toBe('``|a b`c|``');
+  });
+
+  it('removes markers within a word', () => {
+    expect(toggle('foo_|bar|_baz', 'italic')).toBe('foo|bar|baz');
+  });
+});
+
+describe('nested list items', () => {
+  /**
+   * Change the block type on the marked value.
+   * @param {string} marked Value with markers.
+   * @param {any} type Block type.
+   * @returns {string} Result with markers.
+   */
+  const change = (marked, type) => apply(state(marked), setBlockType(state(marked), type));
+
+  it('detects their type', () => {
+    expect(getBlockType(state('- one\n  - |two'))).toBe('bulleted-list');
+    expect(getBlockType(state('1. one\n\n   2. |two'))).toBe('numbered-list');
+    expect(getBlockType(state('- one\n  - [ ] |two'), { hasTaskList: true })).toBe('task-list');
+    // Indented code, rather than a list item
+    expect(getBlockType(state('    - |code'))).toBe('paragraph');
+    expect(getBlockType(state('- one\n\n      - |code'))).toBe('paragraph');
+    expect(getBlockType(state('- one\n\ntext\n  - |two'))).toBe('paragraph');
+  });
+
+  it('changes them in place, keeping them nested, numbered per level', () => {
+    expect(change('|- one\n  - two|', 'numbered-list')).toBe('1. |one\n   1. two|');
+    expect(change('|- a\n  - b\n  - c\n- d\n  - e|', 'numbered-list')).toBe(
+      '1. |a\n   1. b\n   2. c\n2. d\n   1. e|',
+    );
+    expect(change('|1. one\n   1. two|', 'task-list')).toBe('- [ ] |one\n   - [ ] two|');
+    expect(change('- one\n  - [ ] t|wo', 'bulleted-list')).toBe('- one\n  - t|wo');
+    expect(change('  - |one', 'numbered-list')).toBe('  1. |one');
+  });
+
+  it('keeps a later paragraph of an item in it', () => {
+    expect(change('|- a\n\n  b|', 'numbered-list')).toBe('1. |a\n\n   b|');
+  });
+
+  it('moves what is nested in a changed item along with it', () => {
+    expect(change('- |one\n  - two\n\n  more\n- three', 'numbered-list')).toBe(
+      '1. |one\n   - two\n\n   more\n- three',
+    );
+  });
+
+  it('leaves indented code outside a list', () => {
+    expect(change('    - |code', 'paragraph')).toBe('    - |code');
+  });
+});
+
 describe('getBlockType', () => {
   it('detects the type of the line where the selection starts', () => {
     expect(getBlockType(state('|Text'))).toBe('paragraph');

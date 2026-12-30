@@ -113,6 +113,38 @@ it('follows a tab selected from code', async () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
+it('moves the indicator when tabs are added, resized or removed', async () => {
+  const activated = whenActivated();
+  const screen = await render(TabListFixture);
+
+  await activated;
+
+  const tab = /** @type {HTMLElement} */ (screen.getByRole('tab', { name: 'General' }).element());
+  const indicator = /** @type {HTMLElement} */ (screen.container.querySelector('.indicator'));
+
+  /**
+   * Wait until the indicator is over the selected tab.
+   * @returns {Promise<void>} Resolved once it is.
+   */
+  const followed = () =>
+    vi.waitFor(() => {
+      expect(indicator.style.left).toBe(`${tab.offsetLeft}px`);
+    });
+
+  await followed();
+
+  const added = /** @type {HTMLElement} */ (tab.cloneNode(true));
+
+  added.setAttribute('aria-selected', 'false');
+  tab.before(added);
+  await followed();
+  // Only the tab’s own size changes, not the list’s
+  added.style.width = '300px';
+  await followed();
+  added.remove();
+  await followed();
+});
+
 it('leaves the indicator unstyled without a selected tab', async () => {
   const requestAnimationFrame = vi.spyOn(globalThis, 'requestAnimationFrame');
   const screen = await render(TabList, { ariaLabel: 'Settings', children: text('child') });

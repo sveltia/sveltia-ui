@@ -1457,3 +1457,58 @@ describe('Popup - checkPosition without a popup element in the DOM tree', () => 
     expect(instance.open).toBe(true);
   });
 });
+
+describe('Popup - setPosition', () => {
+  /** @type {HTMLButtonElement} */
+  let anchor;
+  /** @type {HTMLDivElement} */
+  let base;
+
+  beforeEach(() => {
+    anchor = document.createElement('button');
+    base = document.createElement('div');
+    document.body.append(anchor, base);
+  });
+
+  afterEach(() => {
+    anchor.remove();
+    base.remove();
+    vi.restoreAllMocks();
+  });
+
+  it('should move the resize observer to the new base element, and back to the anchor', () => {
+    const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
+    const unobserve = vi.spyOn(ResizeObserver.prototype, 'unobserve');
+    const instance = activatePopup(anchor, undefined, 'bottom-left');
+
+    observe.mockClear();
+    instance.setPosition('bottom-left', base);
+    expect(instance.positionBaseElement).toBe(base);
+    expect(unobserve).toHaveBeenLastCalledWith(anchor);
+    expect(observe).toHaveBeenLastCalledWith(base);
+
+    instance.setPosition('top-left');
+    expect(instance.position).toBe('top-left');
+    expect(instance.positionBaseElement).toBe(anchor);
+    expect(unobserve).toHaveBeenLastCalledWith(base);
+    expect(observe).toHaveBeenLastCalledWith(anchor);
+
+    instance.destroy();
+  });
+
+  it('should only reposition when something changes while open', () => {
+    const instance = activatePopup(anchor, undefined, 'bottom-left');
+    const checkPosition = vi.spyOn(instance, 'checkPosition');
+
+    instance.setPosition('top-left');
+    expect(checkPosition).not.toHaveBeenCalled();
+    instance.open = true;
+    checkPosition.mockClear();
+    instance.setPosition('top-left');
+    expect(checkPosition).not.toHaveBeenCalled();
+    instance.setPosition('top-left', base);
+    expect(checkPosition).toHaveBeenCalledOnce();
+
+    instance.destroy();
+  });
+});

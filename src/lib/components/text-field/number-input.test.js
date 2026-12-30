@@ -183,3 +183,21 @@ describe('isInvalidNumber', () => {
     expect(isInvalidNumber('10', { max: 10 })).toBe(false);
   });
 });
+
+describe('stepNumber with large numbers', () => {
+  it.each([
+    ['10000000.29', 0.01, '10000000.30', '10000000.28'],
+    ['1000000.29', 0.01, '1000000.30', '1000000.28'],
+    ['-10000000.29', 0.01, '-10000000.28', '-10000000.30'],
+    ['123456789.123', 0.001, '123456789.124', '123456789.122'],
+    ['0.0000029', 0.0000001, '0.0000030', '0.0000028'],
+  ])('should step %s by %s in both directions', (value, step, up, down) => {
+    expect(stepNumber(value, { step, direction: 1 })).toBe(up);
+    expect(stepNumber(value, { step, direction: -1 })).toBe(down);
+  });
+
+  it('should still snap a large value off the step grid', () => {
+    expect(stepNumber('10000000.295', { step: 0.01, direction: 1 })).toBe('10000000.30');
+    expect(stepNumber('10000000.295', { step: 0.01, direction: -1 })).toBe('10000000.29');
+  });
+});

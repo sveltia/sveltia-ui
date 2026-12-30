@@ -3,6 +3,7 @@
  */
 
 import { $isLinkNode as isLinkNode } from '@lexical/link';
+import { $generateNodesFromMarkdownString as generateNodesFromMarkdownString } from '@lexical/markdown';
 import { $isQuoteNode as isQuoteNode } from '@lexical/rich-text';
 import {
   $createLineBreakNode as createLineBreakNode,
@@ -20,6 +21,7 @@ import { removeImportPlaceholders } from './markdown/index.js';
 import { HIDDEN_CHARS } from './markdown/placeholders.js';
 import { ATTACHED_BEFORE_PLACEHOLDER, LINE_BREAK_PLACEHOLDER } from './placeholder-chars.js';
 import { $splitAbbreviation } from './transformers/abbreviation.js';
+import { $rememberEscapedBang } from './transformers/escaped-bang.js';
 import { $rememberAttachedBlocks } from './transformers/attribute-list-marks.js';
 import { updateLinkSource } from './transformers/link.js';
 import {
@@ -32,7 +34,7 @@ import { $rememberCodePipes } from './transformers/table-pipes.js';
 import { trustLinkPart } from './transformers/trusted-links.js';
 
 /**
- * @import { LexicalNode, TextNode } from 'lexical';
+ * @import { ElementNode, LexicalNode, TextNode } from 'lexical';
  * @import { LinkNode } from '@lexical/link';
  */
 
@@ -43,6 +45,19 @@ const ESCAPED_HIDDEN_CHAR_REGEX = new RegExp(
   `\\\\(?=[${HIDDEN_CHARS.map(([, placeholder]) => placeholder).join('')}])`,
   'g',
 );
+
+/**
+ * Create a line break node for a hard line break made with a backslash. Lexical has no function to
+ * do that, but its Markdown import keeps the backslash in the node, which it doesn’t show.
+ * @returns {LexicalNode} Line break node.
+ */
+const $createHardLineBreakNode = () => {
+  const [paragraph] = generateNodesFromMarkdownString('a\\\nb', []);
+
+  return /** @type {LexicalNode} */ (
+    /** @type {ElementNode} */ (paragraph).getChildren().find(isLineBreakNode)
+  );
+};
 
 /**
  * Turn the placeholders of the line breaks in a text node, added by `joinMultilineLinks()`, into
@@ -79,19 +94,17 @@ const splitAtLineBreaks = (node) => {
   // A part of raw syntax is raw syntax, which can be typed into if the whole can
   const markRaw = node.getMode() === 'token' ? markRawToken : markRawSyntax;
   const markPart = rawSyntax === undefined ? undefined : markRaw;
+  // The backslash of a hard line break would be escaped as text, so it’s kept by the line break
+  // node instead, unless it’s raw syntax
+  let isHardBreak = false;
 
   text.split(LINE_BREAK_PLACEHOLDER).forEach((part, index, parts) => {
     if (index) {
-      node.insertBefore(createLineBreakNode());
+      node.insertBefore(isHardBreak ? $createHardLineBreakNode() : createLineBreakNode());
     }
 
-    // The backslash of a hard line break would be escaped, unless it’s raw syntax
-    if (rawSyntax === undefined && index < parts.length - 1 && part.endsWith('\\')) {
-      addText(part.slice(0, -1));
-      addText('\\', markRawToken);
-    } else {
-      addText(part, markPart);
-    }
+    isHardBreak = rawSyntax === undefined && index < parts.length - 1 && part.endsWith('\\');
+    addText(isHardBreak ? part.slice(0, -1) : part, markPart);
   });
 
   node.remove();
@@ -194,6 +207,7 @@ export const removePlaceholders = (nodes) => {
     const newText = removeImportPlaceholders(getImportedRawSyntax(node) ?? text);
 
     $rememberCodePipes(node, newText);
+    $rememberEscapedBang(node);
 
     if (newText !== text) {
       node.setTextContent(newText);

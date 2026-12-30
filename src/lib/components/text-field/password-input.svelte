@@ -7,6 +7,7 @@
 -->
 <script>
   import MaskedInput from './masked-input.svelte';
+  import { keepValue } from './keep-value.svelte.js';
 
   /**
    * @import { Snippet } from 'svelte';
@@ -31,9 +32,20 @@
   let {
     /* eslint-disable prefer-const */
     value = $bindable(),
+    value: passedValue,
     ...restProps
     /* eslint-enable prefer-const */
   } = $props();
+
+  const entered = keepValue({
+    /* eslint-disable jsdoc/require-jsdoc */
+    passed: () => passedValue,
+    get: () => value,
+    set: (newValue) => {
+      value = newValue;
+    },
+    /* eslint-enable jsdoc/require-jsdoc */
+  });
 </script>
 
-<MaskedInput bind:value {...restProps} mask="type" />
+<MaskedInput bind:value={entered.current} {...restProps} mask="type" />
